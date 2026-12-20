@@ -1,0 +1,161 @@
+{
+  "analyzer": "per_led_g2g",
+  "sampling_mode": "subpx_saddle4_debloom",
+  "video_path": "tools\\g2g_bench\\results\\2026-12-20\\setup_A_clean\\audit_setup_A_e3t_flown_60hz_20261220_194443_g2g.mp4",
+  "frames": 2867,
+  "fps": 239.797,
+  "ref_roi": [
+    1179,
+    604,
+    1344,
+    736
+  ],
+  "oled_roi": [
+    150,
+    663,
+    486,
+    966
+  ],
+  "locked_leds": 56,
+  "total_leds": 56,
+  "median_snr_sigma": 224.01,
+  "first_photon_rise25_ms": 10.1,
+  "rise25_iqr_ms": [
+    9.313,
+    10.765
+  ],
+  "mid_edge_rise50_ms": 12.037,
+  "rise50_p90_ms": 13.513,
+  "full_frame_r0_r50_ms": 11.652,
+  "bloom_slope_r6_ms": 3.745,
+  "rise50_std_ms": 1.127,
+  "rise50_min_ms": 9.554,
+  "rise50_max_ms": 14.29,
+  "peak_ms": 20.851,
+  "hold_fwhm_ms": 16.731,
+  "valid_quality_gate": true,
+  "row_summary": {
+    "R0": {
+      "valid": 8,
+      "r25_median_ms": 9.885,
+      "r50_median_ms": 11.652,
+      "peak_median_ms": 19.287,
+      "fwhm_median_ms": 16.649
+    },
+    "R1": {
+      "valid": 8,
+      "r25_median_ms": 9.803,
+      "r50_median_ms": 11.729,
+      "peak_median_ms": 20.851,
+      "fwhm_median_ms": 16.707
+    },
+    "R2": {
+      "valid": 8,
+      "r25_median_ms": 10.243,
+      "r50_median_ms": 12.177,
+      "peak_median_ms": 20.851,
+      "fwhm_median_ms": 16.653
+    },
+    "R3": {
+      "valid": 8,
+      "r25_median_ms": 10.224,
+      "r50_median_ms": 12.085,
+      "peak_median_ms": 20.851,
+      "fwhm_median_ms": 16.882
+    },
+    "R4": {
+      "valid": 8,
+      "r25_median_ms": 9.939,
+      "r50_median_ms": 11.743,
+      "peak_median_ms": 20.851,
+      "fwhm_median_ms": 16.787
+    },
+    "R5": {
+      "valid": 8,
+      "r25_median_ms": 10.188,
+      "r50_median_ms": 12.405,
+      "peak_median_ms": 20.851,
+      "fwhm_median_ms": 16.747
+    },
+    "R6": {
+      "valid": 8,
+      "r25_median_ms": 10.67,
+      "r50_median_ms": 12.698,
+      "peak_median_ms": 20.851,
+      "fwhm_median_ms": 16.701
+    }
+  },
+  "per_led_r50_ms": [
+    [
+      9.604,
+      9.554,
+      11.208,
+      11.684,
+      11.985,
+      11.621,
+      12.617,
+      13.401
+    ],
+    [
+      10.446,
+      11.015,
+      11.196,
+      11.41,
+      12.047,
+      12.12,
+      12.748,
+      13.58
+    ],
+    [
+      10.266,
+      10.924,
+      10.986,
+      12.026,
+      12.461,
+      12.329,
+      12.993,
+      13.772
+    ],
+    [
+      10.413,
+      11.157,
+      11.951,
+      12.212,
+      11.959,
+      12.91,
+      13.439,
+      14.29
+    ],
+    [
+      10.648,
+      11.246,
+      11.614,
+      11.49,
+      11.872,
+      12.561,
+      13.131,
+      13.378
+    ],
+    [
+      10.859,
+      11.116,
+      11.352,
+      12.543,
+      12.864,
+      12.267,
+      13.445,
+      13.736
+    ],
+    [
+      10.434,
+      11.332,
+      12.81,
+      12.985,
+      12.585,
+      12.544,
+      13.701,
+      14.179
+    ]
+  ],
+  "verify_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_A_clean\\audit_setup_A_e3t_flown_60hz_20261220_194443_g2g_perled_verify.png"
+}

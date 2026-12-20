@@ -1,0 +1,161 @@
+{
+  "analyzer": "per_led_g2g",
+  "sampling_mode": "subpx_saddle4_debloom",
+  "video_path": "tools\\g2g_bench\\results\\2026-12-20\\setup_B_clean\\audit_setup_B_e3t_v4_60hz_direct_g2g.mp4",
+  "frames": 2868,
+  "fps": 239.795,
+  "ref_roi": [
+    1179,
+    604,
+    1344,
+    736
+  ],
+  "oled_roi": [
+    225,
+    720,
+    385,
+    865
+  ],
+  "locked_leds": 56,
+  "total_leds": 56,
+  "median_snr_sigma": 141.74,
+  "first_photon_rise25_ms": 18.734,
+  "rise25_iqr_ms": [
+    17.973,
+    19.31
+  ],
+  "mid_edge_rise50_ms": 20.952,
+  "rise50_p90_ms": 22.134,
+  "full_frame_r0_r50_ms": 20.729,
+  "bloom_slope_r6_ms": 4.266,
+  "rise50_std_ms": 1.108,
+  "rise50_min_ms": 18.661,
+  "rise50_max_ms": 23.211,
+  "peak_ms": 29.192,
+  "hold_fwhm_ms": 16.987,
+  "valid_quality_gate": true,
+  "row_summary": {
+    "R0": {
+      "valid": 8,
+      "r25_median_ms": 18.784,
+      "r50_median_ms": 20.729,
+      "peak_median_ms": 29.192,
+      "fwhm_median_ms": 16.444
+    },
+    "R1": {
+      "valid": 8,
+      "r25_median_ms": 18.796,
+      "r50_median_ms": 20.964,
+      "peak_median_ms": 29.192,
+      "fwhm_median_ms": 16.704
+    },
+    "R2": {
+      "valid": 8,
+      "r25_median_ms": 19.251,
+      "r50_median_ms": 21.256,
+      "peak_median_ms": 29.192,
+      "fwhm_median_ms": 16.877
+    },
+    "R3": {
+      "valid": 8,
+      "r25_median_ms": 18.378,
+      "r50_median_ms": 20.484,
+      "peak_median_ms": 29.192,
+      "fwhm_median_ms": 17.062
+    },
+    "R4": {
+      "valid": 8,
+      "r25_median_ms": 18.793,
+      "r50_median_ms": 21.18,
+      "peak_median_ms": 29.192,
+      "fwhm_median_ms": 17.104
+    },
+    "R5": {
+      "valid": 8,
+      "r25_median_ms": 18.528,
+      "r50_median_ms": 20.914,
+      "peak_median_ms": 29.192,
+      "fwhm_median_ms": 17.128
+    },
+    "R6": {
+      "valid": 8,
+      "r25_median_ms": 18.749,
+      "r50_median_ms": 20.971,
+      "peak_median_ms": 29.192,
+      "fwhm_median_ms": 17.165
+    }
+  },
+  "per_led_r50_ms": [
+    [
+      19.26,
+      19.691,
+      20.552,
+      20.205,
+      21.219,
+      20.906,
+      21.187,
+      22.305
+    ],
+    [
+      19.209,
+      19.729,
+      19.973,
+      21.019,
+      21.555,
+      20.909,
+      21.288,
+      21.962
+    ],
+    [
+      18.661,
+      19.388,
+      20.044,
+      21.279,
+      21.233,
+      21.384,
+      21.685,
+      22.665
+    ],
+    [
+      19.26,
+      19.634,
+      20.324,
+      20.612,
+      20.356,
+      20.995,
+      21.984,
+      22.829
+    ],
+    [
+      19.331,
+      19.595,
+      19.713,
+      21.057,
+      21.435,
+      21.303,
+      21.464,
+      21.932
+    ],
+    [
+      18.811,
+      19.311,
+      20.341,
+      21.226,
+      20.791,
+      21.037,
+      22.042,
+      23.007
+    ],
+    [
+      18.945,
+      19.714,
+      20.868,
+      21.074,
+      20.377,
+      21.593,
+      22.227,
+      23.211
+    ]
+  ],
+  "verify_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_B_clean\\audit_setup_B_e3t_v4_60hz_direct_g2g_perled_verify.png"
+}

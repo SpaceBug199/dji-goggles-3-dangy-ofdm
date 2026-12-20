@@ -1,0 +1,125 @@
+Selected capture device: serial=<PIXEL_ADB_SERIAL> model=Pixel_8_Pro product=husky
+ESP32-S3 matrix controller: port=COM6 (locked focus=2.650D -> pattern='w' br=5% -> auto-off)
+Pulled MP4: tools\g2g_bench\results\2026-12-20\setup_D_rerun2\_calprobe_setup_D_rerun_dsp4_follow_60hz_20261220_212745_i1.mp4 (1920x1080, frames=477, container_fps=240.236, effective_fps=240.236)
+Sensor telemetry: measured_fps=239.798 sensor_frames=488 actual_exp_us=1496.5 actual_iso=250 actual_focus_diopters=2.656
+Selected capture device: serial=<PIXEL_ADB_SERIAL> model=Pixel_8_Pro product=husky
+ESP32-S3 matrix controller: port=COM6 (locked focus=2.650D -> pattern='w' br=5% -> auto-off)
+Pulled MP4: tools\g2g_bench\results\2026-12-20\setup_D_rerun2\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_g2g.mp4 (1920x1080, frames=2876, container_fps=239.788, effective_fps=239.788)
+Sensor telemetry: measured_fps=239.799 sensor_frames=2888 actual_exp_us=1496.5 actual_iso=250 actual_focus_diopters=2.656
+Selected capture device: serial=<PIXEL_ADB_SERIAL> model=Pixel_8_Pro product=husky
+ESP32-S3 matrix controller: port=COM6 (locked focus=2.650D -> pattern='f' br=100% -> auto-off)
+Pulled MP4: tools\g2g_bench\results\2026-12-20\setup_D_rerun2\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_flash_w100.mp4 (1920x1080, frames=2865, container_fps=239.872, effective_fps=239.872)
+Sensor telemetry: measured_fps=239.798 sensor_frames=2888 actual_exp_us=999.6 actual_iso=150 actual_focus_diopters=2.656
+[AUDIT][G3] HDZero LIVE verified: plane 4 enabled (fps_est=66), runner_pid=15715, md5=bd788c05cb0e4107d7313c6841f44e93, gfx0_cleared=2
+[AUDIT][G3] OLED brightness set to 693/700 (temp=37C)
+[AUDIT][CAL 1/5] Probe 2s: focus=2.65D exp=1500us iso=250 esp_br=5%
+[AUDIT][CAL 1] Auto-recentered ROIs -> OLED=(360, 532, 479, 660), REF=(1098, 662, 1216, 772), COMP=(1718, 434, 1920, 624)
+[AUDIT][CAL 1] stabilized=True failed=[] | lock=56/56 snr=122.15s dark_bar=0.0% jitter=0.79px clip=0.0% r6_slope=4.16ms
+[AUDIT][CAPTURE 1/2] Stabilized! Running official 12s running-lights capture -> audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_g2g.mp4
+[AUDIT][CAPTURE 2/2] Running 12s dark-to-full-white flash capture -> audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_flash_w100.mp4 (focus=2.65D exp=1000us iso=150 pattern=f 100%)
+[AUDIT][G3] OLED brightness restored to 185/700
+=== PER-LED TIME ATTRIBUTION (audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_g2g.mp4, N=2876, fps=239.799) ===
+Row  |   C0     C1     C2     C3     C4     C5     C6     C7   | RowMed(r50) RowMed(r25) Peak(ms) Width(ms) Valid
+-----------------------------------------------------------------------------------------------------------------
+R0   |   8.32   8.78   9.22   9.07   9.44   9.71  10.35  11.23 |     9.33        7.34      17.72     16.81   8/8
+R1   |   8.38   7.67   9.42   9.11   9.66   9.85  11.18  11.62 |     9.54        7.41      16.68     16.61   8/8
+R2   |   8.48   8.16   8.78   9.73   9.92  10.26  10.90  11.15 |     9.83        7.33      17.72     16.87   8/8
+R3   |   7.21   8.33   9.59   9.99  10.15   9.87  10.55  11.41 |     9.93        7.70      16.68     16.89   8/8
+R4   |   8.04   8.45   8.84   9.40   9.75   9.71  10.34  10.88 |     9.55        7.06      17.20     16.89   8/8
+R5   |   8.05   8.47   9.50   8.92  10.05  10.03  10.78  10.69 |     9.77        7.19      17.20     16.86   8/8
+R6   |   8.52   8.83   9.84  10.04  10.18  10.10  10.67  11.52 |    10.07        7.82      17.72     16.87   8/8
+PER_LED_G2G mode=subpx_saddle4_debloom locked=56/56 snr=116.0s rise25=7.385ms rise50=9.724ms p90=11.026ms r0_full=9.328ms r6_slope=2.999ms peak=17.723ms fwhm=16.846ms gate=PASS
+FLASH_DARK_TO_WHITE flashes=23 snr=898.93s r10=12.601ms r25=12.741ms r50=12.976ms (mean=14.195 std=4.496 iqr=7.96 p10=8.659 p90=20.73) r90=14.608ms zones[top=12.46,mid=12.604,bot=16.602]ms fall50=16.669ms gate=PASS
+
+=== INDEPENDENT AUDIT VERDICT ===
+{
+  "variant": "setup_D_rerun_dsp4_follow_60hz",
+  "audit_passed": false,
+  "runner_md5": "bd788c05cb0e4107d7313c6841f44e93",
+  "latency_ms": {
+    "first_photon_r25": 7.385,
+    "mid_edge_r50": 9.724,
+    "top_r6_r50": 10.069,
+    "bottom_r0_r50_full_frame": 9.328,
+    "p90_all56_r50": 11.026,
+    "peak": 17.723,
+    "hold_fwhm": 16.846,
+    "bloom_slope_r6": 2.999
+  },
+  "flash_dark_to_white": {
+    "mp4": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_flash_w100.mp4",
+    "valid_flashes": 23,
+    "median_snr_sigma": 898.93,
+    "valid_quality_gate": true,
+    "rise10_median_ms": 12.601,
+    "rise25_median_ms": 12.741,
+    "rise50_median_ms": 12.976,
+    "rise50_mean_ms": 14.195,
+    "rise50_std_ms": 4.496,
+    "rise50_iqr_ms": 7.96,
+    "rise50_p10_ms": 8.659,
+    "rise50_p90_ms": 20.73,
+    "rise90_median_ms": 14.608,
+    "full_white_90_from_ref50_median_ms": 16.281,
+    "zones_r50_median_ms": {
+      "top_third": 12.46,
+      "mid_third": 12.604,
+      "bot_third": 16.602
+    },
+    "white_to_dark_fall50_median_ms": 16.669,
+    "comparison_goggle_flash": {
+      "comp_roi": [
+        1719,
+        414,
+        1920,
+        635
+      ],
+      "valid_flashes": 23,
+      "valid_quality_gate": true,
+      "rise25_median_ms": 11.84,
+      "rise50_median_ms": 11.96,
+      "rise90_median_ms": 12.36,
+      "delta_dji_minus_comp_r50_ms": 1.016,
+      "comp_flash_report_json": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_flash_w100_comp_flash_report.json",
+      "comp_flash_verify_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_flash_w100_comp_flash_verify.png"
+    },
+    "flash_report_json": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_flash_w100_flash_report.json",
+    "flash_verify_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_flash_w100_flash_verify.png"
+  },
+  "comparison_goggle": {
+    "comp_roi": [
+      1719,
+      414,
+      1920,
+      635
+    ],
+    "locked_leds": 56,
+    "median_snr_sigma": 12.88,
+    "valid_quality_gate": true,
+    "latency_ms": {
+      "first_photon_r25": 3.744,
+      "mid_edge_r50": 5.585,
+      "top_r6_r50": 6.018,
+      "bottom_r0_r50_full_frame": 5.455,
+      "p90_all56_r50": 7.299,
+      "peak": 14.074,
+      "hold_fwhm": 16.67,
+      "bloom_slope_r6": 2.422
+    },
+    "delta_dji_minus_comp_ms": {
+      "first_photon_r25": 3.641,
+      "mid_edge_r50": 4.139,
+      "bottom_r0_r50_full_frame": 3.873,
+      "p90_all56_r50": 3.727
+    },
+    "artifacts": {
+      "comp_perled_report_json": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_g2g_comp_perled_report.json",
+      "comp_perled_verify_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_g2g_comp_perled_verify.png",
+      "dual_comp_seq_r6c0_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_g2g_dual_comp_seq_R6C0.png",
+      "dual_comp_seq_r0c4_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_g2g_dual_comp_seq_R0C4.png"
+    }
+  },
+  "meets_sub10ms_g2g_r50": false,
+  "meets_sub15ms_full_frame_r0": false,
+  "verdict_json": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_g2g_audit_verdict.json"
+}

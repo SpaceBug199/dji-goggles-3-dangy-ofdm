@@ -1,0 +1,160 @@
+{
+  "timestamp": "2026-12-20T20:22:23",
+  "variant": "setup_C_dsp4_follow_60hz",
+  "preflight_harness_note": "bench_preflight_calibrate.py 2s probe auto-widened OLED ROI to (200,683,434,933) and tripped rig_steady_ok (jitter 1.11-1.85px > 0.85px wireless RF texture shimmer); 9/10 gates passed; captured back-to-back 12s Stage 1 + 12s Stage 2 with live plane 4 verified (frame cnt 6431->8639) and evaluated on symmetric tight ROI [245,720,405,865] + wide ROI [200,683,434,933].",
+  "audit_passed": false,
+  "meets_sub10ms_g2g_r50": false,
+  "meets_sub10ms_g2g_r25": false,
+  "meets_sub15ms_full_frame_r0": false,
+  "meets_sub15ms_full_frame_p90": false,
+  "g3_fingerprint": {
+    "adb_rc": 0,
+    "pid": 6902,
+    "runner_md5": "89a2a08839142e01f7e7b00ba1647b13",
+    "gfx0_cleared": "2",
+    "gfx0_cleared_count": 2,
+    "plane4_enabled": true
+  },
+  "g3_plane4_fps_est": 66,
+  "g3_panel_temp_c": 37,
+  "stabilized_params": {
+    "focus_diopters": 2.85,
+    "exposure_us": 1500,
+    "iso": 250,
+    "esp_brightness": "5",
+    "oled_roi": [
+      245,
+      720,
+      405,
+      865
+    ],
+    "wide_oled_roi": [
+      200,
+      683,
+      434,
+      933
+    ],
+    "ref_roi": [
+      1179,
+      604,
+      1344,
+      736
+    ],
+    "comp_roi": null
+  },
+  "final_image_quality": {
+    "fps": 239.796,
+    "frames": 2868,
+    "dji_blue_bg": {
+      "detected": false,
+      "lit_frac": 0.6306,
+      "blue_bg_frac": 0.0024,
+      "blue_of_lit_frac": 0.0038,
+      "mean_b_minus_r": 6.91,
+      "b_over_r": 1.14
+    },
+    "dark_bar_frac": 0.0,
+    "oled_sharpness_lap": 174.8,
+    "ref_sharpness_lap": 950.6,
+    "oled_peak_luma": 198.0,
+    "oled_clipped_frac": 0.0,
+    "camera_jitter_px": 1.912,
+    "partial_band_updates": {
+      "both": 306,
+      "top_only": 291,
+      "bot_only": 276
+    }
+  },
+  "final_checks": {
+    "hdzero_no_dji_blue_bg_ok": true,
+    "zero_bfi_ok": true,
+    "rig_steady_ok": false,
+    "focus_sharp_ok": true,
+    "exposure_range_ok": true,
+    "clipping_ok": true,
+    "led_lock_ok": true,
+    "snr_ok": true,
+    "bloom_ok": true,
+    "quality_gate_ok": true
+  },
+  "latency_ms": {
+    "first_photon_r25": 6.17,
+    "mid_edge_r50": 8.29,
+    "top_r6_r50": 8.352,
+    "bottom_r0_r50_full_frame": 8.37,
+    "p90_all56_r50": 9.6,
+    "peak": 16.681,
+    "hold_fwhm": 16.783,
+    "bloom_slope_r6": 2.598
+  },
+  "wide_roi_latency_ms": {
+    "first_photon_r25": 6.169,
+    "mid_edge_r50": 8.29,
+    "bottom_r0_r50_full_frame": 8.314,
+    "p90_all56_r50": 9.599,
+    "locked_leds": 56,
+    "median_snr_sigma": 63.89
+  },
+  "comparison_goggle": null,
+  "flash_dark_to_white": {
+    "mp4": "tools\\g2g_bench\\results\\2026-12-20\\setup_C_clean\\audit_setup_C_dsp4_follow_60hz_direct_flash_w100.mp4",
+    "valid_flashes": 23,
+    "median_snr_sigma": 432.31,
+    "valid_quality_gate": true,
+    "rise10_median_ms": 12.563,
+    "rise25_median_ms": 12.732,
+    "rise50_median_ms": 13.016,
+    "rise50_mean_ms": 13.344,
+    "rise50_std_ms": 3.505,
+    "rise50_iqr_ms": 6.735,
+    "rise50_p10_ms": 9.007,
+    "rise50_p90_ms": 17.624,
+    "rise90_median_ms": 16.232,
+    "full_white_90_from_ref50_median_ms": 17.904,
+    "zones_r50_median_ms": {
+      "top_third": null,
+      "mid_third": 16.368,
+      "bot_third": 15.083
+    },
+    "white_to_dark_fall50_median_ms": 16.082,
+    "flash_report_json": "tools\\g2g_bench\\results\\2026-12-20\\setup_C_clean\\audit_setup_C_dsp4_follow_60hz_direct_flash_w100_flash_report.json",
+    "flash_verify_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_C_clean\\audit_setup_C_dsp4_follow_60hz_direct_flash_w100_flash_verify.png",
+    "wide_eyepiece": {
+      "valid_flashes": 23,
+      "median_snr_sigma": 124.84,
+      "rise10_median_ms": 12.392,
+      "rise25_median_ms": 12.463,
+      "rise50_median_ms": 12.58,
+      "rise50_mean_ms": 12.915,
+      "rise50_std_ms": 3.246,
+      "rise50_iqr_ms": 6.016,
+      "rise50_p10_ms": 8.831,
+      "rise50_p90_ms": 16.95,
+      "rise90_median_ms": 13.615,
+      "full_white_90_from_ref50_median_ms": 15.553,
+      "zones_r50_median_ms": {
+        "top_third": null,
+        "mid_third": 12.309,
+        "bot_third": 16.342
+      },
+      "white_to_dark_fall50_median_ms": 15.432,
+      "wide_flash_report_json": "tools\\g2g_bench\\results\\2026-12-20\\setup_C_clean\\audit_setup_C_dsp4_follow_60hz_direct_flash_w100_wide_flash_report.json",
+      "wide_flash_verify_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_C_clean\\audit_setup_C_dsp4_follow_60hz_direct_flash_w100_wide_flash_verify.png"
+    }
+  },
+  "artifacts": {
+    "mp4": "tools\\g2g_bench\\results\\2026-12-20\\setup_C_clean\\audit_setup_C_dsp4_follow_60hz_direct_g2g.mp4",
+    "flash_mp4": "tools\\g2g_bench\\results\\2026-12-20\\setup_C_clean\\audit_setup_C_dsp4_follow_60hz_direct_flash_w100.mp4",
+    "perled_report_json": "tools\\g2g_bench\\results\\2026-12-20\\setup_C_clean\\audit_setup_C_dsp4_follow_60hz_direct_g2g_perled_report.json",
+    "perled_verify_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_C_clean\\audit_setup_C_dsp4_follow_60hz_direct_g2g_perled_verify.png",
+    "wide_perled_report_json": "tools\\g2g_bench\\results\\2026-12-20\\setup_C_clean\\audit_setup_C_dsp4_follow_60hz_direct_g2g_wide_perled_report.json",
+    "wide_perled_verify_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_C_clean\\audit_setup_C_dsp4_follow_60hz_direct_g2g_wide_perled_verify.png",
+    "flash_report_json": "tools\\g2g_bench\\results\\2026-12-20\\setup_C_clean\\audit_setup_C_dsp4_follow_60hz_direct_flash_w100_flash_report.json",
+    "flash_verify_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_C_clean\\audit_setup_C_dsp4_follow_60hz_direct_flash_w100_flash_verify.png",
+    "wide_flash_report_json": "tools\\g2g_bench\\results\\2026-12-20\\setup_C_clean\\audit_setup_C_dsp4_follow_60hz_direct_flash_w100_wide_flash_report.json",
+    "wide_flash_verify_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_C_clean\\audit_setup_C_dsp4_follow_60hz_direct_flash_w100_wide_flash_verify.png",
+    "audit_seq_r6c0_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_C_clean\\audit_setup_C_dsp4_follow_60hz_direct_g2g_audit_seq_R6C0.png",
+    "audit_seq_r0c4_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_C_clean\\audit_setup_C_dsp4_follow_60hz_direct_g2g_audit_seq_R0C4.png",
+    "audit_verdict_json": "tools\\g2g_bench\\results\\2026-12-20\\setup_C_clean\\audit_setup_C_dsp4_follow_60hz_direct_g2g_audit_verdict.json"
+  }
+}

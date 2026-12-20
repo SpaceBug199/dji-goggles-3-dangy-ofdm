@@ -1,0 +1,40 @@
+{
+  "mode": "apk",
+  "device_serial": "<PIXEL_ADB_SERIAL>",
+  "remote_path": "/storage/emulated/0/Movies/g2g_capture/audit_setup_A_e3t_flown_60hz_20261220_194443_g2g.mp4",
+  "local_path": "tools\\g2g_bench\\results\\2026-12-20\\setup_A_clean\\audit_setup_A_e3t_flown_60hz_20261220_194443_g2g.mp4",
+  "focus_telemetry": null,
+  "device_telemetry": {
+    "status": "done",
+    "message": "Recorded successfully (13158 ms)",
+    "output_path": "/storage/emulated/0/Movies/g2g_capture/audit_setup_A_e3t_flown_60hz_20261220_194443_g2g.mp4",
+    "camera_id": "0",
+    "width": 1920,
+    "height": 1080,
+    "target_fps": 240,
+    "measured_sensor_fps": 239.797,
+    "sensor_frames": 2880,
+    "requested_exposure_us": 1500,
+    "actual_exposure_us": 1496.5,
+    "requested_iso": 250,
+    "actual_iso": 250,
+    "requested_focus_m": 0.4,
+    "actual_focus_diopters": 2.838,
+    "locked_focus_diopters": 2.85,
+    "af_locked": true,
+    "af_state": -1,
+    "timestamp_ms": 1797792392891
+  },
+  "video_probe": {
+    "path": "tools\\g2g_bench\\results\\2026-12-20\\setup_A_clean\\audit_setup_A_e3t_flown_60hz_20261220_194443_g2g.mp4",
+    "size_bytes": 51516231,
+    "width": 1920,
+    "height": 1080,
+    "container_fps": 239.709,
+    "frame_count": 2867,
+    "duration_sec": 11.9603,
+    "android_capture_fps_tag": null,
+    "effective_fps": 239.709,
+    "probe_backend": "cv2"
+  }
+}

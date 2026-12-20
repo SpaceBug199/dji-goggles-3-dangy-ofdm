@@ -1,0 +1,223 @@
+{
+  "timestamp": "2026-12-20T21:33:53",
+  "variant": "setup_D_rerun_dsp4_follow_60hz",
+  "audit_passed": false,
+  "meets_sub10ms_g2g_r50": false,
+  "meets_sub10ms_g2g_r25": false,
+  "meets_sub15ms_full_frame_r0": false,
+  "meets_sub15ms_full_frame_p90": false,
+  "g3_fingerprint": {
+    "adb_rc": 0,
+    "pid": 15715,
+    "runner_md5": "bd788c05cb0e4107d7313c6841f44e93",
+    "gfx0_cleared": "2",
+    "gfx0_cleared_count": 2,
+    "plane4_enabled": true,
+    "plane6_enabled": true,
+    "cmdline": "open_ofdm_view -f 5658 --band wide --gain 12 --osd 1"
+  },
+  "g3_plane4_fps_est": 66,
+  "g3_panel_temp_c": 37,
+  "stabilized_params": {
+    "focus_diopters": 2.65,
+    "exposure_us": 1500,
+    "iso": 250,
+    "esp_brightness": "5",
+    "oled_roi": [
+      360,
+      532,
+      479,
+      660
+    ],
+    "ref_roi": [
+      1098,
+      662,
+      1216,
+      772
+    ],
+    "comp_roi": [
+      1719,
+      414,
+      1920,
+      635
+    ]
+  },
+  "calibration_iters": 1,
+  "calibration_history": [
+    {
+      "iter": 1,
+      "params": {
+        "focus_diopters": 2.65,
+        "exposure_us": 1500,
+        "iso": 250,
+        "esp_brightness": "5"
+      },
+      "metrics": {
+        "fps": 239.798,
+        "frames": 477,
+        "dji_blue_bg": {
+          "detected": false,
+          "lit_frac": 0.7134,
+          "blue_bg_frac": 0.0008,
+          "blue_of_lit_frac": 0.0011,
+          "mean_b_minus_r": 9.84,
+          "b_over_r": 1.19
+        },
+        "dark_bar_frac": 0.0,
+        "oled_sharpness_lap": 108.1,
+        "ref_sharpness_lap": 1206.2,
+        "oled_peak_luma": 183.0,
+        "oled_clipped_frac": 0.0,
+        "camera_jitter_px": 0.792,
+        "partial_band_updates": {
+          "both": 77,
+          "top_only": 14,
+          "bot_only": 20
+        }
+      },
+      "checks": {
+        "hdzero_no_dji_blue_bg_ok": true,
+        "zero_bfi_ok": true,
+        "rig_steady_ok": true,
+        "focus_sharp_ok": true,
+        "exposure_range_ok": true,
+        "clipping_ok": true,
+        "led_lock_ok": true,
+        "snr_ok": true,
+        "bloom_ok": true,
+        "quality_gate_ok": true
+      },
+      "failed_checks": [],
+      "stabilized": true
+    }
+  ],
+  "final_image_quality": {
+    "fps": 239.799,
+    "frames": 2876,
+    "dji_blue_bg": {
+      "detected": false,
+      "lit_frac": 0.7194,
+      "blue_bg_frac": 0.0009,
+      "blue_of_lit_frac": 0.0013,
+      "mean_b_minus_r": 9.87,
+      "b_over_r": 1.19
+    },
+    "dark_bar_frac": 0.0,
+    "oled_sharpness_lap": 106.5,
+    "ref_sharpness_lap": 974.2,
+    "oled_peak_luma": 186.0,
+    "oled_clipped_frac": 0.0,
+    "camera_jitter_px": 1.483,
+    "partial_band_updates": {
+      "both": 423,
+      "top_only": 223,
+      "bot_only": 203
+    }
+  },
+  "final_checks": {
+    "hdzero_no_dji_blue_bg_ok": true,
+    "zero_bfi_ok": true,
+    "rig_steady_ok": false,
+    "focus_sharp_ok": true,
+    "exposure_range_ok": true,
+    "clipping_ok": true,
+    "led_lock_ok": true,
+    "snr_ok": true,
+    "bloom_ok": true,
+    "quality_gate_ok": true
+  },
+  "latency_ms": {
+    "first_photon_r25": 7.385,
+    "mid_edge_r50": 9.724,
+    "top_r6_r50": 10.069,
+    "bottom_r0_r50_full_frame": 9.328,
+    "p90_all56_r50": 11.026,
+    "peak": 17.723,
+    "hold_fwhm": 16.846,
+    "bloom_slope_r6": 2.999
+  },
+  "comparison_goggle": {
+    "comp_roi": [
+      1719,
+      414,
+      1920,
+      635
+    ],
+    "locked_leds": 56,
+    "median_snr_sigma": 12.88,
+    "valid_quality_gate": true,
+    "latency_ms": {
+      "first_photon_r25": 3.744,
+      "mid_edge_r50": 5.585,
+      "top_r6_r50": 6.018,
+      "bottom_r0_r50_full_frame": 5.455,
+      "p90_all56_r50": 7.299,
+      "peak": 14.074,
+      "hold_fwhm": 16.67,
+      "bloom_slope_r6": 2.422
+    },
+    "delta_dji_minus_comp_ms": {
+      "first_photon_r25": 3.641,
+      "mid_edge_r50": 4.139,
+      "bottom_r0_r50_full_frame": 3.873,
+      "p90_all56_r50": 3.727
+    },
+    "artifacts": {
+      "comp_perled_report_json": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_g2g_comp_perled_report.json",
+      "comp_perled_verify_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_g2g_comp_perled_verify.png",
+      "dual_comp_seq_r6c0_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_g2g_dual_comp_seq_R6C0.png",
+      "dual_comp_seq_r0c4_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_g2g_dual_comp_seq_R0C4.png"
+    }
+  },
+  "flash_dark_to_white": {
+    "mp4": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_flash_w100.mp4",
+    "valid_flashes": 23,
+    "median_snr_sigma": 898.93,
+    "valid_quality_gate": true,
+    "rise10_median_ms": 12.601,
+    "rise25_median_ms": 12.741,
+    "rise50_median_ms": 12.976,
+    "rise50_mean_ms": 14.195,
+    "rise50_std_ms": 4.496,
+    "rise50_iqr_ms": 7.96,
+    "rise50_p10_ms": 8.659,
+    "rise50_p90_ms": 20.73,
+    "rise90_median_ms": 14.608,
+    "full_white_90_from_ref50_median_ms": 16.281,
+    "zones_r50_median_ms": {
+      "top_third": 12.46,
+      "mid_third": 12.604,
+      "bot_third": 16.602
+    },
+    "white_to_dark_fall50_median_ms": 16.669,
+    "comparison_goggle_flash": {
+      "comp_roi": [
+        1719,
+        414,
+        1920,
+        635
+      ],
+      "valid_flashes": 23,
+      "valid_quality_gate": true,
+      "rise25_median_ms": 11.84,
+      "rise50_median_ms": 11.96,
+      "rise90_median_ms": 12.36,
+      "delta_dji_minus_comp_r50_ms": 1.016,
+      "comp_flash_report_json": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_flash_w100_comp_flash_report.json",
+      "comp_flash_verify_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_flash_w100_comp_flash_verify.png"
+    },
+    "flash_report_json": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_flash_w100_flash_report.json",
+    "flash_verify_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_flash_w100_flash_verify.png"
+  },
+  "artifacts": {
+    "mp4": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_g2g.mp4",
+    "flash_mp4": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_flash_w100.mp4",
+    "perled_report_json": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_g2g_perled_report.json",
+    "perled_verify_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_g2g_perled_verify.png",
+    "flash_report_json": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_flash_w100_flash_report.json",
+    "flash_verify_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_flash_w100_flash_verify.png",
+    "audit_seq_r6c0_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_g2g_audit_seq_R6C0.png",
+    "audit_seq_r0c4_png": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_g2g_audit_seq_R0C4.png",
+    "audit_verdict_json": "tools\\g2g_bench\\results\\2026-12-20\\setup_D_rerun2\\audit_setup_D_rerun_dsp4_follow_60hz_20261220_212745_g2g_audit_verdict.json"
+  }
+}

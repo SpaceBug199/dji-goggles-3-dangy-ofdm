@@ -1,0 +1,61 @@
+Selected capture device: serial=<PIXEL_ADB_SERIAL> model=Pixel_8_Pro product=husky
+ESP32-S3 matrix controller: port=COM6 (locked focus=2.850D -> pattern='w' br=5% -> auto-off)
+Pulled MP4: tools\g2g_bench\results\2026-12-20\setup_D_rerun\_calprobe_setup_D_rerun_dsp4_follow_60hz_20261220_212600_i1.mp4 (1920x1080, frames=474, container_fps=236.833, effective_fps=236.833)
+Sensor telemetry: measured_fps=239.79 sensor_frames=488 actual_exp_us=1496.5 actual_iso=250 actual_focus_diopters=2.838
+Selected capture device: serial=<PIXEL_ADB_SERIAL> model=Pixel_8_Pro product=husky
+ESP32-S3 matrix controller: port=COM6 (locked focus=2.850D -> pattern='w' br=5% -> auto-off)
+Pulled MP4: tools\g2g_bench\results\2026-12-20\setup_D_rerun\_calprobe_setup_D_rerun_dsp4_follow_60hz_20261220_212600_i2.mp4 (1920x1080, frames=467, container_fps=239.257, effective_fps=239.257)
+Sensor telemetry: measured_fps=239.792 sensor_frames=480 actual_exp_us=1496.5 actual_iso=250 actual_focus_diopters=2.838
+Selected capture device: serial=<PIXEL_ADB_SERIAL> model=Pixel_8_Pro product=husky
+ESP32-S3 matrix controller: port=COM6 (locked focus=2.850D -> pattern='w' br=5% -> auto-off)
+Pulled MP4: tools\g2g_bench\results\2026-12-20\setup_D_rerun\_calprobe_setup_D_rerun_dsp4_follow_60hz_20261220_212600_i3.mp4 (1920x1080, frames=478, container_fps=236.846, effective_fps=236.846)
+Sensor telemetry: measured_fps=239.798 sensor_frames=496 actual_exp_us=1496.5 actual_iso=250 actual_focus_diopters=2.838
+Selected capture device: serial=<PIXEL_ADB_SERIAL> model=Pixel_8_Pro product=husky
+ESP32-S3 matrix controller: port=COM6 (locked focus=2.650D -> pattern='k' br=5% -> auto-off)
+Pulled MP4: tools\g2g_bench\results\2026-12-20\setup_D_rerun\_focus_sweep_265.mp4 (1920x1080, frames=231, container_fps=238.686, effective_fps=238.686)
+Sensor telemetry: measured_fps=239.793 sensor_frames=248 actual_exp_us=1496.5 actual_iso=250 actual_focus_diopters=2.656
+Selected capture device: serial=<PIXEL_ADB_SERIAL> model=Pixel_8_Pro product=husky
+ESP32-S3 matrix controller: port=COM6 (locked focus=2.750D -> pattern='k' br=5% -> auto-off)
+Pulled MP4: tools\g2g_bench\results\2026-12-20\setup_D_rerun\_focus_sweep_275.mp4 (1920x1080, frames=237, container_fps=240.718, effective_fps=240.718)
+Sensor telemetry: measured_fps=239.793 sensor_frames=248 actual_exp_us=1496.5 actual_iso=250 actual_focus_diopters=2.765
+Selected capture device: serial=<PIXEL_ADB_SERIAL> model=Pixel_8_Pro product=husky
+ESP32-S3 matrix controller: port=COM6 (locked focus=2.850D -> pattern='k' br=5% -> auto-off)
+Pulled MP4: tools\g2g_bench\results\2026-12-20\setup_D_rerun\_focus_sweep_285.mp4 (1920x1080, frames=229, container_fps=240.74, effective_fps=240.74)
+Sensor telemetry: measured_fps=239.801 sensor_frames=248 actual_exp_us=1496.5 actual_iso=250 actual_focus_diopters=2.838
+Selected capture device: serial=<PIXEL_ADB_SERIAL> model=Pixel_8_Pro product=husky
+ESP32-S3 matrix controller: port=COM6 (locked focus=2.950D -> pattern='k' br=5% -> auto-off)
+Pulled MP4: tools\g2g_bench\results\2026-12-20\setup_D_rerun\_focus_sweep_295.mp4 (1920x1080, frames=236, container_fps=239.718, effective_fps=239.718)
+Sensor telemetry: measured_fps=239.815 sensor_frames=248 actual_exp_us=1496.5 actual_iso=250 actual_focus_diopters=2.947
+Selected capture device: serial=<PIXEL_ADB_SERIAL> model=Pixel_8_Pro product=husky
+ESP32-S3 matrix controller: port=COM6 (locked focus=3.050D -> pattern='k' br=5% -> auto-off)
+Pulled MP4: tools\g2g_bench\results\2026-12-20\setup_D_rerun\_focus_sweep_305.mp4 (1920x1080, frames=231, container_fps=238.716, effective_fps=238.716)
+Sensor telemetry: measured_fps=239.803 sensor_frames=240 actual_exp_us=1496.5 actual_iso=250 actual_focus_diopters=3.056
+[AUDIT][G3] HDZero LIVE verified: plane 4 enabled (fps_est=66), runner_pid=15715, md5=bd788c05cb0e4107d7313c6841f44e93, gfx0_cleared=2
+[AUDIT][G3] OLED brightness set to 693/700 (temp=36C)
+[AUDIT][CAL 1/3] Probe 2s: focus=2.85D exp=1500us iso=250 esp_br=5%
+[AUDIT][CAL 1] Auto-recentered ROIs -> OLED=(370, 532, 479, 639), REF=(1098, 662, 1216, 772), COMP=(1723, 434, 1920, 624)
+[AUDIT][CAL 1] stabilized=False failed=['rig_steady_ok'] | lock=56/56 snr=76.32s dark_bar=0.0% jitter=0.98px clip=0.0% r6_slope=1.829ms
+[AUDIT][CAL 1] Tuning next pass: ['re-check stability']
+[AUDIT][CAL 2/3] Probe 2s: focus=2.85D exp=1500us iso=250 esp_br=5%
+[AUDIT][CAL 2] Auto-recentered ROIs -> OLED=(370, 532, 479, 639), REF=(1098, 662, 1216, 772), COMP=(1722, 430, 1920, 623)
+[AUDIT][CAL 2] stabilized=False failed=['rig_steady_ok'] | lock=55/56 snr=117.17s dark_bar=0.0% jitter=0.85px clip=0.0% r6_slope=2.73ms
+[AUDIT][CAL 2] Tuning next pass: ['re-check stability']
+[AUDIT][CAL 3/3] Probe 2s: focus=2.85D exp=1500us iso=250 esp_br=5%
+[AUDIT][CAL 3] Auto-recentered ROIs -> OLED=(360, 532, 479, 660), REF=(1098, 662, 1216, 772), COMP=(1721, 438, 1920, 631)
+[AUDIT][CAL 3] stabilized=False failed=['rig_steady_ok', 'focus_sharp_ok'] | lock=56/56 snr=66.89s dark_bar=0.0% jitter=0.93px clip=0.0% r6_slope=3.999ms
+[AUDIT][FOCUS] 2.65D -> oled_lap=96.6, ref_lap=928.7
+[AUDIT][FOCUS] 2.75D -> oled_lap=78.0, ref_lap=830.6
+[AUDIT][FOCUS] 2.85D -> oled_lap=63.1, ref_lap=838.0
+[AUDIT][FOCUS] 2.95D -> oled_lap=47.4, ref_lap=804.1
+[AUDIT][FOCUS] 3.05D -> oled_lap=31.8, ref_lap=735.6
+[AUDIT][FOCUS] Locked best focus=2.65D (oled_lap=96.6, ref_lap=928.7)
+[AUDIT][CAL 3] Tuning next pass: ['oled_sharpness_lap=71.4<75 -> run focus micro-sweep']
+[AUDIT][G3] OLED brightness restored to 185/700
+Traceback (most recent call last):
+  File "tools\pixel8_g2g_capture\bench_preflight_calibrate.py", line 1182, in <module>
+    raise SystemExit(main())
+  File "tools\pixel8_g2g_capture\bench_preflight_calibrate.py", line 1178, in main
+    return run_audited_benchmark(args)
+  File "tools\pixel8_g2g_capture\bench_preflight_calibrate.py", line 840, in run_audited_benchmark
+    raise RuntimeError(
+RuntimeError: CALIBRATION_UNSTABLE after 3 attempts; last failed checks=['rig_steady_ok', 'focus_sharp_ok']
