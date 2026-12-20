@@ -3,8 +3,8 @@
   "sdk": "^1.0.0",
   "id": "open_ofdm",
   "name": "OpenOFDM",
-  "version": "0.1.0",
-  "summary": "OpenOFDM 5.8 GHz digital FPV receiver using the goggles' own Sparrow2 radio.",
+  "version": "0.1.0-setupd",
+  "summary": "OpenOFDM Setup D: partial dc-cvac handover, adaptive 0.55 ms genlock trim, NEON 2:3 bilinear upscale, and 5-bin Dirichlet LO canceller.",
   "description": "Receives and decodes 5.8 GHz OFDM digital FPV video directly on DJI Goggles 3 using the onboard Sparrow2 O4 radio (no external receiver module), demodulating either raw samples on the goggles' main processor (E3T, the default) or on the radio chip itself (DSP, experimental: AP + CEVA-XC DSP). Based on fpvDROID/kepyur's OFDM decoder and OpenDJI/tinkerglass's Sparrow2 receive hook. Alpha: Goggles 3 with firmware 01.00.1600 only.",
   "authors": [{ "name": "0x796935" }],
   "license": "AGPL-3.0-or-later",
@@ -36,7 +36,7 @@
       "open_ofdm_view": {
         "src": ["view/*.c"],
         "libs": ["dl", "m"],
-        "cflags": ["-O3", "-ffast-math", "-mcpu=cortex-a55"]
+        "cflags": ["-O3", "-ffast-math", "-mcpu=cortex-a55+fp16+dotprod", "-fno-math-errno", "-fno-trapping-math"]
       }
     },
     "images": {

@@ -120,7 +120,7 @@ static inline void ps_row(pic_stream_t *p, int row, const uint8_t *cells, size_t
     if (!s || s->mode != mode || (uint32_t)row != __atomic_load_n(&s->word, __ATOMIC_RELAXED)) return;
     memcpy(s->cells + (size_t)row * n, cells, n);
     __atomic_store_n(&s->word, (uint32_t)row + 1u, __ATOMIC_SEQ_CST);
-    if (row == 0 || (row + 1) % 4 == 0) ps_wake(s);       /* the first: at the camera's rate it hands the picture over */
+    if (row == 0 || (row & 1) == 1) ps_wake(s);           /* wake every 2 rows (~0.37 ms) instead of 4 for faster beam-raced slices */
 }
 
 static inline void ps_end(pic_stream_t *p, const uint8_t *cells, size_t n, const ofdm_mode_t *mode, const ofdm_osd_t *osd) {

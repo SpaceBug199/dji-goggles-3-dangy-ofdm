@@ -21,14 +21,14 @@
 #define GL_FIRST    20          /* so many before the panel is set: the rate is good to about 1 ppm then */
 #define GL_MIN      30          /* pictures a second, else that second does not count */
 #define GL_MOST     80
-#define GL_AHEAD    800.0       /* added to what nine in ten pictures need */
-#define GL_HAND     1800.0      /* from the first row written to the sync: BEAM_LATCH and a little */
+#define GL_AHEAD    450.0       /* added to what nine in ten pictures need (tightened for Setup D) */
+#define GL_HAND     1350.0      /* from the first row written to the sync: BEAM_LATCH + partial dc cvac margin */
 #define GL_SLOWER   2e-6        /* rather a little slow: the sync then comes later, not too early */
 #define GL_STRAY    1000.0      /* a beginning this much before the line is not one of this camera's; after it: twice that */
 #define GL_JUMP     300.0       /* nor are GL_BAD seconds this far off it */
 #define GL_STRAYS   90          /* so many in a row: another camera, or this one switched off and on */
-#define GL_EARLY    (-600.0)    /* the sync against the wanted one: set it again beyond these */
-#define GL_FAR      5000.0
+#define GL_EARLY    (-500.0)    /* the sync against the wanted one: set it again beyond these */
+#define GL_FAR      1800.0
 #define GL_BAD      3           /* seconds in a row */
 #define GL_SETS     3           /* then the panel gets its 100 Hz back: one that blinks is worse */
 #define GL_LONG     300         /* good seconds: what comes after is a new matter */
@@ -43,7 +43,7 @@
 #define GL_LATEST   26e6        /* the same for the first time that the panel is set */
 #define GL_GUESS    3e-6        /* a rate from before: rather this much too slow. A sync that comes ever later costs a little, one too early whole pictures */
 #define GL_OTHER    12e-6       /* a rate this far from the one the panel was set to: another camera */
-#define GL_NEAR     2000.0      /* instead of GL_FAR while it costs nothing to set the panel again */
+#define GL_NEAR     750.0       /* instead of GL_FAR while it costs nothing to set the panel again */
 
 typedef struct {
     double T0;                              /* a picture's nominal length; 0: no camera */
@@ -237,7 +237,7 @@ static inline int gl_watch(genlock_t *g, const beam_t *b) {
     g->good = 0;
     if (++g->bad < GL_BAD) return 0;
     g->bad = g->set = 0;
-    if (g->sets >= GL_SETS) { g->off = 1; g->due = 0; } else g->due = g->m >= GL_FIRST;
+    if (g->sets >= GL_SETS) { g->off = 1; g->due = 0; } else g->due = (g->m >= GL_FIRST || g->known);
     return 1;
 }
 #endif /* OFDM_GENLOCK_H */
