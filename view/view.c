@@ -151,7 +151,7 @@ static void *key_thread(void *arg) {
                 if (ev[i].type != EV_KEY || ev[i].value != 1) continue;
                 if (buttons_taken() || __atomic_load_n(&g_cam_view, __ATOMIC_RELAXED)) continue;
                 if (ev[i].code == TG_KEY_BACK_CODE) { g_stop = 1; break; }
-#if TG_CAPS_CP      /* the N3 has no Record button: OK starts and stops the goggles' recorder (the lease claims the key) */
+#if TG_CAPS_REC_KEY /* the N3 has no Record button: OK starts and stops the goggles' recorder (the lease claims the key) */
                 if (ev[i].code == TG_KEY_OK_CODE) {
                     const int now_on = __atomic_load_n(&g_rec_key, __ATOMIC_RELAXED) != 1;
                     __atomic_store_n(&g_rec_key, now_on, __ATOMIC_RELAXED);

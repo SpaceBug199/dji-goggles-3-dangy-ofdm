@@ -5,6 +5,11 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 
 ## [Unreleased] – v0.2.3 (draft)
 
+- **Goggles N3** (firmware 01.00.0900), by DoTheDIY (#3, #5): the same source builds both goggles. `tg dev pack`
+  writes `tinkerglass-mod.zip` for the Goggles 3 and `tinkerglass-mod-zv300.zip` for the N3; each installs only on
+  its own goggles ([BUILD-N3.md](docs/BUILD-N3.md)). On the N3: the 4-antenna DSP engine by default, E3T narrowband
+  (540p60) only, the LCD stays at DJI's 60 Hz, OK starts and stops recording (it has no Record button). DJI's camera
+  view by double tap stays Goggles 3 only for now. Alpha: bench-tested on the N3, not flown.
 - **DJI's camera view (double tap) works while OpenOFDM runs**: the tap that opens it waits until OpenOFDM has given the
   screen up (panel back at its own rate, video plane released, HUD hidden); reception and lossless recording go on
   behind it. The tap that closes it brings the picture and the HUD back. Before, the view took the plane OpenOFDM

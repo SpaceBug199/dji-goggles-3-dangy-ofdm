@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <time.h>
 
+#include "tg_sym.h"
 #include "see_through.h"
 #include "view/camera_view.h"
 
@@ -63,7 +64,7 @@ static void (*g_toggle[2])(void *);
 
 static void (*next_toggle(int vlv))(void *)
 {
-    if (!g_toggle[vlv]) g_toggle[vlv] = (void (*)(void *))dlsym(RTLD_NEXT, vlv ? VLV_TOGGLE : VST_TOGGLE);
+    if (!g_toggle[vlv]) g_toggle[vlv] = (void (*)(void *))tg_sym_next(vlv ? VLV_TOGGLE : VST_TOGGLE, NULL);
     return g_toggle[vlv];
 }
 
@@ -105,7 +106,7 @@ __attribute__((visibility("default")))
 long _ZN10VstManager16pushVstStateToEWE20LIVEVIEW_VST_STATE_t19VST_SWITCH_RESULT_E(void *self, int state, int result)
 {
     static long (*real)(void *, int, int);
-    if (!real) real = (long (*)(void *, int, int))dlsym(RTLD_NEXT, VST_PUSH);
+    if (!real) real = (long (*)(void *, int, int))tg_sym_next(VST_PUSH, NULL);
     if (H && g_want_path[0]) {
         pthread_mutex_lock(&g_mu);
         const int was = g_cv.st;
@@ -140,7 +141,7 @@ void ofdm_see_through_step(int viewer)
     pthread_mutex_unlock(&g_mu);
     if (act == CV_TOGGLE) {
         if (!self) {                                    /* (a tap always brings its manager) */
-            void *(*instance)(void) = (void *(*)(void))dlsym(RTLD_DEFAULT, vlv ? VLV_INSTANCE : VST_INSTANCE);
+            void *(*instance)(void) = (void *(*)(void))tg_sym(vlv ? VLV_INSTANCE : VST_INSTANCE);
             self = instance ? instance() : NULL;
         }
         TG_LOG(H, TG_INFO, "OpenOFDM gave the screen up (%d): DJI's %s opens", id, kind(vlv));
@@ -161,8 +162,8 @@ void ofdm_see_through_start(const tg_host *host, const char *run)
 {
     if (!run || !run[0]) return;
     snprintf(g_ack_path, sizeof g_ack_path, "%.200s/%s", run, CAMVIEW_ACK);
-    *(void **)&g_vst_instance = dlsym(RTLD_DEFAULT, VST_INSTANCE);
-    *(void **)&g_vst_state = dlsym(RTLD_DEFAULT, VST_STATE);
+    *(void **)&g_vst_instance = tg_sym(VST_INSTANCE);
+    *(void **)&g_vst_state = tg_sym(VST_STATE);
     pthread_mutex_lock(&g_mu);
     snprintf(g_want_path, sizeof g_want_path, "%.200s/%s", run, CAMVIEW_FILE);
     tell();                             /* the UI starts with the view closed: a viewer left away comes back */

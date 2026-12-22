@@ -184,7 +184,9 @@ int tg_mod_init(const tg_host *h) {
         snprintf(g_status, sizeof g_status, "%s/status", run);
         snprintf(g_log, sizeof g_log, "%s/%s", run, TG_OPEN_OFDM_LOG_FILE);
         ofdm_record_files(run);
+#if TG_CAPS_CAMVIEW                     /* the Goggles 3's only so far (contract.json caps.camview): elsewhere taps go on to DJI */
         ofdm_see_through_start(h, run);
+#endif
     }
     char data[200] = "";
     if (h->path(TG_PATH_KIND_DATA, NULL, data, sizeof data) > 0)

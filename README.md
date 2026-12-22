@@ -126,6 +126,7 @@ The engine that does the whole demodulation on the radio chip runs on the N3 wit
 | Recording button | Record | OK |
 | Recording | Lossless 60 fps (default) | same options and default |
 | Headband antennas | yes | none |
+| DJI's camera view (double tap) while OpenOFDM runs | yes | not yet: a tap goes to DJI unchanged, as before v0.2.3 |
 
 With E3T the goggles' processor is nearly full (equalizer 80 to 91 % of one core, tracker 57 to 68 % of another). A few dropped pictures at the start of each channel are normal.
 

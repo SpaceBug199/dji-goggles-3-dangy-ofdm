@@ -156,6 +156,8 @@
 #define TG_CAPS_HEADBAND 1
 #define TG_CAPS_WIDE 1
 #define TG_CAPS_S2 1
+#define TG_CAPS_CAMVIEW 1
+#define TG_CAPS_REC_KEY 0
 
 #define TG_SEIZE_ENABLE 0
 #define TG_SEIZE_FLAG 0

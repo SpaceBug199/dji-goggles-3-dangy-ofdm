@@ -152,7 +152,7 @@ static int lease_take(void) {
         char line[64];
         memset(line, ' ', sizeof line);
         /* Overlay mode: keep GUI plane transparent except active popups/overlay HUD, and claim BACK/UP/DOWN */
-#if TG_CAPS_CP      /* the N3 has no Record button: OK is ours (view.c) */
+#if TG_CAPS_REC_KEY /* the N3 has no Record button: OK is ours (view.c) */
         int n = snprintf(line, sizeof line, "%d alpha=255 keys=%d,%d,%d,%d",
                          (int)getpid(), TG_KEY_BACK_CODE, TG_KEY_UP_CODE, TG_KEY_DOWN_CODE, TG_KEY_OK_CODE);
 #else

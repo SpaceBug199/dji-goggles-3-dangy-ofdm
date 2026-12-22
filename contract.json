@@ -685,7 +685,7 @@
     }
   },
   "caps": {
-    "$comment": "Hardware features the port has for a platform: 1 = yes, 0 = not yet (compiled out or ignored). zv902 (Goggles 3 fw 01.00.1600) has all of them; zv300 (Goggles N3 fw 01.00.0900): cp = the second core combines the antennas, gfsk = 2.4 GHz agent pins not verified yet, headband = two more antennas in the headband behind switches (the N3 has none: its pins are left alone and the HUD does not draw them). wide (this mod): the 27 MS/s wideband receive path (hook/hook.c: analog LPF, channel FIR bypass, resampler, +500 kHz NCO, in L1C's code); its addresses are only known for zv902, so zv300 receives narrowband (540p60, 20 MHz) only. s2 (this mod): the on-chip Phase C engines (--engine s2, --l1c-lite: hook/ap_ofdm.c, cp_ofdm.c, l1c_ofdm.c, view/load.c start_s2*), whose addresses are zv902's only. cp (this mod): its second-core hook is the Goggles 3's 27 MS/s resampler (hook/cp_hook.c), not loaded on zv300.",
+    "$comment": "Hardware features the port has for a platform: 1 = yes, 0 = not yet (compiled out or ignored). zv902 (Goggles 3 fw 01.00.1600) has all of them; zv300 (Goggles N3 fw 01.00.0900): cp = the second core combines the antennas, gfsk = 2.4 GHz agent pins not verified yet, headband = two more antennas in the headband behind switches (the N3 has none: its pins are left alone and the HUD does not draw them). wide (this mod): the 27 MS/s wideband receive path (hook/hook.c: analog LPF, channel FIR bypass, resampler, +500 kHz NCO, in L1C's code); its addresses are only known for zv902, so zv300 receives narrowband (540p60, 20 MHz) only. s2 (this mod): the on-chip Phase C engines (--engine s2, --l1c-lite: hook/ap_ofdm.c, cp_ofdm.c, l1c_ofdm.c, view/load.c start_s2*), whose addresses are zv902's only. camview (this mod): DJI's camera view by a double tap while the viewer runs (see_through.c, view/camera_view.h); its hooks and the panel hand-over are the Goggles 3's (100 Hz OLED with timings of ours), not tried on zv300, where a tap goes on to DJI as without the mod. rec_key (this mod): the goggles have no Record button, so the viewer claims OK and it starts and stops the goggles' recorder (view/view.c key_thread, view/screen.c lease); the Goggles 3 keeps OK for DJI's UI and records by its Record button or a radio switch. cp (this mod): its second-core hook is the Goggles 3's 27 MS/s resampler (hook/cp_hook.c), not loaded on zv300.",
     "cp": {
       "zv902": 1,
       "zv300": 1
@@ -705,6 +705,14 @@
     "s2": {
       "zv902": 1,
       "zv300": 0
+    },
+    "camview": {
+      "zv902": 1,
+      "zv300": 0
+    },
+    "rec_key": {
+      "zv902": 0,
+      "zv300": 1
     }
   },
   "seize": {
