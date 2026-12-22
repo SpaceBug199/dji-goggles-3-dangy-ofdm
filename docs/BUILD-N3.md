@@ -88,9 +88,9 @@ a line. The log line `open_ofdm: tests: ...` shows what was read. Without the fi
 | `s2_load` | 0 | 1 to 10: load our own radio firmware that many times, radio receivers off |
 | `s2_dsp` | 0 | 1 to 10: the same, and start the DSP |
 | `s2_iq` | 0 | 1: one round with the receivers on, per-antenna levels into the log |
-| `s2_live` | 0 | 1: receive the channel with the 4-antenna DSP engine instead of E3T |
-| `s2_trim` | 0 | 1, with `s2_live`: use this goggles' factory gain trims |
-| `s2_dcoc` | 0 | 1, with `s2_live`: analog DC calibration (does nothing on the N3 so far) |
+| `s2_live` | menu | without it the menu's **Engine** decides (default DSP). 0: E3T. 1: the 4-antenna DSP engine. The keys above, down to `s2_iq`, act with E3T only |
+| `s2_trim` | 0 | 1, with the DSP engine: use this goggles' factory gain trims |
+| `s2_dcoc` | 0 | 1, with the DSP engine: analog DC calibration (does nothing on the N3 so far) |
 | `amt_copy` | 0 | 1: copy the factory calibration file to `OPENOFDM/amt.bin`. It is your unit's data: do not share it |
 
 Example N3 override to disable the default DSP front end:

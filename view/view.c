@@ -4257,9 +4257,9 @@ out:
 }
 
 #if TG_TUNE_LAYOUT == 2
-/* test.txt s2_live = 1 (N3, a test): the channel is received by the 4-antenna DSP engine under our own radio firmware, the
- * images s2_iq_check() ran, instead of E3T. Factory trims (s2_trim = 1) and analog DC calibration (s2_dcoc = 1) are off
- * until each is tried. Not a setting yet */
+/* N3, the menu's Engine = DSP (the default): the channel is received by the 4-antenna DSP engine under our own radio
+ * firmware, the images s2_iq_check() ran. test.txt s2_live = 0 or 1 overrides the menu. Factory trims (s2_trim = 1) and
+ * analog DC calibration (s2_dcoc = 1) are off until each is tried */
 static int g_n3_s2_dcoc;     /* test.txt s2_dcoc = 1: with the analog DC calibration */
 static int g_n3_s2_dcdiag;   /* test.txt s2_dcdiag = 1: log a DC diagnostic at the start of the channel */
 static int g_n3_s2_trim;     /* test.txt s2_trim = 1: with this goggles' factory gain trims */
@@ -4276,11 +4276,12 @@ static void n3_amt_copy(void) {
     fprintf(stderr, "open_ofdm: amt.bin copy to the SD card: %s, %zu bytes\n", ok ? "done" : "FAILED", all);
 }
 
-static int n3_s2_live_wanted(void) {
+/* test.txt's s2_* keys; returns s2_live, or -1 when the file does not set it */
+static int n3_s2_test_keys(void) {
     FILE *f = fopen(SD_LOG_DIR "/test.txt", "r");
-    if (!f) return 0;
+    if (!f) return -1;
     char ln[96];
-    int v, on = 0, amt = 0;
+    int v, on = -1, amt = 0;
     while (fgets(ln, sizeof ln, f)) {
         if (sscanf(ln, " s2_live = %d", &v) == 1) on = !!v;
         else if (sscanf(ln, " s2_dcoc = %d", &v) == 1) g_n3_s2_dcoc = !!v;
@@ -4307,7 +4308,7 @@ static int n3_s2_live(int freq_mhz, int gain_db, int show_osd, const char *hook_
     if (g_n3_s2_dcdiag) setenv("OFDM_DC_DIAG", "1", 1);
     else unsetenv("OFDM_DC_DIAG");
     s2_radio_set_upstream_cal(1);                    /* for the RC calibration */
-    fprintf(stderr, "open_ofdm: N3 engine test: analog DC calibration %s, factory trims %s\n",
+    fprintf(stderr, "open_ofdm: N3 DSP engine: analog DC calibration %s, factory trims %s\n",
             g_n3_s2_dcoc ? "on" : "off", g_n3_s2_trim ? "on" : "off");
     return run_live_dsp(freq_mhz, OFDM_BAND_WIDE, 1, gain_db, show_osd, &files);
 }
@@ -4480,12 +4481,13 @@ int main(int argc, char **argv) {
         use_nco = 0;
     }
 
-#if TG_TUNE_LAYOUT == 2
-    if (n3_s2_live_wanted()) return n3_s2_live(freq_mhz, gain_db, show_osd, hook_path);
-#endif
-
     ofdm_settings_t set;
     ofdm_settings_read(TG_PATH_CONFIG "/" OFDM_SETTINGS_FILE, &set);
+#if TG_TUNE_LAYOUT == 2
+    const int s2_key = n3_s2_test_keys();
+    if (s2_key >= 0 ? s2_key : ofdm_engine_pick(engine, rf_bw != 0, &set) != OFDM_ENGINE_E3T)
+        return n3_s2_live(freq_mhz, gain_db, show_osd, hook_path);
+#endif
     const int picked = OPENOFDM_G3_S2_ENGINE_SUPPORTED ? ofdm_engine_pick(engine, rf_bw != 0, &set) : OFDM_ENGINE_E3T;
     if (picked != OFDM_ENGINE_E3T) {
         dsp_files_t files = { ap_path, cp_path, use_l1c_lite ? l1c_path : NULL, boot_path, rpc_path, 2, 0 };

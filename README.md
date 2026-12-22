@@ -100,13 +100,13 @@ There is no ready-made download. Step by step, with tests and logs: [docs/BUILD-
 
 ### What works
 
-- **E3T engine (default), 720p60 wideband.** All four antennas (R0, R1, A2, A3) are combined, with weights that follow the signal. No antenna is preferred by name.
+- **4-antenna DSP engine (default).** The whole demodulation on the radio chip, see below.
+- **E3T engine, 720p60 wideband.** All four antennas (R0, R1, A2, A3) are combined, with weights that follow the signal. No antenna is preferred by name.
 - **DSP front end for E3T, on by default.** The radio's DSP combines the antennas, removes DC, resamples to 27 MS/s and packs 6+6-bit samples. A self-test runs first; if it fails, the mod goes on without the DSP. First run: no samples lost, EVM -19 to -22 dB (4+4 bits: about -17 dB).
-- **Engine = DSP in the menu** falls back to E3T on the N3.
 
-### Test only: the 4-antenna DSP engine
+### The 4-antenna DSP engine (default)
 
-The engine that does the whole demodulation on the radio chip runs on the N3 with our own radio firmware. It is off unless `s2_live=1` is in `OPENOFDM/test.txt` on the SD card ([test keys](docs/BUILD-N3.md#tests-on-the-card-openofdmtesttxt)).
+The engine that does the whole demodulation on the radio chip runs on the N3 with our own radio firmware. It is what **Engine → DSP** (the default) selects; pick **Engine → E3T** to go back. `s2_live` in `OPENOFDM/test.txt` overrides the menu ([test keys](docs/BUILD-N3.md#tests-on-the-card-openofdmtesttxt)). It is new on the N3 and has open faults.
 
 - It has shown a clean picture on the bench.
 - Open faults: a noise bar at the bottom right that comes and goes; the HUD shows `-- dB` because the engine reports no signal level; analog DC calibration does nothing.
@@ -117,10 +117,10 @@ The engine that does the whole demodulation on the radio chip runs on the N3 wit
 
 | | Goggles 3 | Goggles N3 |
 |---|---|---|
-| Engine | DSP (default) or E3T | E3T (also when the menu says DSP). The Goggles 3's 4-antenna DSP engine runs as a test only |
+| Engine | DSP (default) or E3T | DSP (default) or E3T. DSP has open faults, see above |
 | Antennas | DSP: all four. E3T: the **Antennas** setting, Quad (default) or Single (strongest) | always all four; **Antennas → Single** has no effect. One alone only for tests (`ant=` in `test.txt`) |
 | Resampling to 27 MS/s | the radio chip's own resampler | the radio sends 30.72 MS/s, resampled on the DSP or in software |
-| Radio firmware | DJI's, hooked (E3T and 2-antenna DSP) | DJI's, hooked (E3T); our own for the 4-antenna test |
+| Radio firmware | DJI's, hooked (E3T and 2-antenna DSP) | our own (DSP); DJI's, hooked (E3T) |
 | Stock receiver taking the radio back | not an issue | stopped by a small stub in radio RAM (from OpenN3Display) |
 | Screen | retuned to 60 Hz | fixed 60 Hz panel, nothing to retune |
 | Recording button | Record | OK |
