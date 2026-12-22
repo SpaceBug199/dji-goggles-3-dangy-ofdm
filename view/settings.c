@@ -43,6 +43,7 @@ static const char *const WEIGHTS[] = { "Off", "On", "Faster", "On + corrected", 
 static const char *const HOLD[] = { "Search page at once", "Last picture 5 s", "Last picture 8 s", "Last picture 15 s",
                                     "Last picture 30 s", "Last picture always", NULL };
 static const int HOLD_S[] = { 0, 5, 8, 15, 30, -1 };
+static const char *const VIDEO_MODE[] = { "Auto", "720p60", "1080p30", "540p90", NULL };
 static const char *const BROKEN[] = { "Show", "Soften", "Hide", "Soften + hide", "Hide rows", "Hide (cells)", NULL };
 
 #define CONF_MAX 8192
@@ -79,6 +80,8 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     s->direct = 0;
     s->panel_rows = 0;
     s->match_first = 0;
+    s->panel_90 = 0;
+    s->video_mode = 0;
     s->lost = 1;        /* with Warnings */
     s->hold = HOLD_DEFAULT_S;
     s->hide = 0;
@@ -122,6 +125,9 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     FLAG("direct", direct);
     FLAG("panel_rows", panel_rows);
     FLAG("match_first", match_first);
+    FLAG("panel_90", panel_90);
+    PICK("video_mode", video_mode, VIDEO_MODE);
+    if (s->video_mode == 3) s->panel_90 = 1;    /* 540p90 chosen: the panel at 90 Hz too */
     FLAG("lost", lost);
     if (get(&c, "hold", v, sizeof v)) s->hold = HOLD_S[choice(v, HOLD, 2)];       /* (unknown: 8 s) */
     if (get(&c, "c2d", v, sizeof v)) s->c2d = C2D_STRIPS[choice(v, C2D, 0)];

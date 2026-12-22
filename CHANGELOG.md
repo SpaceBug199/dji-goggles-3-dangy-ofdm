@@ -35,6 +35,14 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   never complete no longer keep SIGNAL LOST away. The lossless recording never contains the held picture.
 - **REC counter**: with only the lossless recording running, DJI's REC sign counts up again instead of staying at 0:00.
 - Recordings note the engine and radio image; `tools/cells.c` reads old and new files.
+- **540p90** (not flown yet): new menu setting **Video mode** (`Auto`, `720p60`, `1080p30`, `540p90`); a fixed mode is
+  decoded even before the VTX names it. With `540p90` the panel runs at 90 Hz (dev.conf `panel_90` for Auto). On the N3 the panel stays at its 60 Hz;
+  there Video mode acts on the DSP engine only (E3T on the N3 is 540p60).
+- **Lossless recording at 540p90**: all 90 pictures a second (about 550 MB a minute); every record now carries the
+  camera's rate. `tools/cells` and `cells2video.py` make 90 fps videos of them; older files are read as before.
+- Status page names the received mode (540p90, not 540p60).
+- `flight_report.py` counts shown% by the mode's rate; `sidebyside.py` runs its clock at 90 fps for 540p90
+  (`--source-fps`).
 - Known: at mid range the picture can break up for 10-25 s where an HDZero goggle stays clean, and it comes back
   slowly. Flown on R5 only.
 

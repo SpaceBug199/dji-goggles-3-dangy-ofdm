@@ -7,14 +7,15 @@
  *   cells video [options] -o out.mp4 OFDM_0001.cells [OFDM_0001_2.cells ...]
  *     -o FILE     made by ffmpeg (in the PATH); "-": y4m to the standard output instead, for a program of your own
  *     --osd       draw the flight controller's letters and digits, as the goggles do
- *     --native    the picture's own pixels (720p60: 960x720 with wide pixels) instead of 16:9
+ *     --native    the picture's own pixels (720p60: 960x720, 540p: 720x536, with wide pixels) instead of 16:9
  *     --crf N     quality of the video, lower is better (default 16)
  *     --soften    draw doubted blocks softer, as the goggles' setting does (needs its marks in the recording)
  *     --hide      replace broken blocks as "Broken blocks: Hide" does; --hide-rows as "Hide rows" (by the sign marks kept;
  *                 a recording of "Hide (cells)" by its grades and the slicer's doubts, as it was hidden live)
  *     --marks M   with --hide: signs (as before), cells (as recorded), symbols (of a "Hide (cells)" recording: the grades only,
  *                 bit 4 where a symbol was worse than -9 dB, as "Hide" with DSP 4 antennas does at about -10 dB)
- * Every picture gets the place its time asks for, at the camera's rate; where one is missing the last one stands. */
+ * Every picture gets the place its time asks for, at the camera's rate (60 pictures a second, 90 for 540p90, 30 for
+ * 1080p30: what the record says, else its mode's); where one is missing the last one stands. */
 #include "cells_file.h"
 #include "ofdm_blocks.h"
 #include "ofdm_conceal.h"
@@ -57,7 +58,14 @@ static const cells_rec_t *next(void) {
         const long back = ftell(I.f);
         const size_t more = h->size - CELLS_ALIGN;
         uint32_t end;
-        if (fread(I.rec + CELLS_ALIGN, 1, more, I.f) == more && (memcpy(&end, I.rec + h->size - 4, 4), end == (CELLS_MAGIC ^ h->seq))) return h;
+        if (fread(I.rec + CELLS_ALIGN, 1, more, I.f) == more && (memcpy(&end, I.rec + h->size - 4, 4), end == (CELLS_MAGIC ^ h->seq))) {
+            uint32_t p;                  /* test builds of 540p90 wrote period_ns where marks, engine and grade_n are now */
+            memcpy(&p, &h->marks, 4);
+            if (h->version == 1 && p >= 1000000u && p <= 100000000u && !h->image[0]) {
+                h->period_ns = p; h->marks = 0; h->engine = 0; h->grade_n = 0;
+            }
+            return h;
+        }
         I.skipped += CELLS_ALIGN;        /* torn: look on behind its first page */
         if (fseek(I.f, back, SEEK_SET)) { fclose(I.f); I.f = NULL; }
     }
@@ -72,6 +80,10 @@ static const ofdm_mode_t *mode_of(const cells_rec_t *h) {
     return NULL;
 }
 static double period_of(const ofdm_mode_t *m) { return ofdm_mode_cycle(m) * 1056.0 / ofdm_band_msps(m->band) / m->long_every; }
+/* us a picture: the record's own figure (since 0.2.3), else its mode's, as before */
+static double period_rec(const cells_rec_t *h, const ofdm_mode_t *m) {
+    return h->period_ns >= 1000000u && h->period_ns <= 100000000u ? h->period_ns * 1e-3 : period_of(m);
+}
 
 /* Where a picture belongs on the camera's grid; the times it was complete at jitter by a few ms and drift */
 typedef struct { int have; double t0, T; long long n; } grid_t;
@@ -130,12 +142,12 @@ static int info(void) {
         if (!is) { fprintf(stderr, "cells: a picture of a mode this program does not know\n"); continue; }
         if (is != m) {
             m = is;
-            printf("%s, %dx%d, %.3f pictures/s\n", m->name, m->w, m->h, 1e6 / period_of(m));
+            g.have = 0; g.T = period_rec(h, m);
+            printf("%s, %dx%d, %.3f pictures/s\n", m->name, m->w, m->h, 1e6 / g.T);
             static const char *const MARKS[] = { "not told", "signs", "graded (v4)", "symbols", "cells (slicer)" };
             if (h->marks || h->engine || h->image[0])
-                printf("version %u, doubts: %s, engine %d, AP image %.31s\n", h->version, h->marks < 5 ? MARKS[h->marks] : "?",
+                printf("version %u, doubts: %s, engine %d, AP image %.27s\n", h->version, h->marks < 5 ? MARKS[h->marks] : "?",
                        h->engine - 1, h->image[0] ? h->image : "-");
-            g.have = 0; g.T = period_of(m);
         }
         const long long was = g.n;
         const int had = g.have;
@@ -203,7 +215,7 @@ static int video(const char *out, int osd, int native, int soften, int conceal, 
         if (!is || (m && is != m)) { fprintf(stderr, "cells: another video mode: not in this video\n"); continue; }
         if (!m) {
             m = is;
-            g.T = period_of(m);
+            g.T = period_rec(h, m);
             ny = (size_t)m->w * (size_t)m->h;
             f = strcmp(out, "-") ? to_ffmpeg(out, m, native, crf, &pid) : stdout;
             if (!f) { perror(out); return 1; }

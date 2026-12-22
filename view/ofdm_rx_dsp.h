@@ -38,6 +38,8 @@ void              ofdm_dsp_set_doubt(ofdm_frontend_t *fe, int on);
 void              ofdm_dsp_set_upstream(ofdm_frontend_t *fe, int on);
 /* fly_keep: while the picture's place is known (the sequences), drop a picture only for noise or symbols worse than -5 dB */
 void              ofdm_dsp_set_fly_keep(ofdm_frontend_t *fe, int on);
+/* The menu's Video mode: 0 Auto, 1 720p60, 2 1080p30, 3 540p90; decoded so until the VTX's status names another */
+void              ofdm_dsp_set_mode(ofdm_frontend_t *fe, int which);
 void              ofdm_dsp_status(const ofdm_frontend_t *fe, ofdm_status_t *out);
 const ofdm_osd_t *ofdm_dsp_osd(const ofdm_frontend_t *fe);
 
