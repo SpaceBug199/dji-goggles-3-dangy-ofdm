@@ -8,7 +8,9 @@
 /* "DSP 4 antennas", our firmware: the LO 105 kHz below the channel (3.98 carriers of 26.37 kHz), so the receiver's DC
  * and the spur around it at +45 dB sit at carrier -5 instead of -1, near the middle of the carriers that never carry data
  * (-11..+3): 9 carriers from the first data carrier above instead of 5, 7 from the one below instead of 11
- * (test/lo_offset_test.c). dev.conf lo_offset=0 puts it back, -79 puts it in the very middle (view/load.h). */
+ * (test/lo_offset_test.c). dev.conf lo_offset=0 puts it back. Not -79 with images before 2026-12-23: that put the DC on
+ * comb place K = -4 (never sent), the AP's pilot-phase vote took the spur for pilots and whole symbols came wrong
+ * (s2_demod_comb_skip in ant4/hook/s2/s2_ofdm_demod.h leaves it out now). */
 #define OFDM_LO_OFFSET_4ANT 0            /* -105: spur 4 carriers further out; default once flown */
 
 enum { OFDM_ENGINE_E3T, OFDM_ENGINE_DSP /* 2 antennas */, OFDM_ENGINE_DSP4 /* 4 antennas */,

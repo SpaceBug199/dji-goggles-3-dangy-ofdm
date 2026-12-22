@@ -43,6 +43,9 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   so the receiver's DC and the spur around it land on carrier -5 instead of -1, near the middle of the empty carriers
   (-11..+3): 9 carriers from the first data carrier above instead of 5, 7 from the one below instead of 11. Against
   the diagonal stripes of broken blocks at +45 dB gain, as earlynerd suggested. `dev.conf` `lo_offset=0` puts it back.
+  The AP's pilot-phase vote leaves comb place K = -4 (never sent) and the places next to the DC out: with
+  `lo_offset=-79` the DC sat there (carrier -4.3 with the VTX's 8 kHz), the vote took the spur for pilots, the pilot
+  phase turned again and again and whole symbols came wrong (bench 2026-12-22: 5 to 46 % bad at full signal).
 - **Radio start**: re-inits the AFE when a warm restart left the stock lock bit set (Spacebug).
 - **Setup D** (Spacebug): adaptive genlock trim, NEON 2:3 upscale for the 540 modes, 5-bin LO canceller.
 - **OSD**: the datalink stays in step with the picture.

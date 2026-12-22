@@ -2,8 +2,9 @@
 /* Where the receiver's own DC (the spur that spoils the carriers next to the DC hole at +45 dB) lands for an LO offset of
  * DSP 4 antennas: the view's CONFIGURE argument, our L1C's NCO step (ant4/hook/l1c_ofdm.c), the AP's DC bin from that
  * step (s2_auto_nco_read_hz, s2_dc_q8 in ant4/hook/ap_ofdm.c), the AP's DC exclusion (s2_demod_dc_near) and the CP's
- * comb fill (s2_cp_dc_comb), and the distance to the nearest data carrier of the transmitter (OFDM_DATA_CELL).
- * cc -std=gnu11 -Wall -Wextra -Iview -o t test/lo_offset_test.c view/ofdm_tables.c -lm && ./t */
+ * comb fill (s2_cp_dc_comb), the distance to the nearest data carrier of the transmitter (OFDM_DATA_CELL), and the AP's
+ * pilot-phase vote with the DC anywhere in the hole (s2_demod_comb_skip: -79 kHz put it on comb place K = -4).
+ * cc -std=gnu11 -O2 -Wall -Wextra -Iview -o t test/lo_offset_test.c view/ofdm_tables.c -lm && ./t */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -69,6 +70,59 @@ static double dc_carrier(int lo_khz, int32_t cfo_hz, int sh, int32_t *q8_out, fl
     return k_dc;
 }
 
+/* The AP's pilot-phase vote (s2_ofdm_demod_pre_mrc_gathered_n, 4 antennas, full gathers as s2_ofdm_demod_predict_gather
+ * asks for them) on made-up symbols: carriers of size A, the 24 continual and the 28 scattered pilots of the symbol's
+ * phase 4/3 A, comb place n = 55 (K = -4) never sent, and the receiver's DC at carrier k_dc, a tone of spur_a * A with
+ * the leak of a tone between FFT bins, of another phase in every symbol. Returns the symbols whose phase came wrong,
+ * of the last n_sym - 64. */
+static uint32_t rnd_s = 1;
+static float rnd_u(void) { rnd_s = rnd_s * 1664525u + 1013904223u; return (float)(rnd_s >> 8) * (1.0f / 16777216.0f); }
+static double leak(double d) { return fabs(d) < 1e-9 ? 1.0 : sin(M_PI * d) / (M_PI * d); }
+static int wrong_phases(double k_dc, double spur_a, int n_sym) {
+    static struct s2_ofdm_demod d;
+    static int16_t g[4][2 * S2_OFDM_GATHER_PRE_FULL_N];
+    const int16_t *ptrs[S2_DEMOD_MAX_ANTS] = { g[0], g[1], g[2], g[3] };
+    const double A = 2000.0, P = A * 4.0 / 3.0;
+    s2_ofdm_demod_init(&d, 4);
+    d.sh = 0;
+    d.dc_skip = 1;
+    d.dc_q8 = (int32_t)lround((k_dc + 1.0) * 256.0);       /* FFT bin of the DC * 256, as s2_dc_q8 gives it */
+    int wrong = 0;
+    for (int s = 0; s < n_sym; s++) {
+        const int ph = (2 - s) & 3;                           /* the pilot phase goes down by one with each symbol */
+        const double th = 2.0 * M_PI * rnd_u();
+        int use_full; uint8_t pph;
+        s2_ofdm_demod_predict_gather(&d, 0u, &use_full, &pph);
+        for (int a = 0; a < 4; a++) {
+            double re[S2_OFDM_GATHER_PRE_FULL_N] = { 0 }, im[S2_OFDM_GATHER_PRE_FULL_N] = { 0 };
+            int ks[S2_OFDM_GATHER_PRE_FULL_N];
+            for (int i = 0; i < 24; i++) { ks[i] = k_s2_ofdm_pilots[i]; re[i] = P * k_s2_ofdm_pilot_signs[i]; }
+            for (int i = 0, k = -8; k <= 3; k++) if (k) ks[24 + i++] = k;
+            for (int n = 0; n < 112; n++) {
+                const int k = -444 + 8 * n, i = 35 + n;
+                ks[i] = k;
+                if (n == 55) continue;                          /* in the DC hole: never sent */
+                if ((n & 3) == ph || k == -444 || k == 364 || k == 404 || k == 444) { re[i] = P * s2_cp_comb_sign(n); continue; }
+                re[i] = (rnd_u() < 0.5f ? A : -A) * M_SQRT1_2;
+                im[i] = (rnd_u() < 0.5f ? A : -A) * M_SQRT1_2;
+            }
+            ks[147] = 9999;
+            for (int i = 0; i < (int)S2_OFDM_GATHER_PRE_FULL_N; i++) {
+                if (ks[i] == 9999) continue;
+                const double l = spur_a * A * leak(ks[i] - k_dc);
+                re[i] += l * cos(th + a);
+                im[i] += l * sin(th + a);
+                g[a][2 * i]     = (int16_t)lround(re[i] > 32767 ? 32767 : re[i] < -32768 ? -32768 : re[i]);
+                g[a][2 * i + 1] = (int16_t)lround(im[i] > 32767 ? 32767 : im[i] < -32768 ? -32768 : im[i]);
+            }
+        }
+        float c, gg, bp; int good, need, slip; uint8_t out_ph; uint32_t idx;
+        s2_ofdm_demod_pre_mrc_gathered_n(&d, ptrs, use_full, pph, 1, &c, &gg, &good, &out_ph, &bp, &need, &slip, &idx);
+        if (s >= 64 && out_ph != ph) wrong++;
+    }
+    return wrong;
+}
+
 int main(void) {
     /* the argument: mask and offset come back as they went in, also below zero */
     const int offs[] = { 0, -105, 500, -500, 1, -1, 105 };
@@ -131,6 +185,30 @@ int main(void) {
         printf("  sh %+d: %+.2f%s / %+.2f%s\n", sh, a, is_data((int)lround(a)) ? " (data)" : "", b,
                is_data((int)lround(b)) ? " (data)" : "");
     }
+
+    /* The pilot-phase vote with the receiver's DC as a tone 20 dB above a carrier (5.6 times would already outweigh the
+     * pilots' boost on comb place n = 55). The bench of 2026-12-22 (VTX about 8 kHz off, nco -87 kHz at -79): at -79 kHz
+     * the DC sat at carrier -4.3, on n = 55, and the phase turned again and again (ph=352/44 in 2 s); -105 kHz (-5.3) and
+     * 0 (-1.3) stayed clean. Before the vote left n = 55 and the DC out, -4.3 and also -105 kHz with a VTX 13 kHz the
+     * other way (-4.5) came wrong here. */
+    printf("pilot-phase vote, the DC 20 dB above a carrier: symbols with a wrong phase of 1936\n");
+    for (double k_dc = -8.0; k_dc <= 2.51; k_dc += 0.1) {
+        const int w = wrong_phases(k_dc, 10.0, 2000);
+        if (w || fabs(k_dc - lround(k_dc)) < 0.05 || fabs(k_dc + 4.3) < 0.05) printf("  DC at carrier %+.1f: %d\n", k_dc, w);
+        CHECK(w == 0);
+    }
+    for (int lo = -150; lo <= 50; lo++) {                    /* every LO offset, the frequency error of the bench and +-13 kHz */
+        for (int32_t cfo = -13000; cfo <= 13000; cfo += 1000) {
+            const double k = dc_carrier(lo, cfo, 0, &q8, &cpb);
+            if (lo % 5 && cfo % 13000) continue;               /* (the corners and every 5 kHz, to stay quick) */
+            const int w = wrong_phases(k, 10.0, 600);
+            if (w) printf("  LO %+d kHz, frequency error %+d Hz: DC at carrier %+.2f, %d wrong\n", lo, (int)cfo, k, w);
+            CHECK(w == 0);
+        }
+    }
+    CHECK(fabs(dc_carrier(-79, 8000, 0, &q8, &cpb) + 4.30) < 0.02);   /* the bench: nco -87 kHz at -79 */
+    CHECK(fabs(dc_carrier(-105, 8000, 0, &q8, &cpb) + 5.29) < 0.02);
+    CHECK(wrong_phases(-4.3, 0.0, 2000) == 0);                /* and without a spur */
 
     printf(fails ? "%d FAILED\n" : "lo_offset: ok\n", fails);
     return fails != 0;
