@@ -44,12 +44,10 @@ static int stretch(void) {
         memset(dy, 7, sizeof dy); memset(duv, 7, sizeof duv);
         nv12_upscale(sy, suv, 1024, 960, 8, dy, duv, 2048, 1920, dh);
         for (int l = 0; l <= 16; l++) for (int x = 0; x < 2048; x++) {
-            const int mid = dh * 2 == 8 * 3 && l < dh && l % 3 == 1;
-            const int s0 = l / 3 * 2;
-            const int src = dh * 2 == 8 * 3 ? s0 + (l % 3 == 2) : l * 8 / dh;
-            const int want = !(l < dh && x < 1920) ? 7 : mid
-                             ? (sy[s0 * 1024 + x / 2] + sy[(s0 + 1) * 1024 + x / 2] + 1) >> 1
-                             : sy[src * 1024 + x / 2];
+            /* 2:3 (8 to 12 rows): the middle one of three is the mean of its two source rows */
+            const int s0 = l / 3 * 2, mid = dh * 2 == 8 * 3 && l % 3 == 1;
+            const int want = !(l < dh && x < 1920) ? 7 : mid ? (sy[s0 * 1024 + x / 2] + sy[(s0 + 1) * 1024 + x / 2] + 1) >> 1
+                           : dh * 2 == 8 * 3 ? sy[(s0 + (l % 3 == 2)) * 1024 + x / 2] : sy[l * 8 / dh * 1024 + x / 2];
             bad += dy[l * 2048 + x] != want;
         }
         for (int l = 0; l <= 8; l++) for (int x = 0; x < 2048; x++)

@@ -41,25 +41,6 @@ static void row_x2(const uint8_t *s, uint8_t *d, uint8_t *e, int sw, int pairs) 
     }
 }
 
-static void row_x2_mid(const uint8_t *s0, const uint8_t *s1, uint8_t *d, int sw) {
-    int x = 0;
-#ifdef HAVE_NEON
-    for (; x + 32 <= sw; x += 32) {
-        const uint8x16_t a = vrhaddq_u8(vld1q_u8(s0 + x), vld1q_u8(s1 + x));
-        const uint8x16_t b = vrhaddq_u8(vld1q_u8(s0 + x + 16), vld1q_u8(s1 + x + 16));
-        const uint8x16x2_t z = vzipq_u8(a, a), w = vzipq_u8(b, b);
-        vst1q_u8(d + 2 * x, z.val[0]);
-        vst1q_u8(d + 2 * x + 16, z.val[1]);
-        vst1q_u8(d + 2 * x + 32, w.val[0]);
-        vst1q_u8(d + 2 * x + 48, w.val[1]);
-    }
-#endif
-    for (; x < sw; x++) {
-        const uint8_t m = (uint8_t)(((unsigned)s0[x] + (unsigned)s1[x] + 1u) >> 1);
-        d[2 * x] = d[2 * x + 1] = m;
-    }
-}
-
 /* Column maps for the general case, built once per size */
 static int      g_map_sw, g_map_dw;
 static uint16_t g_xmap[1920];       /* luma: destination x -> source x */
@@ -105,6 +86,35 @@ void nv12_upscale(const uint8_t *sy, const uint8_t *suv, int sstride, int sw, in
     nv12_upscale_planes(sy, sstride, sw, sh, dy, dstride, dw, dh, suv, duv);
 }
 
+static void row_x2_mid(const uint8_t *s0, const uint8_t *s1, uint8_t *d, int sw, int pairs) {
+    int x = 0;
+#ifdef HAVE_NEON
+    for (; x + 32 <= sw; x += 32) {
+        const uint8x16_t a = vrhaddq_u8(vld1q_u8(s0 + x), vld1q_u8(s1 + x));
+        const uint8x16_t b = vrhaddq_u8(vld1q_u8(s0 + x + 16), vld1q_u8(s1 + x + 16));
+        uint8x16x2_t z, w;
+        if (pairs) {
+            const uint16x8x2_t p = vzipq_u16(vreinterpretq_u16_u8(a), vreinterpretq_u16_u8(a));
+            const uint16x8x2_t q = vzipq_u16(vreinterpretq_u16_u8(b), vreinterpretq_u16_u8(b));
+            z.val[0] = vreinterpretq_u8_u16(p.val[0]); z.val[1] = vreinterpretq_u8_u16(p.val[1]);
+            w.val[0] = vreinterpretq_u8_u16(q.val[0]); w.val[1] = vreinterpretq_u8_u16(q.val[1]);
+        } else {
+            z = vzipq_u8(a, a);
+            w = vzipq_u8(b, b);
+        }
+        vst1q_u8(d + 2 * x, z.val[0]);
+        vst1q_u8(d + 2 * x + 16, z.val[1]);
+        vst1q_u8(d + 2 * x + 32, w.val[0]);
+        vst1q_u8(d + 2 * x + 48, w.val[1]);
+    }
+#endif
+    for (; x < sw; x++) {
+        const uint8_t m = (uint8_t)(((unsigned)s0[x] + (unsigned)s1[x] + 1u) >> 1);
+        const int at = pairs ? 2 * (x & ~1) + (x & 1) : 2 * x, by = pairs ? 2 : 1;
+        d[at] = d[at + by] = m;
+    }
+}
+
 void nv12_upscale_planes(const uint8_t *sy, int sstride, int sw, int sh, uint8_t *dy, int dstride, int dw, int dh,
                          const uint8_t *suv, uint8_t *duv) {
     if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0 || dw > 1920) return;
@@ -115,7 +125,7 @@ void nv12_upscale_planes(const uint8_t *sy, int sstride, int sw, int sh, uint8_t
         for (int srow = 0, drow = 0; srow < sh; srow += 2, drow += 3) {
             const uint8_t *s0 = sy + (long)srow * sstride, *s1 = s0 + sstride;
             row_x2(s0, dy + (long)drow * dstride, NULL, sw, 0);
-            row_x2_mid(s0, s1, dy + (long)(drow + 1) * dstride, sw);
+            row_x2_mid(s0, s1, dy + (long)(drow + 1) * dstride, sw, 0);
             row_x2(s1, dy + (long)(drow + 2) * dstride, NULL, sw, 0);
         }
     } else for (int y = 0; dy && y < dh; y++) {

@@ -430,13 +430,21 @@ static int rx_grades(void) { return g_rx == &OFDM_RX[OFDM_RX_V4]; }     /* its d
 /* what the receiver is to tell about each cell (ofdm_frontend_set_doubt) */
 static int g_doubt_low = 0;   /* doubt_guard.h: v4's graded doubts are down to the sign while its equalizer cannot keep up */
 static int graded_now(void) { return rx_grades() && !__atomic_load_n(&g_doubt_low, __ATOMIC_RELAXED); }
+static int g_doubt_cells = 0;  /* setting "Hide (cells)" */
+static int g_cells_live = 0;   /* the stream brings the slicer's doubts (s2_radio_doubts) */
+static int cells_now(void) {
+    return __atomic_load_n(&g_doubt_cells, __ATOMIC_RELAXED) && __atomic_load_n(&g_cells_live, __ATOMIC_RELAXED);
+}
 static int doubt_mode(void) {
     const int conceal = __atomic_load_n(&g_conceal, __ATOMIC_RELAXED);
     if (!conceal && !__atomic_load_n(&g_hide, __ATOMIC_RELAXED)) return 0;
-    return graded_now() ? 3 : conceal && g_rx == &OFDM_RX_DSP ? 4 : 2;
+    return graded_now() ? 3 : conceal && g_rx == &OFDM_RX_DSP ? (cells_now() ? 5 : 4) : 2;
 }
 /* (a picture begun before a change has the marks of before in its first rows: so one picture is hidden a little off) */
-static int conceal_marks(void) { return graded_now() ? OFDM_CONCEAL_GRADED : g_rx == &OFDM_RX_DSP ? OFDM_CONCEAL_SYMBOLS : OFDM_CONCEAL_SIGNS; }
+static int conceal_marks(void) {
+    return graded_now() ? OFDM_CONCEAL_GRADED : g_rx == &OFDM_RX_DSP ? (cells_now() ? OFDM_CONCEAL_CELLS : OFDM_CONCEAL_SYMBOLS)
+                                                                    : OFDM_CONCEAL_SIGNS;
+}
 static int      g_rx_shown = -1;   /* what run_live runs; -1: nothing to show */
 static uint64_t g_rx_until;        /* us: the HUD has it in place of the mode until then */
 
@@ -547,6 +555,7 @@ static void on_hud_settings(const ofdm_settings_t *set) {
     __atomic_store_n(&g_lost, set->lost, __ATOMIC_RELAXED);
     __atomic_store_n(&g_hide, set->hide, __ATOMIC_RELAXED);
     __atomic_store_n(&g_conceal, set->conceal, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_doubt_cells, set->doubt_cells, __ATOMIC_RELAXED);
     __atomic_store_n(&g_c2d, set->c2d, __ATOMIC_RELAXED);
     __atomic_store_n(&g_rec_by_osd, set->rec_switch, __ATOMIC_RELAXED);
     __atomic_store_n(&g_cells, set->cells, __ATOMIC_RELAXED);
@@ -1010,7 +1019,7 @@ static int panel_hides(void) {
     return r;
 }
 
-/* As the Analog mod's pace_now(), from where the times come (screen.h) */
+/* As the Analog mod's pace_now(), with empirical turn-on residual learning so VOP bimodal start settles <= 0.55 ms */
 #define PANEL_STARTS 8
 #define PANEL_SYNCS  7
 static void panel_set(void) {
@@ -2314,6 +2323,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
     __atomic_store_n(&g_early, access(cfg_path, F_OK) == 0 ? set.early : 1, __ATOMIC_RELAXED);
     __atomic_store_n(&g_hide, set.hide, __ATOMIC_RELAXED);
     __atomic_store_n(&g_conceal, set.conceal, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_doubt_cells, set.doubt_cells, __ATOMIC_RELAXED);
     __atomic_store_n(&g_c2d, set.c2d, __ATOMIC_RELAXED);
     __atomic_store_n(&g_rec_by_osd, set.rec_switch, __ATOMIC_RELAXED);
     __atomic_store_n(&g_cells, set.cells, __ATOMIC_RELAXED);
@@ -3133,6 +3143,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
             int have_ast = 0;
             if (now - last_hud >= 150000u) {
                 last_hud = now;
+                cells_rec_meta(doubt_mode() ? conceal_marks() : -1, -2, NULL);
                 cells_rec_poll(cells_wish, __atomic_load_n(&g_cells, __ATOMIC_RELAXED));
                 g_rx->set_doubt(fe, doubt_mode());
                 g_rx->status(fe, &ast);
@@ -3774,6 +3785,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
         ofdm_frontend_t *fe = dead ? NULL : ofdm_dsp_create(band);
         if (!dead && !fe) break;
         ofdm_dsp_set_upstream(fe, files->upstream);
+        ofdm_dsp_set_fly_keep(fe, set.fly_keep);
         int div_restart = 0;
         if (!dead) {
             lctx.fe = fe;
@@ -3815,7 +3827,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
             /* dsp_watch.h: 4-antenna images, upstream's too (it sticks the same way); OFDM_WATCHDOG=0 turns it off */
             const char *wd_env = getenv("OFDM_WATCHDOG");
             const int wd_on = ant_mode == 4 && !(wd_env && wd_env[0] == '0');
-            dsp_watch_t wd;
+            dsp_watch_t wd = { .storm_on = set.watch_storm };
             dw_start(&wd, now_us());
 
             while (!g_stop) {
@@ -3854,6 +3866,11 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                 }
 
                 ofdm_dsp_came(fe, s2_radio_came());
+                const uint8_t *dbt = s2_radio_doubts();         /* "Hide (cells)": ap_ofdm4fd2/4sd2 */
+                if ((dbt != NULL) != __atomic_load_n(&g_cells_live, __ATOMIC_RELAXED)) {
+                    __atomic_store_n(&g_cells_live, dbt != NULL, __ATOMIC_RELAXED);
+                    ofdm_dsp_set_doubt(fe, doubt_mode());
+                }
                 if (rl_chunk(&rl, pkts, cnt) < 0 && !rl_odd++)
                     fprintf(stderr, "open_ofdm (s2): rxlog of version %d, this viewer reads %u\n", rl.other, S2_RXLOG_VERSION);
                 for (size_t i = 0; i < cnt; i++) {
@@ -3862,19 +3879,30 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                     bpwr_sum += last_bpwr;
                     not_good += !(pkts[i].flags & S2_OFDM_SYM_FLAG_GOOD);
                     dsp_flow(&flow, &pkts[i]);
-                    ofdm_dsp_push(fe, pkts[i].sym_idx, pkts[i].ph, pkts[i].flags, pkts[i].inner_q15, pkts[i].evm_q15,
-                                  pkts[i].band_pwr, pkts[i].dl_iq, pkts[i].nib, on_live_frame, &pic);
+                    uint8_t dq[S2_DOUBT_BYTES];
+                    if (dbt) ofdm_dsp_doubt_of(dbt, (unsigned)i, dq);
+                    ofdm_dsp_push_doubts(fe, pkts[i].sym_idx, pkts[i].ph, pkts[i].flags, pkts[i].inner_q15, pkts[i].evm_q15,
+                                         pkts[i].band_pwr, pkts[i].dl_iq, pkts[i].nib, dbt ? dq : NULL, on_live_frame, &pic);
                     double err;
                     const int bad = ofdm_dsp_last(fe, &err);
                     rl_symbol(&rl, pkts[i].sym_idx, pkts[i].flags & S2_OFDM_SYM_FLAG_LOCK_RESET, bad, err);
                     dw_sym(&wd, pkts[i].band_pwr, pkts[i].flags & S2_OFDM_SYM_FLAG_GOOD, err);
+                    if (pkts[i].flags & S2_OFDM_SYM_FLAG_LOCK_RESET) dw_reset(&wd);
                 }
                 s2_radio_done();
 
                 const uint64_t now = now_us();
-                if (wd_on && dw_tick(&wd, now)) {
+                wd.shown = __atomic_load_n(&lctx.shown_frames, __ATOMIC_RELAXED);
+                const int wd_why = wd_on ? dw_tick(&wd, now) : 0;
+                if (wd_why == 1) {
                     fprintf(stderr, "open_ofdm: watchdog reacquire: strong band (%.1f dB) but %.0f %% of the symbols worse than -6.5 dB "
                             "for %.2f s, starting the stream anew\n", wd.last_pwr_db, wd.last_bad, DW_SLICES * DW_SLICE_US * 1e-6);
+                    div_restart = 1;
+                    break;
+                }
+                if (wd_why == 2) {
+                    fprintf(stderr, "open_ofdm: watchdog storm: lock resets and no picture for %d of %.2f s, band %.1f dB, "
+                            "starting the stream anew\n", DW_STORM, DW_STORM_OF * DW_SLICE_US * 1e-6, wd.last_pwr_db);
                     div_restart = 1;
                     break;
                 }
@@ -3890,6 +3918,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                 if (now - last_hud >= 150000u) {
                     last_hud = now;
                     ofdm_dsp_set_doubt(fe, doubt_mode());
+                    cells_rec_meta(doubt_mode() ? conceal_marks() : -1, -2, NULL);
                     cells_rec_poll(cells_wish, __atomic_load_n(&g_cells, __ATOMIC_RELAXED));
                     ofdm_dsp_status(fe, &st);
                     hud_update_state(hud_level, gain_db, 2, st.locked, st.mode, st.evm_db, ch_idx);
@@ -4465,11 +4494,12 @@ int main(int argc, char **argv) {
             }
             if (ap_path == ap_std) files.ap = fol ? ap_buf : ASSET("ap_ofdm4.bin");
             if (cp_path == cp_std) files.cp = fol ? cp_buf : ASSET("cp_ofdm4.bin");
-            fprintf(stderr, "open_ofdm (s2): 4 antennas, weights %s%s%s%s (%s, %s)\n", !fol ? "as upstream" : set.steady ? "follow, symbols wait 0.47 ms for them"
+            fprintf(stderr, "open_ofdm (s2): 4 antennas, weights %s%s%s%s (%s, %s)\n", !fol ? "as upstream" : set.steady == 2 ? "follow, symbols wait 0.31 ms for them" : set.steady ? "follow, symbols wait 0.47 ms for them"
                     : set.follow_fast ? "follow, faster" : "follow", fol && set.follow_fix ? ", corrected after combining" : "",
                     fol && set.rx_log ? ", extra log" : "", fol ? " (our firmware)" : "", files.ap, files.cp);
             files.l1c = l1c_path == l1c_std ? ASSET("l1c_ofdm4.bin") : l1c_path;
-            if (rpc_path == rpc_std) files.rpc = ASSET("dsp_rpc4.bin");
+            if (rpc_path == rpc_std) files.rpc = fol && ofdm_dsp4_doubts(&set) ? ASSET("dsp_rpc4d.bin") : ASSET("dsp_rpc4.bin");
+            if (fol && ofdm_dsp4_doubts(&set)) fprintf(stderr, "open_ofdm (s2): with the slicer's doubts (%s)\n", files.rpc);
             files.ants = 4;
         } else if (picked == OFDM_ENGINE_DSP4U) {      /* earlynerd's of 67d9f44, pilot fit fixed: ant4u/README.md */
             if (ap_path == ap_std) files.ap = ASSET("ap_ofdm4u3.bin");
@@ -4482,9 +4512,14 @@ int main(int argc, char **argv) {
             fprintf(stderr, "open_ofdm (s2): 4 antennas, upstream's firmware of 67d9f44 unchanged, with its calibration (%s, %s)\n",
                     files.ap, files.cp);
         }
+        if (files.ap) {                                   /* the lossless recording tells what it was received with */
+            const char *slash = strrchr(files.ap, '/');
+            cells_rec_meta(-2, picked, slash ? slash + 1 : files.ap);
+        } else cells_rec_meta(-2, picked, NULL);
         s2_radio_set_opts(&s2_opts);
         return run_live_dsp(freq_mhz, band_sel, use_nco, gain_db, show_osd, &files);
     }
     if (engine < 0 && rf_bw == 0) rf_bw = 27;
+    cells_rec_meta(-2, OFDM_ENGINE_E3T, "");
     return run_live(freq_mhz, band_sel, rf_bw, use_nco, gain_db, show_osd, hook_path);
 }

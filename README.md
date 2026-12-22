@@ -28,12 +28,12 @@ Read tinkerglass' [safety notes](https://github.com/tinkerglass-org/tinkerglass/
 
 1. Open <https://dev.tinkerglass.org/app/> and connect the goggles by USB. Install tinkerglass (or update to the version it offers).
 2. **More → Developer mode** on, then tick **Show and install untrusted mods** (only for this page visit).
-3. **Mods**: find **OpenOFDM** (from fpvdangy), pick the newest version (**v0.2.2**) and install. **Try** keeps it until the next restart.
+3. **Mods**: find **OpenOFDM** (from fpvdangy), pick the newest version (**v0.2.3**) and install. **Try** keeps it until the next restart.
 4. On the goggles: **Apps → OpenOFDM**, pick your channel or press **Scan Now**. **BACK** leaves the mod and brings the DJI radio back.
 
 dev.tinkerglass.org is tinkerglass' development build; *untrusted* means not reviewed by tinkerglass yet.
 
-**Or on tinkerglass 0.4.0 (tinkerglass.org):** download `tinkerglass-0.4.0-open-ofdm-0.2.2.zip` from the [latest release](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/releases/latest) (tinkerglass 0.4.0 with the mod built in), run `node serve.mjs`, open <http://localhost:5199/app/>, turn on Developer mode and tick OpenOFDM.
+**Or on tinkerglass 0.4.0 (tinkerglass.org):** download `tinkerglass-0.4.0-open-ofdm-0.2.3.zip` from the [latest release](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/releases/latest) (tinkerglass 0.4.0 with the mod built in), run `node serve.mjs`, open <http://localhost:5199/app/>, turn on Developer mode and tick OpenOFDM.
 
 Step by step: [docs/INSTALL.md](docs/INSTALL.md)
 
@@ -127,6 +127,8 @@ Read [AGENTS.md](AGENTS.md) first.
 - **[yi5 / 0x796935](https://github.com/0x796935)**: the E3T demodulator, most of the code this mod runs on.
 - **[earlynerd](https://github.com/earlynerd)**: the Sparrow2 / DSP engine and the [original mod](https://github.com/earlynerd/tinkerglass-mod-open-ofdm).
 - **[Spacebug](https://github.com/SpaceBug199)**: had HDZero video running on Goggles 3 on his own early on ([r/hackg3](https://www.reddit.com/r/hackg3/comments/1ym4q04/)) and joined forces; latency bench and measurements, panel and radio fixes, Setup D (on `dev`), testing.
+- **[j4sper](https://github.com/j4sper-FPV)**: switching from Analog to OpenOFDM in Select Aircraft ([#2](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/2)).
+- **[DoTheDIY](https://github.com/apoorv1in)**: support for the N3 goggles, on the [`n3`](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/tree/n3) branch ([#3](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/3)).
 - **Decoder:** [Auburn/fpvDROID](https://github.com/Auburn/fpvDROID) and [gilankpam/kepyur](https://github.com/gilankpam/kepyur) (`GPL-2.0`).
 - **Platform and hook:** [tinkerglass](https://github.com/tinkerglass-org/tinkerglass), [OpenDJI](https://github.com/LAP87/OpenDJI); Sparrow2 DSP tracking work by lukdmine (see [NOTICE](NOTICE)).
 - **Goggles N3:** tinkerglass-mod-analog PR #33 (addresses), [OpenN3Display](https://github.com/nitinbngowda/OpenN3Display) by nitinbngowda (seize gate, scan slot), [TamairNV/analog-n3](https://github.com/TamairNV/analog-n3) (DSP boot through L1C, `GPL-3.0-or-later`).
