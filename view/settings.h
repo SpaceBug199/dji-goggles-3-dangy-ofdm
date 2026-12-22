@@ -55,6 +55,7 @@ typedef struct {
     int follow_fix; /* with follow or steady: the AP image that corrects each bank by its own pilots after combining */
     int watch_storm; /* dev.conf watch_storm=1: dsp_watch.h starts the stream anew in a restart storm too */
     int fly_keep;    /* dev.conf fly_keep=1: ofdm_dsp_set_fly_keep */
+    int soft_reacq;  /* dev.conf soft_reacq=1: the watchdog has the radio search anew in the running stream first (reacq.h) */
     int agc_max;     /* dev.conf agc_max=43: the 4-antenna AGC goes no higher (0: its own top, 45 dB) */
     int lo_offset;   /* dev.conf lo_offset=-105: DSP 4 antennas (ours), the LO this many kHz from the channel (view/load.h) */
     int carrier_marks; /* dev.conf carrier_marks=0 turns it off: ofdm_dsp_set_carrier_marks (bad_carriers.h) */

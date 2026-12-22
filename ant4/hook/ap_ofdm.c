@@ -51,6 +51,7 @@ struct midstream_agc {
     uint32_t shots0;
     int32_t  pending_slip;
     uint32_t stop_req;
+    uint32_t reacq_req;     /* S2_USB_OP_REACQ: DEMOD_STREAM searches anew at its next chunk */
 };
 
 static inline void midstream_ctl_init(struct midstream_agc *agc)
@@ -62,6 +63,7 @@ static inline void midstream_ctl_init(struct midstream_agc *agc)
     agc->shots0        = s2_amt_lite_active() ? 0u : S2_REG32(S2_L1C_AMT_TRAMP_SHOTS);
     agc->pending_slip  = 0;
     agc->stop_req      = 0u;
+    agc->reacq_req     = 0u;
     g_usb.ep1_out_done = 0u;
     if (!g_usb.ep1_out_busy) {
         (void)s2_dwc3_bulk_rx_arm(&g_usb, 1024u);
@@ -112,6 +114,8 @@ static inline void midstream_ctl_poll(struct midstream_agc *agc)
                 }
             } else if (mc.magic == S2_USB_PROTO_MAGIC && mc.op == S2_USB_OP_DSP_HALT) {
                 agc->stop_req = 1u;
+            } else if (mc.magic == S2_USB_PROTO_MAGIC && mc.op == S2_USB_OP_REACQ) {
+                agc->reacq_req = 1u;
             }
         }
         (void)s2_dwc3_bulk_rx_arm(&g_usb, 1024u);
@@ -3658,6 +3662,32 @@ static void handle_usb_cmd(const struct s2_usb_cmd *c)
             const int ck_was_lapped = ring_lapped;
             if (relock_cd > 0u) relock_cd--;
             if (cp_anchor_cd > 0u) cp_anchor_cd--;
+            /* S2_USB_OP_REACQ (the host's watchdog, view/reacq.h): what a restart of the stream would do, without the tune
+             * and without stopping: the demodulator anew (no kept shift, no weights), the gain back towards the last good
+             * one, and a CP acquisition from the ring right in this chunk instead of the next 80 ms try. */
+            int host_reacq = 0;
+            if (agc.reacq_req) {
+                agc.reacq_req = 0u;
+                host_reacq    = do_auto_fe ? 1 : 0;
+                if (do_auto_fe) {
+                    (void)s2_agc_back(&fe);
+                    fe.over_lock = 0u;
+                    fe.state     = 1u;
+                    fe.acq_cd    = 0u;
+                }
+                s2_demod_restart(mb, cur_b ^ 1u, ants, 0);
+                kp.verified     = 0u;
+                kp.pending      = 0u;
+                ck_restarted    = 1;
+                s2_demod_bank_clear(0u);
+                s2_demod_bank_clear(1u);
+                g_ofdm_dem.need_lock_flag = 1u;
+                relock_cd      = 0u;
+                low_cp_chunks  = 400u;          /* as a lost boundary: the searching branch below */
+                no_good_chunks = 0u;
+                cp_anchor_pend = 0;
+                cp_anchor_cd   = 0u;
+            }
             if (do_auto_fe) {
                 if (ring_lapped) {
                     uint32_t wr_p_fe = s2_rxdfe_write_ptr();
@@ -3714,7 +3744,7 @@ static void handle_usb_cmd(const struct s2_usb_cmd *c)
                     }
                 }
                 /* SHARERAM RMS + CP coherence/early-late tick runs every 4 chunks (5 ms) or on ring_lapped / jump! */
-                if (ring_lapped || jump_reanchor || ((k & 3u) == 0u)) {
+                if (ring_lapped || jump_reanchor || host_reacq || ((k & 3u) == 0u)) {
                     if (g_ap_cp_mrc_on) {
                         volatile struct s2_cp_mrc_ctrl *mc = s2_cp_mrc_ctrl_ap();
                         fe.cp_build_us = mc->last_build_cyc / 416u;
@@ -3735,7 +3765,7 @@ static void handle_usb_cmd(const struct s2_usb_cmd *c)
                      * instead of coasting 500 ms outputting snow! */
                     const uint32_t max_low_cp  = (g_ofdm_dem.weights_valid && g_ofdm_dem.sym_in >= 2048u)
                                                ? ((g_ofdm_dem.evm_avg > 0.16f) ? 32u : 400u) : 24u;
-                    if (!ring_lapped && !jump_reanchor && g_ofdm_dem.locked &&
+                    if (!ring_lapped && !jump_reanchor && !host_reacq && g_ofdm_dem.locked &&
                         no_good_chunks < max_no_good && low_cp_chunks < max_low_cp) {
                         uint32_t dummy_rd = rd_samp;
                         fe.allow_acq = 0u; /* Never waste CP-acq time while locked/coasting! */
@@ -3784,7 +3814,7 @@ static void handle_usb_cmd(const struct s2_usb_cmd *c)
                         int acq_ok = 0;
                         int did_acq = 0;
                         uint32_t t_acq_done = 0u;
-                        if (relock_cd == 0u && (ring_lapped || jump_reanchor || fe.acq_cd == 0u)) {
+                        if (relock_cd == 0u && (ring_lapped || jump_reanchor || host_reacq || fe.acq_cd == 0u)) {
                             fe.state = 1u;
                             acq_ok   = s2_auto_cp_acquire(&fe, rx_ring_base, ring_mask, fe_base, &rd_samp, wr_s_fe);
                             t_acq_done = cm7_cycles();

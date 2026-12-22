@@ -79,6 +79,7 @@
 #include "load.h"
 #include "radio.h"
 #include "revive.h"
+#include "reacq.h"
 #include "s2_radio.h"
 #include "screen.h"
 #include "upscale.h"
@@ -3914,6 +3915,8 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
     if (ch_idx < 0) ch_idx = 0;
     unsigned revived = 0, in_a_row = 0;
     uint64_t loaded_us = now_us();
+    reacq_t rq = { .on = set.soft_reacq };          /* reacq.h: what the watchdog does */
+    rq_time_t rqt = { 0 };                          /* and how long it took to the next picture */
 
     armed_t armed = { 0 };
     while (!g_stop) {
@@ -3931,8 +3934,10 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
         snprintf(detail, sizeof detail, "%s %d MHz (%s %s)", ofdm_ch_label(freq_mhz), freq_mhz, ofdm_band_name(band), eng);
         status_unless_held(&lctx, "TUNING", HUD_WHITE, "Tuning to the channel...", NULL);
 
-        int dead = s2_radio_tune(freq_mhz, band == OFDM_BAND_NARROW, ant_mode, gain_db, use_nco, 1) < 0 ||
-                   s2_radio_start(ant_mode, 1) < 0;
+        int dead = s2_radio_tune(freq_mhz, band == OFDM_BAND_NARROW, ant_mode, gain_db, use_nco, 1) < 0;
+        if (rqt.how == RQ_FULL) rqt.tuned = now_us();
+        dead = dead || s2_radio_start(ant_mode, 1) < 0;
+        if (rqt.how == RQ_FULL) rqt.started = now_us();
         if (dead) fprintf(stderr, "open_ofdm (s2): tune/start failed at %d MHz\n", freq_mhz);
 
         ofdm_frontend_t *fe = dead ? NULL : ofdm_dsp_create(band);
@@ -3984,6 +3989,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
             const int wd_on = ant_mode == 4 && !(wd_env && wd_env[0] == '0');
             dsp_watch_t wd = { .storm_on = set.watch_storm };
             dw_start(&wd, now_us());
+            rq.last = 0;                    /* a new stream: the next watchdog tries the soft way first */
 
             while (!g_stop) {
                 int delta = __atomic_exchange_n(&g_ch_delta, 0, __ATOMIC_RELAXED);
@@ -3991,6 +3997,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                     ch_idx = ofdm_ch_step(ch_idx, delta);
                     freq_mhz = OFDM_CH[ch_idx].freq_mhz;
                     ch_notice_set(ch_idx);
+                    rqt.how = 0;            /* another channel: nothing of the watchdog's to measure */
                     break;
                 }
                 if (__atomic_exchange_n(&g_div_changed, 0, __ATOMIC_RELAXED) && ant_mode != 4) { div_restart = 1; break; }
@@ -4043,19 +4050,41 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                     rl_symbol(&rl, pkts[i].sym_idx, pkts[i].flags & S2_OFDM_SYM_FLAG_LOCK_RESET, bad, err);
                     dw_sym(&wd, pkts[i].band_pwr, pkts[i].flags & S2_OFDM_SYM_FLAG_GOOD, err);
                     if (pkts[i].flags & S2_OFDM_SYM_FLAG_LOCK_RESET) dw_reset(&wd);
+                    if (rqt.how && !rqt.reset && (rqt.how == RQ_FULL || (pkts[i].flags & S2_OFDM_SYM_FLAG_LOCK_RESET)))
+                        rqt.reset = now_us();
                 }
                 s2_radio_done();
 
                 const uint64_t now = now_us();
                 wd.shown = __atomic_load_n(&lctx.shown_frames, __ATOMIC_RELAXED);
                 const int wd_why = wd_on ? dw_tick(&wd, now) : 0;
-                if (wd_why == 1) {
+                if (rq_time_pic(&rqt, wd.shown)) {
+                    if (rqt.how == RQ_SOFT)
+                        fprintf(stderr, "open_ofdm (s2): picture again %u ms after the watchdog (soft: radio answered after %u ms)\n",
+                                rq_ms(rqt.t0, now), rq_ms(rqt.t0, rqt.reset));
+                    else
+                        fprintf(stderr, "open_ofdm (s2): picture again %u ms after the watchdog (full: stop %u, tune %u, start %u, "
+                                "first symbol %u, picture %u ms)\n", rq_ms(rqt.t0, now), rq_ms(rqt.t0, rqt.stopped),
+                                rq_ms(rqt.stopped, rqt.tuned), rq_ms(rqt.tuned, rqt.started), rq_ms(rqt.started, rqt.reset),
+                                rq_ms(rqt.reset, now));
+                    rqt.how = 0;
+                }
+                if (wd_why && rq_pick(&rq, wd.shown) == RQ_SOFT && s2_radio_reacq() == 0) {
+                    fprintf(stderr, "open_ofdm: watchdog %s (band %.1f dB): searching anew in the running stream, no retune "
+                            "(soft %u, full %u)\n", wd_why == 1 ? "reacquire" : "storm", wd.last_pwr_db, rq.soft + 1u, rq.full);
+                    rq_did(&rq, RQ_SOFT, wd.shown);
+                    rq_time_start(&rqt, RQ_SOFT, now, wd.shown);
+                } else if (wd_why) {
+                    rq_did(&rq, RQ_FULL, wd.shown);
+                    rq_time_start(&rqt, RQ_FULL, now, 0u);
+                }
+                if (wd_why == 1 && rqt.how == RQ_FULL) {
                     fprintf(stderr, "open_ofdm: watchdog reacquire: strong band (%.1f dB) but %.0f %% of the symbols worse than -6.5 dB "
                             "for %.2f s, starting the stream anew\n", wd.last_pwr_db, wd.last_bad, DW_SLICES * DW_SLICE_US * 1e-6);
                     div_restart = 1;
                     break;
                 }
-                if (wd_why == 2) {
+                if (wd_why == 2 && rqt.how == RQ_FULL) {
                     fprintf(stderr, "open_ofdm: watchdog storm: lock resets and no picture for %d of %.2f s, band %.1f dB, "
                             "starting the stream anew\n", DW_STORM, DW_STORM_OF * DW_SLICE_US * 1e-6, wd.last_pwr_db);
                     div_restart = 1;
@@ -4204,6 +4233,8 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
         }
 
         s2_radio_stop();
+        if (rqt.how == RQ_FULL) rqt.stopped = now_us();
+        if (rqt.how == RQ_SOFT) rqt.how = 0;          /* that stream is gone */
         s2_radio_stats_t fst;
         s2_radio_stats(&fst);
         fprintf(stderr, "open_ofdm (s2): stopped (chunks=%llu ap_ovr=%u ap_avg=%u us [dsp=%u ap=%u] max=%u us, a chunk lasts %.0f us)\n",
