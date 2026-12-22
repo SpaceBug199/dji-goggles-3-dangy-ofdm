@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* The DSP engine's pictures keep their place when symbols in the middle of one are spoiled, skipped or come twice.
- * cc -Wall -Wextra -Iview -Igen -o t test/dsp_symbols_test.c view/ofdm_datalink.c view/ofdm_tables.c -lm && ./t */
+ * cc -Wall -Wextra -Iview -Igen -o t test/dsp_symbols_test.c view/ofdm_datalink.c view/ofdm_tables.c view/ofdm_blocks.c -lm && ./t */
 #include "../view/ofdm_rx_dsp.c"
 #include <stdio.h>
 

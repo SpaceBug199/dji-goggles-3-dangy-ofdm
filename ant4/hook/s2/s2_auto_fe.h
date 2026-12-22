@@ -39,6 +39,10 @@
 #define S2_AGC_PANIC_PEAK   1450u
 #define S2_AGC_MIN_DB       (-15) /* RF-cal verified monotonic across -15..+45 dB on Goggles 3 */
 #define S2_AGC_MAX_DB       45
+/* The AGC's top, S2_AGC_MAX_DB unless DEMOD_STREAM asks for less (a3 bits 24..31 without S2_DEMOD_GAIN_HOLD, view's
+ * agc_max): at +45 dB the carriers around the DC hole come wrong in every symbol (the stripes of 2026-12-22) */
+static int32_t g_s2_agc_cut_db;                 /* how far below S2_AGC_MAX_DB the top is (zero: no .data in the image) */
+#define g_s2_agc_top_db (S2_AGC_MAX_DB - g_s2_agc_cut_db)
 #define S2_AGC_LNA_LOW_MAX  8     /* LOW-LNA regime: -15..+8 dB */
 #define S2_AGC_LNA_HI_MIN   9     /* HIGH-LNA regime: +9..+45 dB */
 #define S2_AGC_LNA_UP_THR   13    /* LOW -> HIGH threshold (+13 dB) */
@@ -429,7 +433,7 @@ static inline int s2_agc_ch_apply(struct s2_agc_ch *ch, int32_t step)
 
     int32_t desired = ch->gain_db + step;
     if (desired < S2_AGC_MIN_DB) desired = S2_AGC_MIN_DB;
-    if (desired > S2_AGC_MAX_DB) desired = S2_AGC_MAX_DB;
+    if (desired > g_s2_agc_top_db) desired = g_s2_agc_top_db;
 
     int32_t next_g = desired;
     if (!ch->lna_high) {
@@ -558,6 +562,7 @@ static inline uint32_t s2_agc_max_rms(const struct s2_auto_fe *fe)
 
 static inline void s2_agc_set_all(struct s2_auto_fe *fe, int32_t g)
 {
+    if (g > g_s2_agc_top_db) g = g_s2_agc_top_db;
     const uint32_t hi = (g >= S2_AGC_LNA_HI_MIN) ? 1u : 0u;
     struct s2_agc_ch *ch[4] = { &fe->agc_a0, &fe->agc_a1, &fe->agc_a2, &fe->agc_a3 };
     for (uint32_t a = 0u; a < 4u; a++) {

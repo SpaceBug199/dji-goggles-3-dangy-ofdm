@@ -40,6 +40,11 @@ void              ofdm_dsp_set_upstream(ofdm_frontend_t *fe, int on);
 void              ofdm_dsp_set_fly_keep(ofdm_frontend_t *fe, int on);
 /* The menu's Video mode: 0 Auto, 1 720p60, 2 1080p30, 3 540p90; decoded so until the VTX's status names another */
 void              ofdm_dsp_set_mode(ofdm_frontend_t *fe, int which);
+/* carrier_marks (on unless dev.conf carrier_marks=0): the places in a symbol that come wrong in every symbol are found from
+ * the pictures, and their cells marked for "Hide broken blocks" (bad_carriers.h). How many places are bad now; looks and
+ * looks that found any since the start. */
+void              ofdm_dsp_set_carrier_marks(ofdm_frontend_t *fe, int on);
+int               ofdm_dsp_bad_carriers(const ofdm_frontend_t *fe, uint32_t *looks, uint32_t *found);
 void              ofdm_dsp_status(const ofdm_frontend_t *fe, ofdm_status_t *out);
 const ofdm_osd_t *ofdm_dsp_osd(const ofdm_frontend_t *fe);
 

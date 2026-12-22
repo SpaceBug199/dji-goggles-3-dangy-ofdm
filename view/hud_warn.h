@@ -34,27 +34,6 @@ static inline unsigned rec_kind(int word, int ll_wished) {
 }
 /* Does the recording setting ("cells": Off = DJI only, Both, Lossless only) use DJI's recorder? */
 static inline int rec_mode_dji(int cells) { return cells != 2; }
-/* MB a minute. Lossless: measured, 720p60 as received. DJI: not measured on this mod; DJI's recorder writes the shown
- * picture at about 40 Mbit/s, so 300 MB a minute is a rough guess on the safe side */
-#define REC_MB_MIN_LL  620
-#define REC_MB_MIN_DJI 300
-static inline long rec_minutes_left(long card_mb, unsigned kind) {
-    const long rate = (kind & REC_KIND_DJI ? REC_MB_MIN_DJI : 0) + (kind & REC_KIND_LL ? REC_MB_MIN_LL : 0);
-    if (card_mb < 0 || !rate) return -1;
-    return card_mb / rate;
-}
-/* "REC DJI+LL 1H 52M LEFT"; empty while nothing is recorded */
-static inline void rec_label(char *out, size_t n, unsigned kind, long card_mb) {
-    static const char *const K[4] = { "", "DJI", "LL", "DJI+LL" };
-    if (!n) return;
-    *out = 0;
-    if (!(kind & 3u)) return;
-    const long m = rec_minutes_left(card_mb, kind);
-    if (m < 0) snprintf(out, n, "REC %s", K[kind & 3u]);
-    else if (m >= 60) snprintf(out, n, "REC %s %ldH %02ldM LEFT", K[kind & 3u], m / 60, m % 60);
-    else snprintf(out, n, "REC %s %ldM LEFT", K[kind & 3u], m);
-}
-
 /* The signal in a word, for the status page: by the estimated level in dBm, as its bars */
 static inline int hud_signal_bars(int dbm) { return dbm > -45 ? 5 : dbm > -55 ? 4 : dbm > -65 ? 3 : dbm > -75 ? 2 : dbm > -85 ? 1 : 0; }
 static inline const char *hud_signal_word(int dbm) {

@@ -3194,6 +3194,10 @@ static void handle_usb_cmd(const struct s2_usb_cmd *c)
         int32_t hold_db          = (int32_t)(int8_t)((c->a3 >> S2_DEMOD_HOLD_SHIFT) & 0xffu);
         if (hold_db < S2_DEMOD_HOLD_MIN) hold_db = S2_DEMOD_HOLD_MIN;
         if (hold_db > S2_DEMOD_HOLD_MAX) hold_db = S2_DEMOD_HOLD_MAX;
+        {
+            const int32_t top = (int32_t)(int8_t)((c->a3 >> S2_DEMOD_HOLD_SHIFT) & 0xffu);
+            g_s2_agc_cut_db = (!hold && top >= 20 && top < S2_AGC_MAX_DB) ? S2_AGC_MAX_DB - top : 0;
+        }
         if (num_chunks > 0xfffffffeu) num_chunks = 0xfffffffeu;
         if (stride < 1024u || stride > 1152u || (stride & 3u) != 0u || cp_skip + 1024u > stride) {
             rsp.status = 0xe0000005u;

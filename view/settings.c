@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "settings.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #if defined(__has_include)
@@ -102,6 +103,8 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     s->rx_log = 0;
     s->watch_storm = 0;
     s->fly_keep = 0;
+    s->carrier_marks = 1;
+    s->agc_max = 0;
     s->steady = 0;
     s->follow_fix = 0;
     s->testmode = 0;
@@ -140,6 +143,8 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     FLAG("rx_log", rx_log);
     FLAG("watch_storm", watch_storm);
     FLAG("fly_keep", fly_keep);
+    FLAG("carrier_marks", carrier_marks);
+    if (get(&c, "agc_max", v, sizeof v)) s->agc_max = atoi(v);
     FLAG("testmode", testmode);
     PICK("aspect", aspect, ASPECT);
 
