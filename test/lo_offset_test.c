@@ -92,7 +92,7 @@ int main(void) {
     printf("LO offset -> receiver DC as carrier (sh 0), nearest data carrier above / below, over a frequency error of -13..+13 kHz\n");
     double worst0 = 1e9, worst105 = 1e9;
     for (int pass = 0; pass < 2; pass++) {
-        const int lo = pass ? OFDM_LO_OFFSET_4ANT : 0;
+        const int lo = pass ? -105 : 0;
         double min_up = 1e9, min_down = 1e9, kmin = 1e9, kmax = -1e9;
         for (int32_t cfo = -13000; cfo <= 13000; cfo += 500) {
             const double k = dc_carrier(lo, cfo, 0, &q8, &cpb);
@@ -121,13 +121,13 @@ int main(void) {
     CHECK(worst105 > worst0 + 1.0);
     double up0, down0, up1, down1;
     nearest(dc_carrier(0, 0, 0, &q8, &cpb), &up0, &down0);
-    nearest(dc_carrier(OFDM_LO_OFFSET_4ANT, 0, 0, &q8, &cpb), &up1, &down1);
+    nearest(dc_carrier(-105, 0, 0, &q8, &cpb), &up1, &down1);
     CHECK(up1 - up0 > 3.9 && up1 - up0 < 4.1);
 
     /* with an integer shift of the transmitter's carriers the DC moves along: where it would land for sh -3..+3 */
-    printf("integer shift sh: DC carrier at 0 kHz / %d kHz\n", OFDM_LO_OFFSET_4ANT);
+    printf("integer shift sh: DC carrier at 0 kHz / %d kHz\n", -105);
     for (int sh = -3; sh <= 3; sh++) {
-        const double a = dc_carrier(0, 0, sh, &q8, &cpb), b = dc_carrier(OFDM_LO_OFFSET_4ANT, 0, sh, &q8, &cpb);
+        const double a = dc_carrier(0, 0, sh, &q8, &cpb), b = dc_carrier(-105, 0, sh, &q8, &cpb);
         printf("  sh %+d: %+.2f%s / %+.2f%s\n", sh, a, is_data((int)lround(a)) ? " (data)" : "", b,
                is_data((int)lround(b)) ? " (data)" : "");
     }

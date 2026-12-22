@@ -159,12 +159,12 @@ int main(void) {
     s = with("rec_start=Automatic\n");                       CHECK(s.rec_start == OFDM_REC_START_PICTURE);
     s = with("rec_switch=0\n");                CHECK(s.rec_switch);        /* always: the setting is gone */
     s = both("", "rec_switch=0\n");            CHECK(!s.rec_switch);
-    /* the LO offset of DSP 4 antennas (view/load.h): 105 kHz below unless dev.conf says otherwise; not from the menu */
-    ofdm_settings_read("there/is/no/such.conf", &s); CHECK(s.lo_offset == OFDM_LO_OFFSET_4ANT && s.lo_offset == -105);
-    s = both("", "lo_offset=0\n");            CHECK(s.lo_offset == 0);
+    /* the LO offset of DSP 4 antennas (view/load.h): on the channel (0) unless dev.conf says otherwise; not from the menu */
+    ofdm_settings_read("there/is/no/such.conf", &s); CHECK(s.lo_offset == OFDM_LO_OFFSET_4ANT && s.lo_offset == 0);
+    s = both("", "lo_offset=-105\n");         CHECK(s.lo_offset == -105);
     s = both("", "lo_offset=-210\n");         CHECK(s.lo_offset == -210);
-    s = both("", "lo_offset=-600\n");         CHECK(s.lo_offset == -105);  /* beyond what the L1C takes: the default */
-    s = with("lo_offset=0\n");                CHECK(s.lo_offset == -105);  /* a development switch */
+    s = both("", "lo_offset=-600\n");         CHECK(s.lo_offset == 0);  /* beyond what the L1C takes: the default */
+    s = with("lo_offset=-105\n");             CHECK(s.lo_offset == 0);  /* a development switch */
     printf(fails ? "%d FAILED\n" : "engine_select: ok\n", fails);
     return fails != 0;
 }
