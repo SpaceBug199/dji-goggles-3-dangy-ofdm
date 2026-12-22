@@ -109,9 +109,9 @@ There is no ready-made download. Step by step, with tests and logs: [docs/BUILD-
 The engine that does the whole demodulation on the radio chip runs on the N3 with our own radio firmware. It is off unless `s2_live=1` is in `OPENOFDM/test.txt` on the SD card ([test keys](docs/BUILD-N3.md#tests-on-the-card-openofdmtesttxt)).
 
 - It has shown a clean picture on the bench.
-- Open faults: half-screen flashes; a noise bar at the bottom right that comes and goes; the HUD shows `-- dB` because the engine reports no signal level; analog DC calibration does nothing.
+- Open faults: a noise bar at the bottom right that comes and goes; the HUD shows `-- dB` because the engine reports no signal level; analog DC calibration does nothing.
 - Not done: a long stability run, a CPU measurement, and which antenna is which lane.
-- Its last bench runs were made before the v0.2.3 radio programs were merged. The merged build has not run on an N3.
+- With the v0.2.3 radio programs it has run on the bench. Half-screen flashes seen before did not show in the latest run. **E3T** has not been run on an N3 since that merge.
 
 ### How it differs from the Goggles 3
 
