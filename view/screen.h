@@ -44,8 +44,8 @@ int  screen_own_rate(void);             /* back to the panel's 100 Hz, if it has
 #define SCREEN_H100 2135                /* what those are */
 #define SCREEN_V100 1112
 void screen_close(void);
-/* DJI's camera view (camera_view.h). screen_away: the panel back at the rate it had when we came, VIDEO0 released, the UI
- * shown (the lease given back). Pictures are still drawn and handed over, but none reaches the panel; screen_front() has
+/* DJI's camera view (camera_view.h). screen_away: the panel back at the rate it had when we came, VIDEO0 released; the GUI
+ * lease is kept, so the UI's home background stays hidden (a lease not taken yet is taken by screen_back). Pictures are still drawn and handed over, but none reaches the panel; screen_front() has
  * none. Before screen_open() it only keeps that from taking plane and lease. -1: the panel would keep our timing, the
  * screen stays ours. screen_back: all of it taken again; -1: not yet (DJI's liveview still has VIDEO0, or another app the
  * screen), try again. */

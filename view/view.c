@@ -109,7 +109,8 @@ static int screen_wait_cb(void) {
 static pthread_t g_key_th;
 static int g_key_started = 0;
 static volatile int g_keys_quit = 0;   /* ends the key thread without stopping the receiver (fallback path) */
-static volatile int g_cam_view = 0;    /* DJI's camera view has the screen (cam_fn): the buttons are DJI's */
+static volatile int g_cam_view = 0;    /* DJI's camera view has the screen (cam_fn): BACK closes it, the rest is DJI's */
+static void cam_close_ask(void);
 
 /* Ignore key presses while DJI menus, system panels, or a tinkerglass popup hold focus. */
 static int buttons_taken(void) {
@@ -149,7 +150,11 @@ static void *key_thread(void *arg) {
             ssize_t n = read(pfds[k].fd, ev, sizeof ev);
             for (ssize_t i = 0; i < n / (ssize_t)sizeof ev[0]; i++) {
                 if (ev[i].type != EV_KEY || ev[i].value != 1) continue;
-                if (buttons_taken() || __atomic_load_n(&g_cam_view, __ATOMIC_RELAXED)) continue;
+                if (buttons_taken()) continue;
+                if (__atomic_load_n(&g_cam_view, __ATOMIC_RELAXED)) {
+                    if (ev[i].code == TG_KEY_BACK_CODE) cam_close_ask();
+                    continue;
+                }
                 if (ev[i].code == TG_KEY_BACK_CODE) { g_stop = 1; break; }
 #if TG_CAPS_REC_KEY /* the N3 has no Record button: OK starts and stops the goggles' recorder (the lease claims the key) */
                 if (ev[i].code == TG_KEY_OK_CODE) {
@@ -181,13 +186,20 @@ static void keys_stop(void) {
 static pthread_t g_cam_th;
 static int g_cam_started = 0;
 static volatile int g_cam_quit = 0;
-static char g_cam_want[300], g_cam_ack[300], g_cam_rec[300];
+static char g_cam_want[300], g_cam_ack[300], g_cam_rec[300], g_cam_close[300];
 static int g_cam_acked;                 /* what CAMVIEW_ACK says */
 
 static const char *cam_path(char *out, size_t n, const char *name) {
     const char *d = getenv("TG_RUN_DIR");
     snprintf(out, n, "%s/%s", d && *d ? d : "/tmp", name);
     return out;
+}
+
+/* BACK while DJI's camera view has the screen: the UI's side closes it (see_through.c), and we come back */
+static void cam_close_ask(void) {
+    if (!g_cam_close[0]) return;
+    const int r = cv_write(g_cam_close, 1);
+    fprintf(stderr, "open_ofdm: BACK: DJI's camera view is asked to close%s\n", r == 0 ? "" : " (the request cannot be written)");
 }
 
 static void cam_ack(int v) {
@@ -237,6 +249,7 @@ static void cam_start(void) {
     cam_path(g_cam_want, sizeof g_cam_want, CAMVIEW_FILE);
     cam_path(g_cam_ack, sizeof g_cam_ack, CAMVIEW_ACK);
     cam_path(g_cam_rec, sizeof g_cam_rec, RECORDER_FILE);
+    cam_path(g_cam_close, sizeof g_cam_close, CAMVIEW_CLOSE);
     g_cam_acked = 1 << 30;              /* written anew in the first round */
     int waited = 0;
     cam_round(&waited);

@@ -131,6 +131,44 @@ int main(void) {
         for (t = 500; t < 20000 && cv_want(&c); t += 250) cv_step(&c, c.id, 1, 0, t);
         CHECK(!cv_want(&c) && t >= CV_OPEN_MS, "did not open: back at %d", t);
     }
+    /* a close request (BACK while away, or the channel list): closes an open view as a closing tap, waits while it opens,
+     * and does nothing while it closes or is closed */
+    {
+        cv_t c = { 0 };
+        CHECK(cv_close(&c, 0, 0) == CV_CLOSE_DONE, "closed: nothing to close");
+        CHECK(cv_close(&c, 1, 0) == CV_CLOSE_LATER, "idle but open: first cv_step");
+        cv_tap(&c, 1, 0);
+        CHECK(cv_close(&c, -1, 0) == CV_CLOSE_LATER, "asked: later (a toggle would open it)");
+        cv_step(&c, c.id, 1, 0, 250);
+        CHECK(c.st == CV_OPENING && cv_close(&c, 0, 300) == CV_CLOSE_LATER, "opening: later");
+        cv_state(&c, 1, 1500);
+        CHECK(cv_close(&c, 1, 1500) == CV_CLOSE_NOW && cv_close(&c, -1, 1500) == CV_CLOSE_NOW, "open: now");
+        CHECK(cv_close(&c, 0, 1500) == CV_CLOSE_LATER, "open, but its state says closed: cv_step settles it first");
+        CHECK(cv_close(&c, 1, CV_CLOSE_MAX_MS + 1) == CV_CLOSE_DONE, "an old request is forgotten");
+        cv_state(&c, 0, 2000);
+        CHECK(c.st == CV_CLOSING && cv_close(&c, 1, 2000) == CV_CLOSE_DONE, "closing: never toggled again");
+    }
+    /* the channel list's wait: the view closed by request, settled, and the viewer that was away back on the screen */
+    {
+        cv_t c = { 0 };
+        viewer_t v = { .delay = 100 };
+        int open = 0, toggled_at = -1, req_at = -1, settled_at = -1, toggles = 0;
+        cv_tap(&c, 1, 0);
+        for (int now = 50; now < 20000; now += 50) {
+            viewer_round(&v, cv_want(&c), now);
+            if (now % 250 == 0) {
+                if (cv_step(&c, v.acked, 1, open, now) == CV_TOGGLE) { toggled_at = now; toggles++; }
+                if (req_at >= 0 && cv_close(&c, open, now - req_at) == CV_CLOSE_NOW) { toggled_at = now; toggles++; req_at = -2; }
+            }
+            if (toggled_at >= 0 && now == toggled_at + 500) { open = !open; cv_state(&c, open, now); toggled_at = -1; }
+            if (now == 3000) { CHECK(c.st == CV_OPEN && v.away, "open, the viewer away"); req_at = now; }
+            if (req_at == -2 && settled_at < 0 && cv_settled(cv_want(&c), v.acked, 1)) settled_at = now;
+        }
+        CHECK(toggles == 2 && !open, "opened by the tap, closed by the request (%d)", toggles);
+        CHECK(settled_at >= 3000 + 500 + CV_SETTLE_MS && settled_at < 3000 + 500 + CV_SETTLE_MS + 1000 && !v.away,
+              "the list's wait ends once settled and the viewer is back (%d)", settled_at);
+        CHECK(!cv_settled(1, 0, 0) && !cv_settled(0, 5, 1) && cv_settled(0, 5, 0) && cv_settled(0, 0, 1), "cv_settled");
+    }
     /* the files */
     {
         char path[512];

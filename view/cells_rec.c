@@ -27,6 +27,11 @@
 #define PART     3900000000ull          /* bytes a file: FAT32 ends at 4 GiB */
 #define FREE_MIN (300ull << 20)         /* bytes left for DJI's recorder */
 #define SYNC_US  2000000u               /* a battery pulled in flight costs no more than this */
+#ifndef CARD_WAIT_MS
+#define CARD_WAIT_MS 5000u              /* for a card that is not mounted yet (vold, after a USB host let it go, 2026-12-22) */
+#endif
+#define CARD_LOOK_MS 250u
+#define USB_LUN  "/sys/kernel/config/usb_gadget/g1/functions/mass_storage.0/lun.0/file"   /* the card, lent to a computer */
 
 static struct {
     uint8_t  *ring;                     /* made at the first start, kept until the viewer ends */
@@ -35,6 +40,7 @@ static struct {
     int       packing;                  /* atomic: one is being packed right now */
     int       want, busy;               /* the writer shall run; it does (atomic) */
     int       any_disk;
+    uint64_t  no_card_at;               /* atomic: when a recording ended for want of a card, 0: it did not (cells_rec_no_card) */
     char      dir[200], wish[256];
     uint32_t  seq;                      /* the decoder's thread only */
     uint32_t  pictures, lost, write_max;
@@ -99,6 +105,37 @@ static int card_there(const char *card) {
     char up[220];
     snprintf(up, sizeof up, "%s/..", card);
     return stat(card, &a) == 0 && stat(up, &b) == 0 && a.st_dev != b.st_dev;
+}
+
+static int (*g_card_there)(const char *) = card_there;     /* host tests put theirs */
+static const char *g_usb_lun = USB_LUN;
+
+/* The card is exported to a computer over USB (vold unmounts it from the goggles meanwhile: tinkerglass'
+ * docs/architecture.md, "The SD card behaves as in stock"): a
+ * hint for the log only, as the path is the usual configfs one and was not seen on the goggles */
+static int card_on_usb(void) {
+    char b[8] = "";
+    const int fd = open(g_usb_lun, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    const ssize_t n = read(fd, b, sizeof b - 1);
+    close(fd);
+    return n > 0 && b[0] != '\n';
+}
+
+/* The card, waited for up to CARD_WAIT_MS while the recording is still wanted: 1 there, 0 not, -1 no longer wanted */
+static int card_wait(void) {
+    if (C.any_disk || g_card_there(CARD)) return 1;
+    fprintf(stderr, "open_ofdm: lossless recording: no SD card yet, waiting up to %.0f s%s\n", CARD_WAIT_MS / 1000.0,
+            card_on_usb() ? " (it is lent to a computer over USB)" : "");
+    for (unsigned waited = 0; waited < CARD_WAIT_MS; waited += CARD_LOOK_MS) {
+        usleep(CARD_LOOK_MS * 1000u);
+        if (!__atomic_load_n(&C.want, __ATOMIC_ACQUIRE)) return -1;
+        if (g_card_there(CARD)) {
+            fprintf(stderr, "open_ofdm: lossless recording: the SD card is there after %.2f s\n", (waited + CARD_LOOK_MS) / 1000.0);
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static int room_left(const char *dir) {
@@ -189,7 +226,12 @@ static void *writer_fn(void *arg) {
     __atomic_store_n(&C.bytes, 0u, __ATOMIC_RELAXED);
     __atomic_store_n(&C.pack_us, 0u, __ATOMIC_RELAXED);
     __atomic_store_n(&C.cpu_us, 0u, __ATOMIC_RELAXED);
-    if (!C.any_disk && !card_there(CARD)) why = "no SD card";
+    const int card = card_wait();
+    if (card < 0) why = "stopped before the SD card was there";
+    else if (!card) {
+        why = card_on_usb() ? "no SD card (it is lent to a computer over USB)" : "no SD card";
+        __atomic_store_n(&C.no_card_at, clock_us(CLOCK_MONOTONIC), __ATOMIC_RELEASE);
+    }
     if (!why && mkdir(C.dir, 0755) < 0 && errno != EEXIST) why = strerror(errno);
     if (!why && !room_left(C.dir)) why = "the card is full";
     if (!why && !C.ring) {
@@ -258,6 +300,7 @@ static void *writer_fn(void *arg) {
 /* ---- */
 int cells_rec_begin(const char *dir, int any_disk) {
     if (__atomic_load_n(&C.busy, __ATOMIC_ACQUIRE)) return -1; /* still writing the last one */
+    __atomic_store_n(&C.no_card_at, 0u, __ATOMIC_RELEASE);
     snprintf(C.dir, sizeof C.dir, "%s", dir ? dir : CARD "/OpenOFDM");
     C.any_disk = any_disk;
     __atomic_store_n(&C.want, 1, __ATOMIC_RELEASE);
@@ -292,6 +335,11 @@ void cells_rec_poll(const char *wish, int on) {
 void cells_rec_stop(void) {
     cells_rec_end();
     for (int i = 0; i < 300 && __atomic_load_n(&C.busy, __ATOMIC_ACQUIRE); i++) usleep(10000);
+}
+
+int cells_rec_no_card(uint64_t now_us) {
+    const uint64_t at = __atomic_load_n(&C.no_card_at, __ATOMIC_ACQUIRE);
+    return at && now_us >= at && now_us - at < CELLS_NO_CARD_US;
 }
 
 void cells_rec_stats(cells_rec_stats_t *s) {

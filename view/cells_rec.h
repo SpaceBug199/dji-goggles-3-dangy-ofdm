@@ -20,6 +20,10 @@ void cells_rec_stop(void);              /* the end of the viewer; at most 3 s, w
 /* where to, and the start without a wish: for tests and measurements */
 int  cells_rec_begin(const char *dir, int any_disk);
 void cells_rec_end(void);
+/* A recording that was asked for ended because no SD card came within 5 s: 1 for CELLS_NO_CARD_US after (the HUD says
+ * NO SD CARD then), until the next one begins. now_us: CLOCK_MONOTONIC */
+#define CELLS_NO_CARD_US 10000000u
+int  cells_rec_no_card(uint64_t now_us);
 typedef struct { uint32_t pictures, lost, write_max_us; uint64_t bytes, pack_us, cpu_us; int on; } cells_rec_stats_t;
 void cells_rec_stats(cells_rec_stats_t *s);
 #endif

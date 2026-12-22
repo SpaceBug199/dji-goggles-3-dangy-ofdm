@@ -626,7 +626,10 @@ int screen_away(void) {
         S.plane = -1;
     }
     pthread_rwlock_unlock(&S.hw);
-    lease_give();
+    /* The GUI lease stays: given back, core.display restored the UI's background (the home picture) at once, and DJI's
+     * home screen showed over the cameras and again between the view's end and our return (2026-12-22). At alpha 255 the
+     * lease leaves the GUI plane's blending as DJI's own; it only keeps that background hidden and BACK/UP/DOWN from the
+     * UI's home screen, and BACK, while away, closes the view (view.c). */
     pthread_mutex_unlock(&S.panel_mu);
     return 0;
 }
