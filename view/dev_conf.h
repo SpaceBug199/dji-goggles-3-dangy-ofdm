@@ -22,7 +22,7 @@
 /* Keys that only dev.conf sets: a value of them left in the menu's file from an older version counts for nothing */
 static const char *const OFDM_DEV_KEYS[] = {
     "rx_log", "pair", "ant_fast", "look_short", "c2d", "panel_rows", "panel_90", "direct", "gain", "weights",
-    "follow", "follow_fast", "steady", "follow_fix", "hide", "conceal", "rec_switch", "lost", "testmode", "watch_storm", "fly_keep", "carrier_marks", "agc_max", NULL
+    "follow", "follow_fast", "steady", "follow_fix", "hide", "conceal", "rec_switch", "lost", "testmode", "watch_storm", "fly_keep", "carrier_marks", "agc_max", "lo_offset", NULL
 };
 
 static inline int ofdm_dev_key(const char *key) {

@@ -15,7 +15,10 @@ uint64_t now_us(void);
 /* Restarts the radio with the hook (several seconds). 0, or -1 (also when *stop becomes nonzero): then
  * the radio is to be restarted stock. */
 int radio_load(const char *hook, const volatile int *stop);
-/* The DSP engine's: LO offset above the channel in kHz (0..500; 0: the receiver's DC falls into the empty middle carriers) */
+/* The DSP engine's: LO offset from the channel in kHz (-500..500; 0: the receiver's DC falls into the empty middle
+ * carriers, at carrier -1: 5 from the first data carrier above (+4), 11 from the first below (-12)). Only our 4-antenna L1C
+ * (ant4/hook/l1c_ofdm.c) takes an offset below zero; the others take 0..500.
+ * What "DSP 4 antennas" uses: OFDM_LO_OFFSET_4ANT (settings.h). */
 #define S2_LO_KHZ_DEFAULT 0
 int radio_set_s2_lo_khz(int khz);
 int radio_s2_lo_khz(void);

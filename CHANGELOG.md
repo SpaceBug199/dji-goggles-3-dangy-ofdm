@@ -32,6 +32,10 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   in 2 s, and the following weights were switched off. The guard gives them back after 2.6 s without overruns. After a
   drop the picture comes back instead of hanging for 6 to 28 s at full signal, and the first lock after power-on no longer
   waits for a drifted NCO.
+- **DSP 4 antennas, the receiver's own DC**: the LO sits 105 kHz below the channel and the NCO brings the channel back,
+  so the receiver's DC and the spur around it land on carrier -5 instead of -1, near the middle of the empty carriers
+  (-11..+3): 9 carriers from the first data carrier above instead of 5, 7 from the one below instead of 11. Against
+  the diagonal stripes of broken blocks at +45 dB gain, as earlynerd suggested. `dev.conf` `lo_offset=0` puts it back.
 - **Radio start**: re-inits the AFE when a warm restart left the stock lock bit set (Spacebug).
 - **Setup D** (Spacebug): adaptive genlock trim, NEON 2:3 upscale for the 540 modes, 5-bin LO canceller.
 - **OSD**: the datalink stays in step with the picture.

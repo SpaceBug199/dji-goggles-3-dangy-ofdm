@@ -70,6 +70,7 @@ everything is as released. A key in `dev.conf` also wins over the same key of th
 | `direct` | `0`, `1` | Writes every row into the shown picture. Bench only |
 | `gain` | dB (`12`) | The receiver's gain at the start and for the scan |
 | `agc_max` | dB (`43`), default the firmware's top, 45 | DSP 4 antennas: the AGC goes no higher. At +45 dB the carriers around the DC hole can come wrong in every symbol: diagonal stripes of broken blocks. Never run on the radio |
+| `lo_offset` | kHz, `-500`..`500` (default `-105`) | DSP 4 antennas (our firmware): the LO this far from the channel, the NCO takes it back. The receiver's DC and its spur land on carrier `-1 + lo_offset/26.37`: `-105` puts them on carrier -5, near the middle of the empty carriers -11..+3, `0` on carrier -1 as before (5 from the first data carrier above), `-79` in the very middle. The other engines always use 0. The log says `LO -105 kHz from the channel` and `lo=<channel-105> kHz` |
 | `carrier_marks` | `1`, `0` | DSP 4 antennas, "Hide": places in the symbol where impossibly coded blocks pile up are learned from the pictures, and their cells are marked so that Hide replaces their blocks. The log's `dcx=` says how many places, looks that found some / looks |
 | `hide`, `conceal` | `0`, `1` (`conceal` also `2`) | Glitch cleanup's two halves, over the menu's choice |
 | `lost` | `0`, `1` | SIGNAL LOST apart from Warnings |
