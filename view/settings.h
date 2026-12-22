@@ -5,6 +5,11 @@
 #define OFDM_SETTINGS_H
 
 #define OFDM_SETTINGS_FILE "open_ofdm.conf"
+/* "DSP 4 antennas", our firmware: the LO 105 kHz below the channel (3.98 carriers of 26.37 kHz), so the receiver's DC
+ * and the spur around it at +45 dB sit at carrier -5 instead of -1, near the middle of the carriers that never carry data
+ * (-11..+3): 9 carriers from the first data carrier above instead of 5, 7 from the one below instead of 11
+ * (test/lo_offset_test.c). dev.conf lo_offset=0 puts it back, -79 puts it in the very middle (view/load.h). */
+#define OFDM_LO_OFFSET_4ANT (-105)
 
 enum { OFDM_ENGINE_E3T, OFDM_ENGINE_DSP /* 2 antennas */, OFDM_ENGINE_DSP4 /* 4 antennas */,
        OFDM_ENGINE_DSP4U /* 4 antennas, earlynerd's firmware of 67d9f44 unchanged (ant4u/) */ };
@@ -49,6 +54,7 @@ typedef struct {
     int watch_storm; /* dev.conf watch_storm=1: dsp_watch.h starts the stream anew in a restart storm too */
     int fly_keep;    /* dev.conf fly_keep=1: ofdm_dsp_set_fly_keep */
     int agc_max;     /* dev.conf agc_max=43: the 4-antenna AGC goes no higher (0: its own top, 45 dB) */
+    int lo_offset;   /* dev.conf lo_offset=-105: DSP 4 antennas (ours), the LO this many kHz from the channel (view/load.h) */
     int carrier_marks; /* dev.conf carrier_marks=0 turns it off: ofdm_dsp_set_carrier_marks (bad_carriers.h) */
     int testmode;   /* dev.conf testmode=1: "What do these do?" also offers Next test and Restart tests */
     int dev;        /* 1 = dev.conf was there */

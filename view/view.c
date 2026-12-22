@@ -2605,6 +2605,8 @@ static int dsp_load_files(const dsp_files_t *f) {
     return f->l1c ? radio_load_s2_lite(f->ap, f->l1c, &g_stop) : radio_load_s2(f->ap, f->cp, &g_stop);
 }
 
+static int g_lo_given;                          /* --lo-offset-khz: over dev.conf's lo_offset */
+
 /* The firmware's switches, to compare them on the bench; its defaults are s2_radio.c's */
 static int dsp_option(s2_stream_opts_t *o, const char *name, const char *v) {
     const struct { const char *name; int *to; } T[] = {
@@ -2614,7 +2616,7 @@ static int dsp_option(s2_stream_opts_t *o, const char *name, const char *v) {
         { "--agc-max", &o->agc_max_db },
     };
     for (size_t i = 0; i < sizeof T / sizeof *T; i++) if (!strcmp(name, T[i].name)) { *T[i].to = atoi(v); return 1; }
-    if (!strcmp(name, "--lo-offset-khz")) { (void)radio_set_s2_lo_khz(atoi(v)); return 1; }
+    if (!strcmp(name, "--lo-offset-khz")) { (void)radio_set_s2_lo_khz(atoi(v)); g_lo_given = 1; return 1; }
     return 0;
 }
 
@@ -3292,6 +3294,9 @@ int main(int argc, char **argv) {
             if (rpc_path == rpc_std) files.rpc = fol && ofdm_dsp4_doubts(&set) ? ASSET("dsp_rpc4d.bin") : ASSET("dsp_rpc4.bin");
             if (fol && ofdm_dsp4_doubts(&set)) fprintf(stderr, "open_ofdm (s2): with the slicer's doubts (%s)\n", files.rpc);
             files.ants = 4;
+            if (!g_lo_given && radio_set_s2_lo_khz(set.lo_offset) == 0 && set.lo_offset != 0)
+                fprintf(stderr, "open_ofdm (s2): LO %+d kHz from the channel, the receiver's DC at carrier %+.1f\n",
+                        set.lo_offset, -1.0 + set.lo_offset / 26.3671875);
         } else if (picked == OFDM_ENGINE_DSP4U) {      /* earlynerd's of 67d9f44, pilot fit fixed: ant4u/README.md */
             if (ap_path == ap_std) files.ap = ASSET("ap_ofdm4u3.bin");
             if (cp_path == cp_std) files.cp = ASSET("cp_ofdm4u2.bin");
@@ -3302,6 +3307,10 @@ int main(int argc, char **argv) {
             s2_radio_set_upstream_cal(1);
             fprintf(stderr, "open_ofdm (s2): 4 antennas, upstream's firmware of 67d9f44 unchanged, with its calibration (%s, %s)\n",
                     files.ap, files.cp);
+        }
+        if (picked != OFDM_ENGINE_DSP4 && radio_s2_lo_khz() < 0) {   /* only our 4-antenna L1C takes it below zero */
+            fprintf(stderr, "open_ofdm (s2): LO offset %d kHz needs DSP 4 antennas, 0 taken\n", radio_s2_lo_khz());
+            (void)radio_set_s2_lo_khz(0);
         }
         if (files.ap) {                                   /* the lossless recording tells what it was received with */
             const char *slash = strrchr(files.ap, '/');

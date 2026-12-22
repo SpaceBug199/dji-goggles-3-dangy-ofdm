@@ -481,9 +481,8 @@ int s2_radio_tune(int freq_mhz, int band_narrow, int two_ant, int gain_db, int u
                 return -1;
             }
         }
-        const uint32_t lo_off_khz = (uint32_t)radio_s2_lo_khz();
-        if (s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_CONFIGURE,
-                   (uint32_t)freq_mhz * 1000u, ant_mask | (lo_off_khz << 16), (uint32_t)(int32_t)gain_db, &rsp, NULL, 0u) != 0 ||
+        if (s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_CONFIGURE, (uint32_t)freq_mhz * 1000u,
+                   s2_amt_lite_cfg_arg(ant_mask, radio_s2_lo_khz()), (uint32_t)(int32_t)gain_db, &rsp, NULL, 0u) != 0 ||
             rsp.status != 0u) {
             fprintf(stderr, "s2_radio: AMT Lite CONFIGURE(%d MHz) failed st=0x%08x\n", freq_mhz, rsp.status);
             return -1;
@@ -714,7 +713,7 @@ int s2_radio_start(int two_ant, int auto_fe) {
                          : ((n_ants > 2) ? (3u | S2_DEMOD_TRACK_XSIGN | S2_DEMOD_TRACK_RECOVER)
                           : (n_ants == 2) ? (1u | S2_DEMOD_TRACK_XSIGN | S2_DEMOD_TRACK_RECOVER)
                                           : (2u | S2_DEMOD_TRACK_RECOVER));
-    const int dc_hole = (radio_s2_lo_khz() < 250) ? 1 : 0;
+    const int dc_hole = abs(radio_s2_lo_khz()) < 250 ? 1 : 0;   /* the receiver's DC still in the hole */
     const int do_hold = (g_s2_opts.gain_hold_db != S2_GAIN_HOLD_OFF) ? 1 : 0;
     uint32_t a0 = ant_mask
                 | S2_FFT_FLAG_SHL3

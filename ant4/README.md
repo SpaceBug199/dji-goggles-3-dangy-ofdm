@@ -153,6 +153,13 @@ combining) or `s` (waiting, with `sh` both), `l` for the extra log, and `2` for 
 `ap-refine`, `ap-refine-log`, `ap-steady`, `ap-steady-log`, `ap-steady-refine`, `ap-steady-refine-log` (and `ap-steady8*`, waiting less). With waiting the CP
 image is `cp_ofdm4s2.bin` (`cp-steady`), `cp_ofdm4s8.bin` (`cp-steady8`) when waiting less; otherwise `cp_ofdm4f2.bin` or, faster, `cp_ofdm4g2.bin`.
 
+**The receiver's DC moved into the middle of the hole.** `hook/l1c_ofdm.c` takes the LO's offset from the channel as a
+signed number (-500..500 kHz, `s2_amt_lite_cfg_lo_off` in `hook/s2/s2_l1c_amt_lite.h`), upstream's 0..500 only. The view
+asks for -105 kHz (`OFDM_LO_OFFSET_4ANT`, `dev.conf lo_offset`): the receiver's DC, and the spur around it that spoils
+the carriers next to the hole at +45 dB, lands on carrier -5 instead of -1. The AP and CP already place the DC where the
+NCO puts it (`s2_dc_q8` from the L1C's NCO step, `dc_bin` from `fe.nco_hz`), so their images are unchanged; their comb
+fill at -4 is a pilot that is not sent anyway. Test: `../test/lo_offset_test.c`. Not flown yet.
+
 ## Keeping it apart
 
 The files are kept apart from `../hook`, `../dsp` and `../assets`, which the 2-antenna firmware is built from, so that each can be

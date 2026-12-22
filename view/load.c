@@ -440,7 +440,7 @@ static const struct { const char *part, *file; } STAGE_S2[] = {
 #define BAND_S2_BASE_AT 0x71047088u
 static int g_s2_lo_khz = S2_LO_KHZ_DEFAULT;
 int radio_set_s2_lo_khz(int khz) {
-    if (khz < 0 || khz > 500) return -1;
+    if (khz < -500 || khz > 500) return -1;
     g_s2_lo_khz = khz;
     return 0;
 }
@@ -517,7 +517,7 @@ static int start_s2(const uint8_t *ap, size_t ap_n, const uint8_t *cp, size_t cp
             const uint32_t v = (BAND_S2[i].addr == BAND_S2_BASE_AT) ? (5470000u + (uint32_t)g_s2_lo_khz) : BAND_S2[i].val;
             if (set_word(tty, BAND_S2[i].addr, v) < 0) goto out;
         }
-        fprintf(stderr, "radio: expanded L1C Band 4 (LO +%d kHz above channel)\n", g_s2_lo_khz);
+        fprintf(stderr, "radio: expanded L1C Band 4 (LO %+d kHz from the channel)\n", g_s2_lo_khz);
     } else {
         fprintf(stderr, "radio: L1C Band 4 signature not matched, keeping stock table\n");
     }
