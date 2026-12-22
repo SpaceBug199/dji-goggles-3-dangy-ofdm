@@ -294,7 +294,7 @@ static int est_dbm(uint32_t peak, int gain_db) {
 }
 
 /* Lock-free snapshot read every 200 ms by the HUD overlay thread (single writer: run_live loop). */
-static uint64_t g_hud_word;   /* peak (0..15) | (gain+128)<<16 | ant<<24 | locked<<26 | mode_id<<28 */
+static uint64_t g_hud_word;   /* peak (0..15) | (gain+128)<<16 | ant<<24 | locked<<26 | mode_id<<28 (3 bits, hud_mode_id) */
 static int      g_hud_evm10;
 static int      g_hud_ch_idx = -1;
 static uint32_t g_hud_ant_pwr[4];
@@ -382,6 +382,8 @@ static int      g_aspect = 0;      /* 0 = 16:9 fullscreen (1920x1080), 1 = nativ
 static int      g_match = 0;       /* the panel at the camera's rate (genlock.h) */
 static int      g_rows = 0;        /* which of the panel's timings at that rate: gl_timing_rows */
 static int      g_match_first = 0; /* the panel before the pictures and the recorder (panel_first.h) */
+static int      g_video_mode = 0;  /* menu Video mode, ofdm_dsp_set_mode */
+static int      g_panel_90 = 0;    /* 540p90 gets a panel of 90 Hz too (gl_can) */
 static int      g_direct = 0;      /* rows go into the picture that is on the panel */
 static int      g_early = 1;       /* hand pictures to the display before their last rows are written */
 static int      g_lost = 0;        /* after a lost signal only a whole picture is shown (SIGNAL LOST itself: hud_warn.h) */
@@ -438,13 +440,13 @@ static const char *rx_label(int rx) {
 static const char *rx_hud_tag(int rx) { return rx == RX_DSP ? "DSP" : "E3T"; }
 static const char *rx_engine(void) { return __atomic_load_n(&g_rx_shown, __ATOMIC_RELAXED) == RX_DSP ? "DSP" : "E3T"; }
 
+/* 1 + its place in OFDM_MODES, by name (each file has its own copies of the modes); 0: none */
 static int hud_mode_id(const ofdm_mode_t *mode) {
     if (!mode || !mode->name) return 0;
-    if (!strncmp(mode->name, "720", 3)) return 2;
-    if (!strncmp(mode->name, "540", 3)) return 1;
-    if (!strncmp(mode->name, "1080", 4)) return 3;
+    for (int i = 0; i < OFDM_NUM_MODES; i++) if (!strcmp(mode->name, OFDM_MODES[i]->name)) return i + 1;
     return 0;
 }
+static const char *hud_mode_name(int id) { return id > 0 && id <= OFDM_NUM_MODES ? OFDM_MODES[id - 1]->name : NULL; }
 
 /* The panel at the camera's rate, see genlock.h. The picture's thread measures (always, for the log), this one sets. */
 static struct {
@@ -462,9 +464,9 @@ static struct {
     rates_t rates;
 } G = { .mu = PTHREAD_MUTEX_INITIALIZER };
 
-static const char *hud_mode_tag(int id) {
-    static const char *const T[4] = { "OFDM", "540P", "720P", "1080" };
-    return T[id & 3];
+static const char *hud_mode_tag(int id) {     /* four letters: 540p60 and 540p90 both "540P" */
+    const char *n = hud_mode_name(id);
+    return !n ? "OFDM" : !strncmp(n, "1080", 4) ? "1080" : !strncmp(n, "540", 3) ? "540P" : "720P";
 }
 
 static void hud_update_state(uint32_t peak, int gain_db, int ant, int locked, const ofdm_mode_t *mode,
@@ -492,7 +494,7 @@ static void hud_sample(hud_in_t *in) {
     const int gain = (int)((w >> 16) & 0xffu) - 128;
     const unsigned ant = (unsigned)((w >> 24) & 3u);
     const int locked = (int)((w >> 26) & 1u);
-    const int mode_id = (int)((w >> 28) & 3u);
+    const int mode_id = (int)((w >> 28) & 7u);
     const int ch = __atomic_load_n(&g_hud_ch_idx, __ATOMIC_RELAXED);
     ch_remember(ch, locked);
     memset(in, 0, sizeof *in);
@@ -534,6 +536,8 @@ static void on_hud_settings(const ofdm_settings_t *set) {
     __atomic_store_n(&g_match, set->match, __ATOMIC_RELAXED);
     __atomic_store_n(&g_rows, set->panel_rows, __ATOMIC_RELAXED);
     __atomic_store_n(&g_match_first, set->match_first, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_panel_90, set->panel_90, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_video_mode, set->video_mode, __ATOMIC_RELAXED);
     __atomic_store_n(&g_direct, set->direct, __ATOMIC_RELAXED);
     __atomic_store_n(&g_lost, set->lost, __ATOMIC_RELAXED);
     __atomic_store_n(&g_hold_us, hold_us_of(set->hold), __ATOMIC_RELAXED);
@@ -575,11 +579,13 @@ static const char *hint_no_picture(char *out, size_t n, int freq_mhz) {
     return out;
 }
 
-/* The picture's mode for the status page: the one received, else the band's usual one */
+/* The picture's mode for the status page: the one received, else the one chosen in Video mode, else the band's usual one */
 static const char *status_mode(const live_ctx_t *ctx) {
+    static const char *const CHOSEN[] = { NULL, "720p60", "1080p30", "540p90" };
     const uint64_t w = __atomic_load_n(&g_hud_word, __ATOMIC_ACQUIRE);
-    static const char *const M[4] = { NULL, "540p60", "720p60", "1080p30" };
-    const char *m = (w >> 26) & 1u ? M[(w >> 28) & 3u] : NULL;
+    const char *m = (w >> 26) & 1u ? hud_mode_name((int)((w >> 28) & 7u)) : NULL;   /* "540p90", not the band's 540p60 */
+    const int vm = __atomic_load_n(&g_video_mode, __ATOMIC_RELAXED);
+    if (!m && ctx->band != OFDM_BAND_NARROW && vm > 0 && vm < 4) m = CHOSEN[vm];
     return m ? m : ctx->band == OFDM_BAND_NARROW ? "540p60" : "720p60";
 }
 
@@ -1011,7 +1017,7 @@ static double panel_cycle_us(const ofdm_mode_t *m) { return mode_cycle_us(m) / p
 static void panel_measure(const ofdm_mode_t *m, uint64_t t_begin, double need, double in) {
     const double T0 = panel_cycle_us(m);
     pthread_mutex_lock(&G.mu);
-    G.plain = T0 < 16000.0 || T0 > 17400.0;                    /* 60 Hz is what the panel is known to do */
+    G.plain = !gl_can(T0, __atomic_load_n(&g_panel_90, __ATOMIC_RELAXED));     /* 60 Hz, or 90 with dev.conf's panel_90 */
     if (G.plain) { pthread_mutex_unlock(&G.mu); return; }
     const int other = T0 != G.g.T0;
     double ppm;
@@ -2753,6 +2759,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
         if (!dead && !fe) break;
         ofdm_dsp_set_upstream(fe, files->upstream);
         ofdm_dsp_set_fly_keep(fe, set.fly_keep);
+        ofdm_dsp_set_mode(fe, __atomic_load_n(&g_video_mode, __ATOMIC_RELAXED));
         int div_restart = 0;
         if (!dead) {
             lctx.fe = fe;
@@ -2880,6 +2887,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                     last_hud = now;
                     ofdm_dsp_set_doubt(fe, doubt_mode());
                     cells_rec_meta(doubt_mode() ? conceal_marks() : -1, -2, NULL);
+                    ofdm_dsp_set_mode(fe, __atomic_load_n(&g_video_mode, __ATOMIC_RELAXED));
                     cells_rec_poll(cells_wish, __atomic_load_n(&g_cells, __ATOMIC_RELAXED));
                     ofdm_dsp_status(fe, &st);
                     hud_update_state(level, gain_db, 2, st.locked, st.mode, st.evm_db, ch_idx);
