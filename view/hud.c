@@ -114,7 +114,9 @@ static int g_battery;
 int hud_battery_known(void) { return __atomic_load_n(&g_battery, __ATOMIC_RELAXED); }
 
 void hud_params(const hud_in_t *in, const ofdm_settings_t *set, hud_shown_t *shown, g3h_params_t *out) {
-    static const int ROW[4] = { G3H_R0, G3H_R1, G3H_A2, G3H_A3 };
+    /* by mask bit; A2 and R0 are the left ones, which on the N3 come second */
+    static const int ROW[4] = { [0 ^ TG_ANTS_HUD_SWAP] = G3H_R0, [1 ^ TG_ANTS_HUD_SWAP] = G3H_R1,
+                                [2 ^ TG_ANTS_HUD_SWAP] = G3H_A2, [3 ^ TG_ANTS_HUD_SWAP] = G3H_A3 };
     memset(out, 0, sizeof *out);
     out->side = set->hud_side;
     out->vpos = set->hud_vpos;
@@ -125,7 +127,9 @@ void hud_params(const hud_in_t *in, const ofdm_settings_t *set, hud_shown_t *sho
     for (int a = 0; a < 4; a++) {
         if ((in->ants >> a) & 1u) out->used |= 1u << ROW[a];
     }
-    out->shown = set->diversity
+    /* every antenna whose meter is read, not only with diversity on: "strongest" still has all four receivers on */
+    const int meters = set->diversity || (in->ant_pwr[0] | in->ant_pwr[1] | in->ant_pwr[2] | in->ant_pwr[3]) != 0u;
+    out->shown = meters
         ? ((1u << G3H_A2) | (1u << G3H_A3) | (1u << G3H_R0) | (1u << G3H_R1))
         : (out->used ? out->used : (1u << G3H_A2));
     snprintf(out->channel, sizeof out->channel, "%.2s", in->channel[0] ? in->channel : "--");
@@ -136,7 +140,8 @@ void hud_params(const hud_in_t *in, const ofdm_settings_t *set, hud_shown_t *sho
         return;
     }
     out->cvbs_ok = 1;
-    settle(&shown->db, in->signal_db, 1);
+    if (in->signal_db == HUD_DB_NONE) shown->db = HUD_DB_NONE;
+    else settle(&shown->db, in->signal_db, 1);
     settle(&shown->evm10, in->evm_db_x10, 10);
     out->sig_db = shown->db;
     int bars = shown->evm10 < -165 ? 4 : shown->evm10 < -135 ? 3 : shown->evm10 < -105 ? 2 : 1;
@@ -152,7 +157,7 @@ void hud_params(const hud_in_t *in, const ofdm_settings_t *set, hud_shown_t *sho
             if (in->ant_pwr[a] > active_pwr) active_pwr = in->ant_pwr[a];
         }
     }
-    if (set->diversity && active_pwr > 0u) {
+    if (meters && active_pwr > 0u && shown->db != HUD_DB_NONE) {
         for (int a = 0; a < 4; a++) {
             if ((in->ants >> a) & 1u) continue;
             if (in->ant_pwr[a] == 0u) { out->bars[ROW[a]] = 0; continue; }
@@ -269,6 +274,7 @@ static int recorder_word(int *ll) {
 
 static void *run(void *arg) {
     (void)arg;
+    pthread_setname_np(pthread_self(), "oo_hud");
     const struct sched_param sp = { 0 };
     pthread_setschedparam(pthread_self(), SCHED_OTHER, &sp);
     setpriority(PRIO_PROCESS, 0, 10);

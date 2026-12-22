@@ -33,7 +33,7 @@ int  screen_timing(int *h, int *v);
 #define SCREEN_START_NEW  8670
 #define SCREEN_START_FAST 100
 #define SCREEN_START_100  10120         /* from the panel's 100 Hz: 1.4, 1.4 and 1.5 ms later than the above, in flight */
-int  screen_stop(int h, int v);
+int  screen_stop(int h, int v, int pal);         /* pal: DJI's 50 Hz mode, where the timing is not ours to set */
 int  screen_start(void);
 int  screen_refresh(void);              /* the panel's, us */
 int  screen_is_ours(void);              /* the panel has, or may have, a timing of ours */
@@ -55,6 +55,8 @@ int  screen_is_away(void);
 /* Around a change of the panel's timing (screen_stop/start, screen_own_rate): -1 while away, nothing to change then */
 int  screen_panel_begin(void);
 void screen_panel_end(void);
+/* Without a picture: the panel in DJI's mode again, after one that was killed in PAL (service.c; TG_PANEL_FIXED only) */
+int  screen_dji_mode(void);
 void *screen_ion(void);                 /* the HAL's memory device and a buffer's frame, for c2d.c */
 void *screen_frame(screen_buf_t *b);
 int  screen_c2d_test(void);             /* the 2D unit on buffers of its own: no panel, no radio; how fast, and which filter */

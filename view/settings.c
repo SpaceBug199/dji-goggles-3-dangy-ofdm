@@ -3,6 +3,11 @@
 #include <stdio.h>
 #include <string.h>
 
+#if defined(__has_include)
+#if __has_include("tg_contract.h")
+#include "tg_contract.h"
+#endif
+#endif
 #include "dev_conf.h"
 #include "hold.h"
 #include "rec_mode.h"

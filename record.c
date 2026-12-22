@@ -35,6 +35,7 @@
 
 #include "rec_times.h"
 #include "record.h"
+#include "tg_sym.h"
 #include "stock_ui.h"
 #include "view/cells_rec.h"
 #include "view/rec_mode.h"
@@ -302,6 +303,8 @@ static int ask(int want, int by)
 
 int ofdm_record_press(int trigger, int long_press)
 {
+    TG_LOG(H, TG_INFO, "record key: trigger %d%s, recorder %s, ours %d", trigger, long_press ? " (long)" : "",
+           R.get ? "found" : "missing", ofdm_stock_ui_active());
     if (!R.get || !ofdm_stock_ui_active()) return 0;
     if (!long_press && trigger != BY_MOTOR_UP && trigger != BY_MOTOR_OFF) {
         pthread_mutex_lock(&g_mu);
@@ -316,7 +319,7 @@ __attribute__((visibility("default")))
 void _ZN11GlassCoolie27handleRecordCaptureKeyEventEbh(void *self, _Bool long_press, unsigned char trigger)
 {
     static void (*real)(void *, _Bool, unsigned char);
-    if (!real) real = (void (*)(void *, _Bool, unsigned char))dlsym(RTLD_NEXT, "_ZN11GlassCoolie27handleRecordCaptureKeyEventEbh");
+    if (!real) real = (void (*)(void *, _Bool, unsigned char))tg_sym_next("_ZN11GlassCoolie27handleRecordCaptureKeyEventEbh", NULL);
     if (!ofdm_record_press(trigger, long_press) && real) real(self, long_press, trigger);
 }
 
@@ -392,12 +395,12 @@ void ofdm_record_start(const tg_host *host)
     char run[200] = "";
     if (host->path(TG_PATH_KIND_RUN, NULL, run, sizeof run) > 0) snprintf(g_wish, sizeof g_wish, "%s/" CELLS_WISH, run);
     if (host->path(TG_PATH_KIND_CONFIG, NULL, g_conf, sizeof g_conf) <= 0) g_conf[0] = 0;
-    void *get = dlsym(RTLD_DEFAULT, "_ZN13RecordManager11getInstanceEv");
-    *(void **)&R.start = dlsym(RTLD_DEFAULT, "_ZN13RecordManager11startRecordEv");
-    *(void **)&R.stop = dlsym(RTLD_DEFAULT, "_ZN13RecordManager10stopRecordEv");
-    *(void **)&R.state = dlsym(RTLD_DEFAULT, "_ZN13RecordManager11getRecStateEv");
-    *(void **)&E.get = dlsym(RTLD_DEFAULT, "media_recorder_get_param");
-    *(void **)&E.set = dlsym(RTLD_DEFAULT, "media_recorder_set_param");
+    void *get = tg_sym("_ZN13RecordManager11getInstanceEv");
+    *(void **)&R.start = tg_sym("_ZN13RecordManager11startRecordEv");
+    *(void **)&R.stop = tg_sym("_ZN13RecordManager10stopRecordEv");
+    *(void **)&R.state = tg_sym("_ZN13RecordManager11getRecStateEv");
+    *(void **)&E.get = tg_sym("media_recorder_get_param");
+    *(void **)&E.set = tg_sym("media_recorder_set_param");
     if (get && R.start && R.stop && R.state) *(void **)&R.get = get;
     else TG_LOG(H, TG_WARN, "no recording while OpenOFDM runs: missing symbols");
 }

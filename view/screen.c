@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /* DJI's HAL as PC Display uses it (mods/pcdisplay/bridge/dispout.c and hwdec.c, which say where
  * each offset comes from), reduced to one NV12 plane fed from the CPU. */
+#include "../gen/tg_open_ofdm_contract.h"
 #include "screen.h"
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -23,6 +24,14 @@
 #define PLANE_MS    200
 #define PLANE_TRIES 125                 /* 25 s */
 #define BUFS    5
+
+#ifdef __aarch64__
+#define LINE_OUT(p)  __asm__ volatile("dc cvac, %0" :: "r"(p))
+#define LINES_DONE() __asm__ volatile("dsb sy")
+#else                                   /* the host's tests */
+#define LINE_OUT(p)  (void)(p)
+#define LINES_DONE() (void)0
+#endif
 
 #define FRM_SIZE 0x330
 #define U32(p, o) (*(uint32_t *)((uint8_t *)(p) + (o)))
@@ -143,8 +152,13 @@ static int lease_take(void) {
         char line[64];
         memset(line, ' ', sizeof line);
         /* Overlay mode: keep GUI plane transparent except active popups/overlay HUD, and claim BACK/UP/DOWN */
+#if TG_CAPS_CP      /* the N3 has no Record button: OK is ours (view.c) */
+        int n = snprintf(line, sizeof line, "%d alpha=255 keys=%d,%d,%d,%d",
+                         (int)getpid(), TG_KEY_BACK_CODE, TG_KEY_UP_CODE, TG_KEY_DOWN_CODE, TG_KEY_OK_CODE);
+#else
         int n = snprintf(line, sizeof line, "%d alpha=255 keys=%d,%d,%d",
                          (int)getpid(), TG_KEY_BACK_CODE, TG_KEY_UP_CODE, TG_KEY_DOWN_CODE);
+#endif
         line[n] = ' '; line[sizeof line - 1] = '\n';
         if (ftruncate(fd, 0) < 0 || pwrite(fd, line, sizeof line, 0) < 0) { close(fd); return -1; }
         for (int i = 0; i < 50; i++) {
@@ -236,14 +250,14 @@ static int make_buffers(int w, int h) {
 
 /* kHz; pixels: shown, sync from, to, all; skew; rows: the same; flags */
 enum { T_WORDS = 13, T_H = 4, T_VSYNC = 7, T_VSYNC_END = 8, T_V = 9 };
-static const uint32_t NTSC[T_WORDS] = { 237600, 1920, 2040, 2084, 3465, 0, 1080, 1128, 1130, 1144, 0, 0, 0 };
+static const uint32_t NTSC[T_WORDS] = TG_PANEL_WORDS;
 
-/* Blank rows are added before the sync: from there to the first row shown it stays 16 */
+/* Blank rows are added before the sync: from there to the first row shown it stays TG_PANEL_BLANK */
 static int timing_set(int h, int v) {
     uint32_t w[64] = { 0 };
     memcpy(w, NTSC, sizeof NTSC);
     w[T_H] = (uint32_t)h; w[T_V] = (uint32_t)v;
-    w[T_VSYNC] = (uint32_t)v - 16; w[T_VSYNC_END] = (uint32_t)v - 14;
+    w[T_VSYNC] = (uint32_t)v - TG_PANEL_BLANK; w[T_VSYNC_END] = (uint32_t)v - TG_PANEL_BLANK + NTSC[T_VSYNC_END] - NTSC[T_VSYNC];
     S.own = 1;
     if (H.timing_set(S.disp, w)) return -1;
     S.h = h; S.v = v;
@@ -282,10 +296,30 @@ static void crash_guard(void) {
     for (size_t i = 0; i < sizeof CRASH / sizeof *CRASH; i++) sigaction(CRASH[i], &a, &g_crash_old[i]);
 }
 
+/* Where only DJI's modes can be had (the clock does the rest, trim.c): the one for NTSC, whatever a picture that was killed or
+ * DJI's liveview left. S.h stays 0 where the panel does not take it or stays dark. */
+static void fixed_open(void) {
+    uint32_t w[64] = { 0 };
+    S.mode = TG_PANEL_OWN_MODE;
+    if (H.timing_get(S.disp, w)) return;
+    if (memcmp(w, NTSC, sizeof NTSC)) {
+        H.output(S.disp, 0);
+        const int r = mode_set(S.mode), on = screen_start();
+        fprintf(stderr, "screen: the panel was at %u kHz, %u, %u: mode %u again, %d %d\n", w[0], w[T_H], w[T_V], S.mode, r, on);
+        usleep(50000);
+        if (on && screen_start()) return;
+        memset(w, 0, sizeof w);
+        if (H.timing_get(S.disp, w)) return;
+    }
+    if (!memcmp(w, NTSC, sizeof NTSC)) { S.h = (int)w[T_H]; S.v = (int)w[T_V]; }
+    else fprintf(stderr, "screen: unknown timing: %u kHz, %u, %u of %u\n", w[0], w[T_H], w[T_VSYNC], w[T_V]);
+}
+
 static void timing_open(void) {
     crash_guard();
     uint32_t w[64] = { 0 };
     S.h = S.v = 0;
+    if (TG_PANEL_FIXED) { fixed_open(); return; }
     S.mode = H.mode_get(S.disp, w) || w[0] == MODE_OWN ? MODE_PANEL : w[0];
     if (w[0] == MODE_OWN) {
         fprintf(stderr, "screen: resetting panel from MODE_OWN to 100 Hz: %d\n", mode_set(MODE_PANEL));
@@ -300,7 +334,8 @@ static void timing_open(void) {
         return;
     }
     /* Keep the OLED panel at its native 100 Hz (10 ms vsync instead of 16.7 ms NTSC) for lower display latency. */
-    if (w[0] == NTSC[0] && w[1] == NTSC[1] && w[6] == NTSC[6]) {
+    /* The N3's LCD has one fixed timing, 60 Hz: nothing to keep (contract.json "panel".fixed) */
+    if (!TG_PANEL_FIXED && w[0] == NTSC[0] && w[1] == NTSC[1] && w[6] == NTSC[6]) {
         const double hz = NTSC[0] * 1e3 / ((double)w[T_H] * w[T_V]);
         if (hz < 95.0) (void)mode_set(MODE_PANEL);
     }
@@ -308,7 +343,15 @@ static void timing_open(void) {
 
 int screen_timing(int *h, int *v) { *h = S.h; *v = S.v; return S.h ? 0 : -1; }
 
-int screen_stop(int h, int v) {
+int screen_stop(int h, int v, int pal) {
+    if (TG_PANEL_FIXED) {       /* one timing, the modes are DJI's */
+        H.wait_sync(S.disp);
+        if (H.output(S.disp, 0)) return -1;
+        if (S.v == v) return 0;
+        if (mode_set(pal ? TG_PANEL_PAL_MODE : S.mode)) return -1;
+        S.h = h; S.v = v;
+        return 0;
+    }
     if (h != S.h || v != S.v || !S.own) {
         if (timing_set(h, v)) return -1;
         usleep(60000);
@@ -322,6 +365,15 @@ int screen_start(void) {
     for (int i = 0; i < 5 && (r = H.output(S.disp, 1)) != 0; i++) usleep(2000);
     if (r) fprintf(stderr, "screen: the panel does not start again: %d\n", r);
     return r ? -1 : 0;
+}
+
+int screen_dji_mode(void) {
+    uint32_t zero = 0;
+    if (load() < 0 || H.device_open("/dev/dji_display", &zero, &S.dev) || H.display_open(S.dev, &S.disp, 0)) return -1;
+    timing_open();
+    H.display_close(S.dev, &S.disp);
+    H.device_close(S.dev);
+    return S.h ? 0 : -1;
 }
 
 void screen_rhythm(double own) {
@@ -430,7 +482,7 @@ static int screen_push_internal(screen_buf_t *sb, int rows_ready) {
         pthread_rwlock_unlock(&S.hw);
         return 0;
     }
-    if (rows_ready > 0) screen_rows(sb, 0, rows_ready);
+    if (rows_ready > 0 && rows_ready <= S.max_h) screen_rows(sb, 0, rows_ready);
     else H.mem_sync(PTR(b->fb, FRM_MEM), 1);
     pthread_mutex_lock(&S.mu);
     struct timespec t;
@@ -466,10 +518,10 @@ void screen_rows(screen_buf_t *b, int row0, int row1) {
     for (int r = row0; r < row1; r++) {
         for (int k = 0; k < (r & 1 ? 1 : 2); k++) {
             const uint8_t *p = k ? b->uv + (size_t)b->stride * (r / 2) : b->y + (size_t)b->stride * r;
-            for (int x = 0; x < S.width; x += 64) __asm__ volatile("dc cvac, %0" :: "r"(p + x));
+            for (int x = 0; x < S.width; x += 64) LINE_OUT(p + x);
         }
     }
-    __asm__ volatile("dsb sy");
+    LINES_DONE();
 }
 
 int screen_vsync(void) { return H.wait_sync(S.disp) ? -1 : 0; }
@@ -510,7 +562,7 @@ void screen_stats(screen_stats_t *s) {
 void screen_close(void) {
     pthread_mutex_lock(&S.panel_mu);
     if (S.disp) {
-        if (S.own || S.h) {
+        if (TG_PANEL_FIXED ? (S.h && S.v != (int)NTSC[T_V]) : (S.own || S.h)) {
             if (mode_set(S.mode)) fprintf(stderr, "screen: the panel keeps our timing\n");
             else S.own = 0;
         }

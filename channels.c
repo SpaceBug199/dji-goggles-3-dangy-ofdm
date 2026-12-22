@@ -24,6 +24,7 @@
 #include "tg_status.h"
 #include "tg_ui.h"
 #include "tgc.h"
+#include "paths.h"
 #include "analog.h"
 #include "view/ch_memo.h"
 #include "view/ofdm_channels.h"
@@ -141,15 +142,41 @@ typedef struct {
     char status[80];
 } view_t;
 
+/* Where the page goes. Goggles 3: the whole screen, on the video plane. Goggles N3: its stock live view keeps the video plane
+ * ("video plane busy"), so the page is a card over DJI's menu that core.display shows (tg_ui_open_popup, as the Analog mod's
+ * channel page, tinkerglass-mod-analog#33). The card is the canvas' rectangle OX, OY, OW x OH; the rest is not shown. */
+#define CH_POPUP (TG_TUNE_LAYOUT == 2)
+#if CH_POPUP
+#define OX      340             /* the library's card (ui_internal.h POP_*) */
+#define OY      70
+#define OW      1240
+#define OH      940
+#define BAR_H   84
+#define PAN_X   OX
+#define PAN_W   OW
+#define SIDE_W  270
+#define SIDE_PAD 36
+#define PAGE_X  (PAN_X + SIDE_W + 30)
+#define PAGE_W  (PAN_X + PAN_W - PAGE_X - 30)
+#define CELL_W  ((PAGE_W - 40) / 3)
+#define CELL_H  120
+#define GRID_Y  (OY + 300)
+#else
+#define OX      0
+#define OY      0
+#define OW      TG_UI_W
+#define OH      TG_UI_H
 #define BAR_H   84
 #define PAN_X   120
 #define PAN_W   (TG_UI_W - 2 * PAN_X)
 #define SIDE_W  440
+#define SIDE_PAD 50
 #define PAGE_X  (PAN_X + SIDE_W + 40)
 #define PAGE_W  (PAN_X + PAN_W - PAGE_X - 40)
 #define CELL_W  360
 #define CELL_H  140
 #define GRID_Y  360
+#endif
 
 static void draw_bars(tg_ui *ui, int x, int y, int level) {
     for (int i = 0; i < 5; i++) {
@@ -180,6 +207,8 @@ static void draw_cell(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH], i
     if (!row) snprintf(s, sizeof s, "below range");
     else if (row->scanned) snprintf(s, sizeof s, "%d MHz  %d dBm", OFDM_CH[i].freq_mhz, row->dbm);
     else snprintf(s, sizeof s, "%d MHz", OFDM_CH[i].freq_mhz);
+    if (row && row->scanned && tg_ui_text_width(ui, TG_FONT_SMALL, s) > CELL_W - 72 - 8)     /* a narrow cell (the N3's card) */
+        snprintf(s, sizeof s, "%d  %d dBm", OFDM_CH[i].freq_mhz, row->dbm);
     const int lh = tg_ui_line_height(ui, TG_FONT_SMALL);
     int fy = note ? y + CELL_H - 8 - 2 * lh : y + 84;
     if (fy < y + 72) fy = y + 72;                            /* under the bars */
@@ -195,6 +224,22 @@ static void draw_cell(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH], i
 
 static void draw(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH]) {
     char s[96];
+#if CH_POPUP
+    /* the card: its corners stay clear (never drawn), the header over a rule, the sidebar beside a line */
+    tg_ui_rect(ui, OX, OY, OW, OH, 40, C_PANEL);
+    tg_ui_rect(ui, OX + 30, OY + BAR_H, OW - 60, 2, 0, C_RULE);
+    tg_ui_rect(ui, PAN_X + SIDE_W, OY + BAR_H + 30, 2, OH - BAR_H - 60, 0, C_DIM);
+    {
+        const int ty = OY + (BAR_H - tg_ui_line_height(ui, TG_FONT_BODY)) / 2;
+        int x = OX + 40;
+        x += tg_ui_text(ui, TG_FONT_TITLE, x, OY + (BAR_H - tg_ui_line_height(ui, TG_FONT_TITLE)) / 2, "OPENOFDM", C_WHITE) + 40;
+        snprintf(s, sizeof s, "%s", ofdm_ch_label(v->saved_freq));
+        x += tg_ui_text(ui, TG_FONT_BODY, x, ty, s, C_WHITE) + 40;
+        x += tg_ui_text(ui, TG_FONT_BODY, x, ty, strcmp(v->band, "wide") == 0 ? "Wide" : strcmp(v->band, "narrow") == 0 ? "540p60 Narrow" : "Auto", C_WHITE) + 40;
+        snprintf(s, sizeof s, "Gain %d dB", v->gain);
+        tg_ui_text(ui, TG_FONT_BODY, x, ty, s, C_WHITE);
+    }
+#else
     tg_ui_rect(ui, 0, 0, TG_UI_W, TG_UI_H, 0, 0xff000000u);
 
     /* status bar */
@@ -215,21 +260,22 @@ static void draw(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH]) {
     tg_ui_rect(ui, PAN_X, BAR_H, 2, TG_UI_H - BAR_H, 0, C_RULE);
     tg_ui_rect(ui, PAN_X + PAN_W - 2, BAR_H, 2, TG_UI_H - BAR_H, 0, C_RULE);
     tg_ui_rect(ui, PAN_X + SIDE_W, BAR_H + 30, 2, TG_UI_H - BAR_H - 60, 0, C_DIM);
+#endif
 
     /* sidebar: the page in view is marked, the focused row filled */
     for (int k = 0; k < 3; k++) {
-        const int y = BAR_H + 40 + k * 96;
+        const int y = OY + BAR_H + 40 + k * 96;
         const int shown = (k == 0 && v->scanning) || (k > 0 && v->page == k - 1);
         if (v->focus == 0 && v->side == k) tg_ui_rect(ui, PAN_X + 2, y, SIDE_W - 2, 84, 0, C_SEL);
         if (shown) tg_ui_rect(ui, PAN_X + 2, y, 8, 84, 0, C_WHITE);
-        tg_ui_text(ui, TG_FONT_STRONG, PAN_X + 50, y + (84 - tg_ui_line_height(ui, TG_FONT_STRONG)) / 2, SIDE[k],
+        tg_ui_text(ui, TG_FONT_STRONG, PAN_X + SIDE_PAD, y + (84 - tg_ui_line_height(ui, TG_FONT_STRONG)) / 2, SIDE[k],
                    v->focus == 0 && v->side == k ? C_WHITE : C_GREY);
-        if (k > 0) tg_ui_text(ui, TG_FONT_STRONG, PAN_X + SIDE_W - 50, y + (84 - tg_ui_line_height(ui, TG_FONT_STRONG)) / 2,
+        if (k > 0) tg_ui_text(ui, TG_FONT_STRONG, PAN_X + SIDE_W - SIDE_PAD, y + (84 - tg_ui_line_height(ui, TG_FONT_STRONG)) / 2,
                               ">", C_GREY);
     }
 
     /* the page: progress bar and its line, then the grid */
-    const int pb_y = BAR_H + 70, pb_w = PAGE_W;
+    const int pb_y = OY + BAR_H + (CH_POPUP ? 50 : 70), pb_w = PAGE_W;
     tg_ui_rect(ui, PAGE_X, pb_y, pb_w, 28, 0, C_WHITE);
     const int fill = v->total ? pb_w * v->done / v->total : 0;
     if (fill > 0) tg_ui_rect(ui, PAGE_X, pb_y, fill, 28, 0, v->scanning ? C_DGREEN : C_GREEN);
@@ -239,7 +285,7 @@ static void draw(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH]) {
     for (int c = 0; c < PAGE_COLS[v->page]; c++)
         for (int r = 0; r < 4; r++) draw_cell(ui, v, rows, c, r);
 
-    tg_ui_text(ui, TG_FONT_SMALL, PAGE_X, TG_UI_H - 70,
+    tg_ui_text(ui, TG_FONT_SMALL, PAGE_X, OY + OH - 70,
                v->scanning ? "Scanning...   BACK  stop" : v->focus ? "OK  watch     BACK  menu" : "OK  select     BACK  close",
                C_GREY);
     tg_ui_present(ui);
@@ -353,8 +399,8 @@ static int do_scan(tg_ui *ui, view_t *v, ch_row_t rows[NUM_CH], const char *scan
     unlink(tmp);
     pid_t pid = fork();
     if (pid == 0) {
-        const char *bin = TG_PATH_CURRENT "/mods/open_ofdm/bin/open_ofdm_view";
-        execl(bin, "open_ofdm_view", "scan", "--gain", gain_s, "--out", scan_path, (char *)NULL);
+        char bin[256];
+        execl(ofdm_view_bin(bin, sizeof bin), "open_ofdm_view", "scan", "--gain", gain_s, "--out", scan_path, (char *)NULL);
         _exit(127);
     }
     if (pid < 0) { snprintf(v->status, sizeof v->status, "Scan failed to start"); return -1; }
@@ -623,7 +669,7 @@ int main(int argc, char **argv) {
     v.side = v.page + 1;
 
     int launch = straight ? last : -1;
-    tg_ui *ui = launch >= 0 ? NULL : tg_ui_open("open_ofdm_channels");
+    tg_ui *ui = launch >= 0 ? NULL : CH_POPUP ? tg_ui_open_popup("open_ofdm_channels") : tg_ui_open("open_ofdm_channels");
     if (launch < 0) {
         if (!ui) return 1;
         tg_ui_key_sounds(ui);
@@ -665,7 +711,7 @@ int main(int argc, char **argv) {
     snprintf(gain_s, sizeof gain_s, "%d", gain);
     snprintf(osd_s, sizeof osd_s, "%d", osd);
 
-    const char *bin = TG_PATH_CURRENT "/mods/open_ofdm/bin/open_ofdm_view";
-    execl(bin, "open_ofdm_view", "-f", freq_s, "--band", band, "--gain", gain_s, "--osd", osd_s, (char *)NULL);
+    char bin[256];
+    execl(ofdm_view_bin(bin, sizeof bin), "open_ofdm_view", "-f", freq_s, "--band", band, "--gain", gain_s, "--osd", osd_s, (char *)NULL);
     return 1;
 }

@@ -1,6 +1,6 @@
-# OpenOFDM for DJI Goggles 3
+# OpenOFDM for DJI Goggles 3 and Goggles N3
 
-**A [tinkerglass](https://github.com/tinkerglass-org/tinkerglass) mod that lets DJI Goggles 3 receive HDZero-compatible 5.8 GHz OFDM digital video, with the goggles' own radio. No extra receiver, no soldering.**
+**A [tinkerglass](https://github.com/tinkerglass-org/tinkerglass) mod that lets DJI Goggles 3 and Goggles N3 receive HDZero-compatible 5.8 GHz OFDM digital video, with the goggles' own radio. No extra receiver, no soldering.**
 
 [![Discord](https://img.shields.io/badge/Discord-join%20us-5865F2?logo=discord&logoColor=white)](https://discord.gg/6zQ3ApQqKN)
 ![Status](https://img.shields.io/badge/status-experimental-orange)
@@ -12,13 +12,24 @@
 > [!CAUTION]
 > **Experimental. Do not rely on it for flying.** The picture can break up, freeze or disappear at any time. No warranty.
 
+## Supported goggles
+
+| Goggles | Firmware | Platform | State |
+|---|---|---|---|
+| DJI Goggles 3 | **01.00.1600** | `zv902` | Experimental. Released builds, flown |
+| DJI Goggles N3 | **01.00.0900** | `zv300` | Early work on one pair. Bench tests only, built from source: [Goggles N3](#goggles-n3) |
+
+Any other firmware is not supported. Do not update or downgrade the goggles for this mod.
+
 ## What you need
 
-- DJI Goggles 3 with firmware **01.00.1600**
+- One of the goggles above
 - An HDZero VTX (720p60 tested most)
 - A computer with Chrome, Edge or Brave and a USB cable
 
-## Install
+## Install on Goggles 3
+
+This section is for the Goggles 3. For the N3 see [Goggles N3](#goggles-n3).
 
 Read tinkerglass' [safety notes](https://github.com/tinkerglass-org/tinkerglass/blob/main/docs/safety.md) first. There is no known way to reflash Goggles 3 if something goes badly wrong.
 
@@ -72,7 +83,57 @@ It finds the card by itself, builds its converter the first time (needs a C comp
 
 *Both* (DJI's own recorder and lossless at the same time) is still there, but DJI's recording often breaks up then; use it only if you need the DJI file. More: [tools/README.md](tools/README.md#cells2videopy-lossless-recordings-to-mp4-the-easy-way).
 
+## Goggles N3
+
+> [!WARNING]
+> **Early work on one pair of goggles. Bench and side-by-side tests only: do not fly with it.**
+
+| | |
+|---|---|
+| Goggles | DJI Goggles N3 |
+| Firmware | **01.00.0900** (platform `zv300`) |
+| tinkerglass | a checkout with N3 support: commit `79b643f` (after `v0.4.0`; the `v0.4.0` tag itself has no `zv300`) |
+| Code | branch `n3` of this repository |
+| Build | `./tg dev pack --dir=<this repository> --platform=zv300` gives `out/tinkerglass-mod-zv300.zip` |
+
+There is no ready-made download. Step by step, with tests and logs: [docs/BUILD-N3.md](docs/BUILD-N3.md).
+
+### What works
+
+- **4-antenna DSP engine (default).** The whole demodulation on the radio chip, see below.
+- **E3T engine, 720p60 wideband.** All four antennas (R0, R1, A2, A3) are combined, with weights that follow the signal. No antenna is preferred by name.
+- **DSP front end for E3T, on by default.** The radio's DSP combines the antennas, removes DC, resamples to 27 MS/s and packs 6+6-bit samples. A self-test runs first; if it fails, the mod goes on without the DSP. First run: no samples lost, EVM -19 to -22 dB (4+4 bits: about -17 dB).
+
+### The 4-antenna DSP engine (default)
+
+The engine that does the whole demodulation on the radio chip runs on the N3 with our own radio firmware. It is what **Engine → DSP** (the default) selects; pick **Engine → E3T** to go back. `s2_live` in `OPENOFDM/test.txt` overrides the menu ([test keys](docs/BUILD-N3.md#tests-on-the-card-openofdmtesttxt)). It is new on the N3 and has open faults.
+
+- It has shown a clean picture on the bench.
+- Open faults: a noise bar at the bottom right that comes and goes; the HUD shows `-- dB` because the engine reports no signal level; analog DC calibration does nothing.
+- Not done: a long stability run, a CPU measurement, and which antenna is which lane.
+- With the v0.2.3 radio programs it has run on the bench. Half-screen flashes seen before did not show in the latest run. **E3T** has not been run on an N3 since that merge.
+
+### How it differs from the Goggles 3
+
+| | Goggles 3 | Goggles N3 |
+|---|---|---|
+| Engine | DSP (default) or E3T | DSP (default) or E3T. DSP has open faults, see above |
+| Antennas | DSP: all four. E3T: the **Antennas** setting, Quad (default) or Single (strongest) | always all four; **Antennas → Single** has no effect. One alone only for tests (`ant=` in `test.txt`) |
+| Resampling to 27 MS/s | the radio chip's own resampler | the radio sends 30.72 MS/s, resampled on the DSP or in software |
+| Radio firmware | DJI's, hooked (E3T and 2-antenna DSP) | our own (DSP); DJI's, hooked (E3T) |
+| Stock receiver taking the radio back | not an issue | stopped by a small stub in radio RAM (from OpenN3Display) |
+| Screen | retuned to 60 Hz | fixed 60 Hz panel, nothing to retune |
+| Recording button | Record | OK |
+| Recording | Lossless 60 fps (default) | same options and default |
+| Headband antennas | yes | none |
+
+With E3T the goggles' processor is nearly full (equalizer 80 to 91 % of one core, tracker 57 to 68 % of another). A few dropped pictures at the start of each channel are normal.
+
+Open work: [docs/N3-TODO.md](docs/N3-TODO.md). Notes: [N3-L1C-MAP](docs/N3-L1C-MAP.md), [N3-DSP-MIGRATION](docs/N3-DSP-MIGRATION.md), [N3-IMPROVEMENT-ITEMS](docs/N3-IMPROVEMENT-ITEMS.md).
+
 ## Results
+
+Goggles 3 (for the N3 see [What works](#what-works)):
 
 - **Latency:** about 3 ms behind the HDZero Goggle 2 on the same flashes (own bench +2.6 ms with lossy DVR, Spacebug's LED bench +2.6 ms).
 - **In flight (R5, DSP):** 88 % of 2-second windows with a clean picture.
@@ -100,6 +161,7 @@ Read [AGENTS.md](AGENTS.md) first.
 - **[DoTheDIY](https://github.com/apoorv1in)**: support for the N3 goggles, on the [`n3`](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/tree/n3) branch ([#3](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/3)).
 - **Decoder:** [Auburn/fpvDROID](https://github.com/Auburn/fpvDROID) and [gilankpam/kepyur](https://github.com/gilankpam/kepyur) (`GPL-2.0`).
 - **Platform and hook:** [tinkerglass](https://github.com/tinkerglass-org/tinkerglass), [OpenDJI](https://github.com/LAP87/OpenDJI); Sparrow2 DSP tracking work by lukdmine (see [NOTICE](NOTICE)).
+- **Goggles N3:** tinkerglass-mod-analog PR #33 (addresses), [OpenN3Display](https://github.com/nitinbngowda/OpenN3Display) by nitinbngowda (seize gate, scan slot), [TamairNV/analog-n3](https://github.com/TamairNV/analog-n3) (DSP boot through L1C, `GPL-3.0-or-later`).
 - **OSD font:** [betaflight-configurator](https://github.com/betaflight/betaflight-configurator) (`GPL-3.0`).
 
 ## License

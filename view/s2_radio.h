@@ -53,6 +53,10 @@ void s2_radio_set_opts(const s2_stream_opts_t *opts);
 /* Non-intrusive sysfs probe: returns 1 if standalone ap_ofdm (1209:5332) is currently enumerated. */
 int s2_radio_present(void);
 
+/* Whether the standalone firmware answers, without configuring or starting the receiver: the L1C's mailbox and QUERY,
+ * and that it and the CP keep running. One line into the log; 0 = all of that holds */
+int s2_radio_probe(void);
+
 /* Open USB 3.0 device, verify CP IPC ready, upload clean-room dsp_boot.bin & dsp_rpc.bin,
  * boot the CEVA-XC DSP, and enter strictly RX-only AMT mode. */
 int s2_radio_open(const char *dsp_boot_path, const char *dsp_rpc_path);
@@ -129,6 +133,7 @@ int s2_radio_dsp_call(uint32_t op, uint32_t in_dmem, uint32_t out_dmem, uint32_t
 
 /* Capture a single snapshot of 16-bit I/Q samples (pairs of int16) on antenna `ant` (0..3) while stopped.
  * Returns number of int16 I/Q pairs captured, or -1 on error. */
-int s2_radio_iq_capture(uint32_t ant, int16_t *out_iq, size_t max_pairs);
+int s2_radio_iq_capture(int8_t *out, size_t max_samples);
+int s2_radio_rc_codes(uint32_t *rc0, uint32_t *rc1, uint32_t *mask);
 
 #endif /* OFDM_S2_RADIO_H */

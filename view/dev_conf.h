@@ -13,7 +13,11 @@
 #include <string.h>
 
 #define OFDM_DEV_FILE "dev.conf"
-#define OFDM_DEV_PATH "/data/tinkerglass/data/open_ofdm/" OFDM_DEV_FILE     /* TG_PATH_DATA "/open_ofdm/" */
+#if defined(TG_PATH_DATA)
+#define OFDM_DEV_PATH TG_PATH_DATA "/open_ofdm/" OFDM_DEV_FILE
+#else                                   /* the host's tests */
+#define OFDM_DEV_PATH "open_ofdm/" OFDM_DEV_FILE
+#endif
 
 /* Keys that only dev.conf sets: a value of them left in the menu's file from an older version counts for nothing */
 static const char *const OFDM_DEV_KEYS[] = {

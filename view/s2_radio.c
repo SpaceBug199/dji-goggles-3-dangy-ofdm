@@ -9,6 +9,7 @@
 #include "s2_radio.h"
 #include "load.h"
 #include "tg_contract.h"
+#include "../gen/tg_open_ofdm_contract.h"    /* TG_TUNE_LAYOUT */
 #include "../ant4/hook/s2/s2_l1c_amt_lite.h"
 #include "amt_trim.h"
 
@@ -239,6 +240,41 @@ static uint8_t *read_file_all(const char *path, size_t max_bytes, size_t *out_le
     return buf;
 }
 
+int s2_radio_probe(void) {
+    char path[64];
+    if (!usb_find_s2(path)) return -1;
+    int fd = open(path, O_RDWR | O_CLOEXEC);
+    if (fd < 0) return -1;
+    unsigned int iface = 0u;
+    if (ioctl(fd, USBDEVFS_CLAIMINTERFACE, &iface) != 0) { close(fd); return -1; }
+    g_s2_silent = 0;
+
+    /* mailbox words 0..2 are magic, version, heartbeat; PING's v3 is the CP's heartbeat */
+    uint32_t magic = 0u, ver = 0u, hb[2] = { 0u, 0u }, cp[2] = { 0u, 0u }, state = ~0u, status = ~0u;
+    struct s2_usb_rsp rsp;
+    int ok = 1;
+#define ASK(op, a0, out) \
+    do { memset(&rsp, 0, sizeof rsp); \
+         if (ok && s2_rpc(fd, op, a0, 0u, 0u, 0u, &rsp, NULL, 0u) == 0) { out; } else ok = 0; } while (0)
+    ASK(S2_USB_OP_READ32, S2_AMT_LITE_MAILBOX_GLOBAL, magic = rsp.v0);
+    ASK(S2_USB_OP_READ32, S2_AMT_LITE_MAILBOX_GLOBAL + 4u, ver = rsp.v0);
+    for (int i = 0; i < 2; i++) {
+        ASK(S2_USB_OP_READ32, S2_AMT_LITE_MAILBOX_GLOBAL + 8u, hb[i] = rsp.v0);
+        ASK(S2_USB_OP_PING, 0u, cp[i] = rsp.v3);
+        usleep(100000);
+    }
+    ASK(S2_USB_OP_AMT_LITE, S2_AMT_LITE_QUERY, (status = rsp.status, state = rsp.v0));
+#undef ASK
+    ioctl(fd, USBDEVFS_RELEASEINTERFACE, &iface);
+    close(fd);
+
+    ok = ok && magic == S2_AMT_LITE_MAGIC && ver == S2_AMT_LITE_VERSION && hb[1] != hb[0] && cp[1] != cp[0] &&
+         status == 0u && state == S2_AMT_LITE_IDLE;
+    fprintf(stderr, "s2_radio: probe %s: answered=%d magic=0x%08x ver=%u l1c_hb=%u->%u cp_hb=%u->%u query=0x%08x state=%u\n",
+            ok ? "ok" : "FAILED", status != ~0u, magic, ver, hb[0], hb[1], cp[0], cp[1], status, state);
+    return ok ? 0 : -1;
+}
+
 int s2_radio_open(const char *dsp_boot_path, const char *dsp_rpc_path) {
     if (g_s2.fd >= 0) s2_radio_drop();
     char path[64];
@@ -441,6 +477,11 @@ static int s2_ucal_before(int freq_mhz, int need_rc) {
             fprintf(stderr, "s2_radio: AMT Lite factory Band 4 trims @ %d MHz: [%+d, %+d, %+d, %+d] steps\n",
                     freq_mhz, (int)trims[0], (int)trims[1], (int)trims[2], (int)trims[3]);
         }
+#if TG_TUNE_LAYOUT == 2
+        else
+            fprintf(stderr, "s2_radio: factory trims NOT applied (%s: %zu bytes read, magic %s)\n", amt_path, got,
+                    got >= 4u && memcmp(buf, "SDRH", 4) == 0 ? "ok" : "not SDRH");
+#endif
     }
     return 0;
 }
@@ -450,11 +491,58 @@ static void s2_ucal_after(uint32_t ant_mask) {
     if (env_off("OFDM_NO_DCOC")) return;
     struct s2_usb_rsp d;
     if (s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_U_AMT_CAL_DCOC, ant_mask, 0u, 0u, &d, NULL, 0u) == 0 && d.status == 0u) {
+#if TG_TUNE_LAYOUT == 2
+        /* our AP's reply does not carry these: valid mask and the residuals before and after are in the L1C mailbox */
+        uint32_t *const word[3] = { &d.v1, &d.v2, &d.v3 };
+        for (unsigned w = 0; w < 3u; w++) {
+            struct s2_usb_rsp r;
+            if (s2_rpc(g_s2.fd, S2_USB_OP_READ32, S2_AMT_LITE_MAILBOX_GLOBAL + 0xc0u + 4u * w, 0u, 0u, 0u,
+                       &r, NULL, 0u) != 0 || r.status != 0u) return;
+            *word[w] = r.v0;
+        }
+#endif
         fprintf(stderr, "s2_radio: AMT Lite analog DCOC (valid=0x%x) before=[%u,%u,%u,%u] after=[%u,%u,%u,%u]\n", d.v1,
                 (d.v2 >> 0) & 0xffu, (d.v2 >> 8) & 0xffu, (d.v2 >> 16) & 0xffu, (d.v2 >> 24) & 0xffu,
                 (d.v3 >> 0) & 0xffu, (d.v3 >> 8) & 0xffu, (d.v3 >> 16) & 0xffu, (d.v3 >> 24) & 0xffu);
     }
 }
+
+#if TG_TUNE_LAYOUT == 2
+/* test.txt s2_dcdiag = 1: the N3's L1C measures the DC and what each register does to it; the result is only logged */
+#define S2_AMT_LITE_N3_DC_DIAG 20                /* as ant4u/hook/s2/s2_l1c_amt_lite.h, which explains the words */
+#define S2_N3_DC_DIAG_BLOCK (4u + 3u * 4u * 4u)
+#define S2_N3_DC_DIAG_WORDS (4u * S2_N3_DC_DIAG_BLOCK)
+static void s2_n3_dc_diag(uint32_t ant_mask) {
+    static uint32_t w[S2_N3_DC_DIAG_WORDS];
+    struct s2_usb_rsp r;
+    if (s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_N3_DC_DIAG, 0u, 0u, 0u, &r, NULL, 0u) != 0 || r.status != 0u) {
+        fprintf(stderr, "s2_radio: DC diagnostic failed st=0x%08x\n", r.status);
+        return;
+    }
+    for (unsigned i = 0u; i < S2_N3_DC_DIAG_WORDS; i++) {
+        if (s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_N3_DC_DIAG, 1u, i, 0u, &r, NULL, 0u) != 0 || r.status != 0u) return;
+        if (s2_rpc(g_s2.fd, S2_USB_OP_READ32, S2_AMT_LITE_MAILBOX_GLOBAL + 0xccu, 0u, 0u, 0u, &r, NULL, 0u) != 0 ||
+            r.status != 0u) return;
+        w[i] = r.v0;
+    }
+    for (unsigned blk = 0u; blk < 4u; blk++) {
+        const uint32_t *p = w + blk * S2_N3_DC_DIAG_BLOCK;
+        for (unsigned line = 0u; line < 1u + 3u * 4u; line++) {
+            char what[24], v[160];
+            if (!line) snprintf(what, sizeof what, "DC");
+            else snprintf(what, sizeof what, "bank %u reg 0x%02x", 5u + (line - 1u) / 4u, 0x4eu + (line - 1u) % 4u);
+            int o = 0;
+            for (unsigned a = 0u; a < 4u; a++) {
+                const uint32_t x = p[line * 4u + a];
+                o += snprintf(v + o, sizeof v - (size_t)o, " L%u=%+.1f,%+.1f", a, (int16_t)(x & 0xffffu) / 16.0,
+                              (int16_t)(x >> 16) / 16.0);
+            }
+            fprintf(stderr, "s2_radio: DC diag (ants 0x%x) %s gain, digital removal %s, %s%s:%s\n", ant_mask,
+                    blk < 2u ? "tuned" : "36 dB", (blk & 1u) ? "off" : "on", what, line ? " moves" : "", v);
+        }
+    }
+}
+#endif
 
 int s2_radio_tune(int freq_mhz, int band_narrow, int two_ant, int gain_db, int use_nco, int do_iqmc) {
     if (g_s2.fd < 0 || g_s2.streaming) return -1;
@@ -496,6 +584,9 @@ int s2_radio_tune(int freq_mhz, int band_narrow, int two_ant, int gain_db, int u
             (void)s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_SET_NCO, 0u, 0u, 0u, &rsp, NULL, 0u);
         }
         usleep(5000);
+#if TG_TUNE_LAYOUT == 2
+        if (getenv("OFDM_DC_DIAG")) s2_n3_dc_diag(ant_mask);
+#endif
         if (g_s2_ucal) s2_ucal_after(ant_mask);
         fprintf(stderr, "s2_radio: AMT Lite tuned %d MHz (lo=%u kHz, nco_step=0x%08x, 27.0 MS/s, %d-ant mask=0x%x, gain=%d dB, nco=%d)\n",
                 freq_mhz, rsp.v1, rsp.v2, n_ants, ant_mask, gain_db, use_nco);
@@ -1326,30 +1417,40 @@ int s2_radio_dsp_call(uint32_t op, uint32_t in_dmem, uint32_t out_dmem, uint32_t
     return 0;
 }
 
-int s2_radio_iq_capture(uint32_t ant, int16_t *out_iq, size_t max_pairs) {
-    if (g_s2.fd < 0 || g_s2.streaming || !out_iq || max_pairs == 0u) return -1;
-    /* RXDFE writes 8 B/sample ([I, Q, pad, pad] for single-antenna mask). */
-    const uint32_t ant_mask = (ant < 4u) ? (1u << ant) : (ant & 0x0fu);
-    uint32_t want_bytes = (uint32_t)(max_pairs * 8u);
+/* All four antennas at once. One sample is 8 bytes: int8 I,Q of A0, A1, A2, A3 (s2_ring_read_iq() in the AP). The AP
+ * takes whatever the L1C's receive set-up dumps, so no antenna can be picked here. Samples written to out, or -1 */
+int s2_radio_iq_capture(int8_t *out, size_t max_samples) {
+    if (g_s2.fd < 0 || g_s2.streaming || !out || max_samples == 0u) return -1;
+    uint32_t want_bytes = (uint32_t)(max_samples * 8u);
     if (want_bytes < 0x10000u) want_bytes = 0x10000u;
     if (want_bytes > 0x40000u) want_bytes = 0x40000u;
     want_bytes &= ~0xfffu;
-    int16_t *tmp = (int16_t *)malloc(want_bytes);
+    int8_t *tmp = (int8_t *)malloc(want_bytes);
     if (!tmp) return -1;
     struct s2_usb_rsp rsp;
     memset(&rsp, 0, sizeof rsp);
-    if (s2_rpc(g_s2.fd, S2_USB_OP_IQ_CAPTURE, ant_mask, 1u, want_bytes, 0u, &rsp, tmp, want_bytes) != 0 ||
+    if (s2_rpc(g_s2.fd, S2_USB_OP_IQ_CAPTURE, 0x0fu, 1u, want_bytes, 0u, &rsp, tmp, want_bytes) != 0 ||
         rsp.status != 0u) {
         free(tmp);
         return -1;
     }
-    uint32_t got_bytes = rsp.extra_len < want_bytes ? rsp.extra_len : want_bytes;
-    size_t n_pairs = (size_t)(got_bytes / 8u);
-    if (n_pairs > max_pairs) n_pairs = max_pairs;
-    for (size_t i = 0; i < n_pairs; i++) {
-        out_iq[2u * i]     = tmp[4u * i];
-        out_iq[2u * i + 1u] = tmp[4u * i + 1u];
-    }
+    size_t n = (rsp.extra_len < want_bytes ? rsp.extra_len : want_bytes) / 8u;
+    if (n > max_samples) n = max_samples;
+    memcpy(out, tmp, n * 8u);
     free(tmp);
-    return (int)n_pairs;
+    return (int)n;
+}
+
+/* The RC calibration codes of the two RF chips, from the mailbox of the ant4u L1C (the N3's image; the other L1C has no
+ * such fields). The AMT Lite reply of the ant4 AP carries only one of them */
+int s2_radio_rc_codes(uint32_t *rc0, uint32_t *rc1, uint32_t *mask) {
+    uint32_t *const out[3] = { rc0, rc1, mask };
+    for (unsigned w = 0; w < 3u; w++) {
+        struct s2_usb_rsp rsp;
+        if (g_s2.fd < 0 || s2_rpc(g_s2.fd, S2_USB_OP_READ32, S2_AMT_LITE_MAILBOX_GLOBAL + 0xa0u + 4u * w, 0u, 0u, 0u,
+                                  &rsp, NULL, 0u) != 0 || rsp.status != 0u)
+            return -1;
+        *out[w] = rsp.v0;
+    }
+    return 0;
 }
