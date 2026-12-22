@@ -709,8 +709,9 @@ static void g3h_update_cache(g3h_cache_t *c, const g3h_params_t *p)
         static const float SCALE[G3H_SIZE_COUNT] = { 0.84f, 1.00f, 1.12f, 1.24f };
         const float k = SCALE[size];
         const float ch_w = g3h_measure_text(p->channel, 22.0f * k);
-        /* as wide for every level: another width is a new file and a new bitmap */
-        const float db_now = g3h_measure_text(db_s, 13.5f * k), db_min = g3h_measure_text("-88 dB", 13.5f * k);
+        /* as wide for every level, -100 dB and below too: another width is a new file and a new bitmap (a level that went
+         * between -99 and -100 dB made the strip jump 10 px and blink, 2 times a second) */
+        const float db_now = g3h_measure_text(db_s, 13.5f * k), db_min = g3h_measure_text("-188 dB", 13.5f * k);
         const float db_w = db_now > db_min ? db_now : db_min;
         const float ant_span = n ? (86.0f * (float)n + 16.0f) * k : 0.0f;
         const float ch_x = 136.0f * k + ant_span;

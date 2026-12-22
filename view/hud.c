@@ -30,7 +30,8 @@
 #define TG_FILE_OVERLAY_LOCK "display/overlay.lock"
 #endif
 
-static int hud_popup_write_card(tg_popup_hdr *h, const uint32_t *card, int stride, int premultiplied) {
+/* card (cw x ch, at ox, oy in the overlay's frame) into the overlay, clear around it; only what changed, and that is told */
+static int hud_popup_write_card(tg_popup_hdr *h, const uint32_t *card, int stride, int ox, int oy, int cw, int ch, int premultiplied) {
     uint32_t seq = __atomic_load_n(&h->seq, __ATOMIC_RELAXED);
     int first = seq == 0;
     __atomic_store_n(&h->seq, seq + 1, __ATOMIC_RELAXED);
@@ -38,11 +39,12 @@ static int hud_popup_write_card(tg_popup_hdr *h, const uint32_t *card, int strid
     int x0 = h->w, y0 = h->h, x1 = 0, y1 = 0;
     uint32_t *o = tg_popup_pixels(h);
     for (int y = 0; y < h->h; y++) {
-        const uint32_t *s = card + (size_t)y * (size_t)stride;
+        const int in_y = y >= oy && y < oy + ch;
+        const uint32_t *s = in_y ? card + (size_t)(y - oy) * (size_t)stride : NULL;
         uint32_t *d = o + (size_t)y * (size_t)h->w;
         int lo = -1, hi = -1;
         for (int x = 0; x < h->w; x++) {
-            uint32_t p = s[x], a = p >> 24;
+            uint32_t p = in_y && x >= ox && x < ox + cw ? s[x - ox] : 0u, a = p >> 24;
             if (a != 255u && !premultiplied) {
                 uint32_t r = (((p >> 16) & 255u) * a + 127u) / 255u;
                 uint32_t g = (((p >>  8) & 255u) * a + 127u) / 255u;
@@ -186,11 +188,12 @@ int hud_publish(hud_out_t *o, const hud_card_t *c) {
         return u == 0 ? 1 : 0;
     }
     tg_popup_hdr *m = o->map;
-    if (m && m->x == c->x && m->y == c->y && m->w == c->w && m->h == c->h)
-        return hud_popup_write_card(m, c->px, c->w, 1);
+    int f[4];       /* the overlay's frame: the same while only the pills or the strip's width change (hud_card_frame) */
+    if (hud_card_frame(c, m != NULL, m ? m->x : 0, m ? m->y : 0, m ? m->w : 0, m ? m->h : 0, f))
+        return hud_popup_write_card(m, c->px, c->w, c->x - m->x, c->y - m->y, c->w, c->h, 1);
     char tmp[300];
     snprintf(tmp, sizeof tmp, "%s.new", o->path);
-    const size_t len = sizeof(tg_popup_hdr) + (size_t)c->w * (size_t)c->h * 4u;
+    const size_t len = sizeof(tg_popup_hdr) + (size_t)f[2] * (size_t)f[3] * 4u;
     const int fd = open(tmp, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (fd < 0) {
         if (o->map && !c->quiet) hud_withdraw(o);
@@ -203,8 +206,8 @@ int hud_publish(hud_out_t *o, const hud_card_t *c) {
         if (o->map && !c->quiet) hud_withdraw(o);
         return -1;
     }
-    *m = (tg_popup_hdr){ .magic = TG_POPUP_MAGIC, .x = c->x, .y = c->y, .w = c->w, .h = c->h };
-    hud_popup_write_card(m, c->px, c->w, 1);
+    *m = (tg_popup_hdr){ .magic = TG_POPUP_MAGIC, .x = f[0], .y = f[1], .w = f[2], .h = f[3] };
+    hud_popup_write_card(m, c->px, c->w, c->x - f[0], c->y - f[1], c->w, c->h, 1);
     if (rename(tmp, o->path) < 0) {
         munmap(m, len);
         unlink(tmp);
@@ -290,6 +293,7 @@ static void *run(void *arg) {
     hud_battery_t batt = HUD_BATTERY_NONE;
     warn_t warn = { 0 };
     unsigned warned = 0;
+    int held_s = 0;     /* SIGNAL LOST · N S: its last seconds, while it stays after the picture came back (warn_gone) */
     long card_mb = -2;
     for (unsigned tick = 0;; tick++) {
         if (tick % 5 == 0) {
@@ -324,7 +328,8 @@ static void *run(void *arg) {
         toast_now(toast, sizeof toast);
         /* DJI's camera view has the screen (screen_away): no card over it, and the UI shows its own battery */
         const int away = screen_is_away();
-        const hud_card_t card = away ? (hud_card_t){ 0 } : warn_card_draw_held(&g_cache, w, toast, NULL, in.held_s)   /* no REC line: DJI's own counter runs */;
+        if (in.held) held_s = in.held_s;
+        const hud_card_t card = away ? (hud_card_t){ 0 } : warn_card_draw_held(&g_cache, w, toast, NULL, held_s)   /* no REC line: DJI's own counter runs */;
         const int published = hud_publish(&out, &card) >= 0;
         __atomic_store_n(&g_battery, !away && published && g_cache.main_valid && batt.pct >= 0, __ATOMIC_RELAXED);
         if (wait_quit()) break;

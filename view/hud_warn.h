@@ -10,7 +10,7 @@
  *   NO SD CARD           also: a lossless recording was asked for and no card came within 5 s (cells_rec_no_card), for
  *                        10 s, whatever the setting: the pilot's own press or switch gets an answer.
  * and for the goggles' battery. Beside them, in the same row: what is recorded and how long the card lasts (REC), and a
- * short note of the viewer's (hud_toast, 2 s). Decided every 200 ms by the HUD's thread; drawn only when it changes. Decided every 200 ms by the HUD's thread; drawn only when it changes.
+ * short note of the viewer's (hud_toast, 2 s). Decided every 200 ms by the HUD's thread; drawn only when it changes.
  */
 #ifndef OFDM_HUD_WARN_H
 #define OFDM_HUD_WARN_H
@@ -87,24 +87,42 @@ typedef struct {
     int dji_wanted;                 /* the recording setting uses DJI's recorder (rec_mode_dji) */
     int ll_no_card;                 /* 1: the lossless recording asked for ended at once, no SD card (cells_rec_no_card) */
 } warn_in_t;
-typedef struct { int weak, n_weak, n_rec, dji_ran; } warn_t;    /* all zero: nothing seen yet */
+typedef struct { int weak, n_weak, n_rec, dji_ran; unsigned gone; int n_back, batt; } warn_t;    /* all zero: nothing seen yet */
 
-#define WARN_ROUNDS_WEAK 3          /* 0.6 s of it, and 1 s without */
-#define WARN_ROUNDS_OK   5
+/* Every warning that comes and goes is a pill that blinks in the top bar: each one stays a while once it is there */
+#define WARN_ROUNDS_WEAK 5          /* 1 s of it, and 2 s without */
+#define WARN_ROUNDS_OK   10
+#define WARN_ROUNDS_BACK 5          /* SIGNAL LOST: at once, and until the picture has come for 1 s again (a stray picture
+                                     * now and then, as without a quad, is no signal) */
 #define WARN_ROUNDS_REC  20         /* 4 s: the recorder needs 1 to 2 s to start, the switch as long to arrive */
+#define WARN_BATTERY_OFF (WARN_BATTERY_AT + 2)      /* 15 % on, 17 % off: no blinking at 15/16 */
+
+/* SIGNAL LOST, held or not (lost_too: WARN_LOST counts): shown at once, kept WARN_ROUNDS_BACK rounds after it ended */
+static inline unsigned warn_gone(warn_t *s, const warn_in_t *in, int lost_too) {
+    const unsigned now = in->held ? WARN_HELD : lost_too && in->lost ? WARN_LOST : 0u;
+    if (!lost_too) s->gone &= WARN_HELD;
+    if (now) { s->gone = now; s->n_back = 0; }
+    else if (s->gone && ++s->n_back > WARN_ROUNDS_BACK) s->gone = 0, s->n_back = 0;
+    return s->gone;
+}
 
 static inline unsigned warn_step(warn_t *s, const warn_in_t *in) {
     unsigned out = 0;
     const unsigned ll = in->ll_no_card ? WARN_NO_CARD : 0u;
-    if (in->level == WARNINGS_OFF) { memset(s, 0, sizeof *s); return (in->held ? WARN_HELD : 0u) | ll; }
+    if (in->level == WARNINGS_OFF) {
+        const unsigned g = warn_gone(s, in, 0);
+        *s = (warn_t){ .gone = s->gone, .n_back = s->n_back };
+        return g | ll;
+    }
+    const unsigned gone = warn_gone(s, in, 1);
     if (!in->locked || in->evm10 == 0) s->weak = s->n_weak = 0;
     else if (s->weak ? in->evm10 < WARN_EVM10_OK : in->evm10 > WARN_EVM10) {
         if (++s->n_weak >= (s->weak ? WARN_ROUNDS_OK : WARN_ROUNDS_WEAK)) { s->weak = !s->weak; s->n_weak = 0; }
     } else s->n_weak = 0;
-    if (in->held) out |= WARN_HELD;
-    else if (in->lost) out |= WARN_LOST;
+    if (gone) out |= gone;
     else if (s->weak) out |= WARN_SIGNAL;
-    if (in->batt_pct >= 0 && in->batt_pct <= WARN_BATTERY_AT && !in->batt_charging) out |= WARN_BATTERY;
+    s->batt = in->batt_pct >= 0 && !in->batt_charging && in->batt_pct <= (s->batt ? WARN_BATTERY_OFF : WARN_BATTERY_AT);
+    if (s->batt) out |= WARN_BATTERY;
     out |= ll;
     if (in->level != WARNINGS_ALL) { s->n_rec = s->dji_ran = 0; return out; }
 
@@ -165,7 +183,39 @@ static inline long warn_card(const char *mounts) {
 #define WARN_TOP    126         /* below the OSD's second row, where DISARMED often is */
 #define WARN_CARD_W 1904        /* the whole row fits: a toast, REC and several warnings */
 #define WARN_CARD_H 200
-typedef struct { const uint32_t *px; int x, y, w, h, valid, quiet; } hud_card_t;    /* quiet: may stay if it cannot be replaced */
+/* quiet: may stay if it cannot be replaced. rx, ry, rw, rh (rw 0: none): where the card may be for this strip, whatever the
+ * warnings: the overlay keeps that size, so a pill or a strip of another width is drawn into it, not shown as a new card
+ * (core.display takes a card of another size away and builds it anew: the top bar blinks) */
+typedef struct { const uint32_t *px; int x, y, w, h, valid, quiet, rx, ry, rw, rh; } hud_card_t;
+#define WARN_RESERVE_PX (1920 * 480)   /* no larger frame than that (a panel at the side and pills at the top): the card's own */
+
+/* The frame for c->main_* and the pills' row, into k */
+static inline void warn_card_reserve(const g3h_cache_t *c, hud_card_t *k, int ph) {
+    const int strip = c->main_valid, under = !strip || c->main_y + c->main_h / 2 < 540;
+    int y = !strip ? WARN_TOP : under ? c->main_y + c->main_h : c->main_y - ph;
+    if (under && y < WARN_TOP) y = WARN_TOP;
+    int x0 = 8, x1 = 1912, y0 = y, y1 = y + ph;
+    if (strip) {
+        if (c->main_x < x0) x0 = c->main_x;
+        if (c->main_x + c->main_w > x1) x1 = c->main_x + c->main_w;
+        if (c->main_y < y0) y0 = c->main_y;
+        if (c->main_y + c->main_h > y1) y1 = c->main_y + c->main_h;
+    }
+    const int ok = x0 >= 0 && y0 >= 0 && x1 <= 1920 && y1 <= 1080 && (long)(x1 - x0) * (y1 - y0) <= WARN_RESERVE_PX;
+    k->rx = ok ? x0 : 0; k->ry = ok ? y0 : 0; k->rw = ok ? x1 - x0 : 0; k->rh = ok ? y1 - y0 : 0;
+}
+
+/* The overlay's frame for card k, now (mx, my, mw, mh; have 0: none): 1 keep it and draw k into it, 0 a new one, out. Its
+ * reserve when that holds k; else k's own size, or the frame now when k fits into it */
+static inline int hud_card_frame(const hud_card_t *k, int have, int mx, int my, int mw, int mh, int out[4]) {
+    const int res = k->rw > 0 && k->rh > 0 && k->x >= k->rx && k->y >= k->ry && k->x + k->w <= k->rx + k->rw && k->y + k->h <= k->ry + k->rh;
+    out[0] = res ? k->rx : k->x; out[1] = res ? k->ry : k->y; out[2] = res ? k->rw : k->w; out[3] = res ? k->rh : k->h;
+    if (!have) return 0;
+    if (mx == out[0] && my == out[1] && mw == out[2] && mh == out[3]) return 1;
+    if (res || k->x < mx || k->y < my || k->x + k->w > mx + mw || k->y + k->h > my + mh) return 0;
+    out[0] = mx; out[1] = my; out[2] = mw; out[3] = mh;
+    return 1;
+}
 
 /* "SIGNAL LOST · 4 S": WARN_HELD's text, held_s seconds (hold.h) */
 static inline void warn_held_text(char *out, size_t n, int held_s) {
@@ -191,15 +241,17 @@ static inline hud_card_t warn_card_draw_held(const g3h_cache_t *c, unsigned warn
     const int strip = c->main_valid;
     if (!toast) toast = "";
     if (!rec) rec = "";
+    const int ph = 48, gap = 12, pad = 22, dot = 26;
     if (!warn && !*toast && !*rec) {
         last.valid = 0;
-        return (hud_card_t){ c->main_px, c->main_x, c->main_y, c->main_w, c->main_h, strip, strip && c->last_main.cvbs_ok };
+        hud_card_t k = { .px = c->main_px, .x = c->main_x, .y = c->main_y, .w = c->main_w, .h = c->main_h, .valid = strip, .quiet = strip && c->last_main.cvbs_ok };
+        warn_card_reserve(c, &k, ph);
+        return k;
     }
     if (last.valid && last.warn == warn && last.held_s == held_s && !strncmp(last.toast, toast, sizeof last.toast) && !strncmp(last.rec, rec, sizeof last.rec) &&
         last.mv == strip && (!strip || (last.mx == c->main_x && last.my == c->main_y && last.mw == c->main_w && last.mh == c->main_h &&
                                         !memcmp(&last.main, &c->last_main, sizeof last.main))))
         return last.card;
-    const int ph = 48, gap = 12, pad = 22, dot = 26;
     const float th = 21.0f;
     char tt[48], rt[48];
     snprintf(tt, sizeof tt, "%s", toast);
@@ -250,7 +302,8 @@ static inline hud_card_t warn_card_draw_held(const g3h_cache_t *c, unsigned warn
     snprintf(last.rec, sizeof last.rec, "%s", rec);
     last.mx = c->main_x; last.my = c->main_y; last.mw = c->main_w; last.mh = c->main_h;
     memcpy(&last.main, &c->last_main, sizeof last.main);
-    last.card = (hud_card_t){ px, x0, y0, W, H, 1, 0 };
+    last.card = (hud_card_t){ .px = px, .x = x0, .y = y0, .w = W, .h = H, .valid = 1 };
+    warn_card_reserve(c, &last.card, ph);
     return last.card;
 }
 static inline hud_card_t warn_card_draw_all(const g3h_cache_t *c, unsigned warn, const char *toast, const char *rec) {

@@ -17,6 +17,14 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   about what Hide with the DSP engine's own marks gives (1.61 %, the marks rebuilt from the log). On the goggles it is
   `dev.conf hide_odd=1`, off: on top of those marks it did not help (1.61 → 1.66 %).
 
+- **The top bar no longer blinks.** Every time the HUD card changed size, core.display took it away and built it anew,
+  a frame without the HUD. On the bench that happened 30 to 80 times a minute: a SIGNAL LOST pill that came and went
+  with every stray picture (NO SIG strip 389x56 ↔ 389x156), and a level between -99 and -100 dB that made the strip
+  10 px wider and narrower (749 ↔ 759 px). Now the overlay keeps one frame for the strip and the row of warnings and
+  is drawn into; the level takes as much room at -100 dB as at -88 dB; SIGNAL LOST still comes at once but stays until
+  the picture has come for 1 s again; WEAK SIGNAL after 1 s of it and until 2 s without; the goggles' battery warning
+  on at 15 %, off at 17 %.
+
 - **DJI's camera view (double tap) works while OpenOFDM runs**: the tap that opens it waits until OpenOFDM has given the
   screen up (panel back at its own rate, video plane released, HUD hidden); reception and lossless recording go on
   behind it. The tap that closes it brings the picture and the HUD back. Before, the view took the plane OpenOFDM
