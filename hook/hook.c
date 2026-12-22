@@ -193,7 +193,7 @@ _Static_assert((uint32_t)TG_SEIZE_FLAG >= 0x71000000u && (uint32_t)TG_SEIZE_FLAG
 #else
 #define PK_R15_RASR 0x13080027u
 #endif
-static void map_shareram_mpu_r12(void)
+COLD static void map_shareram_mpu_r12(void)
 {
     REG32(MPU_RNR)  = 12u;
     REG32(MPU_RBAR) = 0x73000000u | 0x10u | 12u;
@@ -358,10 +358,9 @@ static void map_l1c_itcm_mpu_r15(void) {}
 #endif
 static __attribute__((unused)) int l1c_set_rx_wideband(int enable) { (void)enable; return 0; }
 #if PK_N3
-/* Goggles N3 fw 01.00.0900: L1C's bw=5 rate word (0x71015a0c, stock 30720000), which only the viewer sets to 27000000 (its
- * native 27 MS/s resampler, view/radio.c radio_n3_hw27, with the NCO) after finding and checking it. Then the stream is
- * IQ66 at 27 MS/s as on the Goggles 3; any other value, any other firmware: 30.72 MS/s IQ44 as before */
-/* off: the rate word hangs L1C's tuning on the N3 (2026-12-20 16:02, view.c N3_HW27_ON); the 6-bit packer stays out */
+/* Goggles N3 fw 01.00.0900: experimental L1C rate-word/NCO path. An explicitly enabled viewer could set the checked
+ * bw=5 rate word (0x71015a0c, stock 30720000) to 27000000 and select IQ66. The N3 hook currently rejects this mode.
+ * A combined rate+NCO trial failed off-channel; rate-only and NCO-only were not isolated, so it remains disabled. */
 COLD static int l1c_resamp_27m_supported(void) { return 0; }
 #else
 static __attribute__((unused)) int l1c_resamp_27m_supported(void) { return 0; }
@@ -398,7 +397,7 @@ static int is_valid_nf(uint32_t nf)
 
 #if SEARCH_HOLD_ON
 /* Let the stock search run again: it is what carries out a tune or a bw change */
-static void search_release(void)
+COLD static void search_release(void)
 {
     if (REG32(L1C_SEARCH_BR) == L1C_SEARCH_HOLD) {
         REG32(L1C_SEARCH_BR) = L1C_SEARCH_STOCK;
@@ -409,7 +408,7 @@ static void search_release(void)
 /* Hold the search, but only on the channel and bw asked for (waiting up to wait_ms for the
  * radio to get there) and only if the firmware has the word we know. Otherwise nothing is
  * written and the stream runs with pauses. */
-static int code_swap(uint32_t addr, uint32_t from, uint32_t to)
+COLD static int code_swap(uint32_t addr, uint32_t from, uint32_t to)
 {
     if (REG32(addr) != from) return 0;
     REG32(addr) = to;
@@ -713,7 +712,7 @@ static uint32_t g_pk_doubt;
  * (read only; the gain session's static analysis and 10 radio starts, 2026-12-09) */
 #define L1C_CAL_MODE(a) (TG_CAL_MODE_G2 + (a) * 0x1cu)
 
-static void pk_antenna_read_meters(uint32_t x[ANTENNAS])
+COLD static void pk_antenna_read_meters(uint32_t x[ANTENNAS])
 {
     for (uint32_t i = 0; i < ANTENNAS; i++) {
         const uint32_t t = REG32(RXDFE_TICKS(i));
@@ -735,7 +734,7 @@ static void pk_antenna_read_meters(uint32_t x[ANTENNAS])
     g_rx_on = (x[0] ? 1u : 0u) | (x[1] ? 2u : 0u) | (x[2] ? 4u : 0u) | (x[3] ? 8u : 0u);
 }
 
-static uint32_t pk_antenna_best(void)
+COLD static uint32_t pk_antenna_best(void)
 {
     uint32_t x[ANTENNAS];
     pk_antenna_read_meters(x);
@@ -744,7 +743,7 @@ static uint32_t pk_antenna_best(void)
 
 /* The second antenna of a combined stream: the strongest of the others that does not clip; the one it has stays until
  * another is 1.5 dB better */
-static uint32_t pk_antenna_mate(uint32_t best, uint32_t cur)
+COLD static uint32_t pk_antenna_mate(uint32_t best, uint32_t cur)
 {
     uint32_t s[ANTENNAS], pick = best;
     for (uint32_t i = 0; i < ANTENNAS; i++) {
@@ -765,7 +764,7 @@ static uint32_t pk_antenna_mask(void)
 
 /* A full frame of one antenna with this peak: what the meters read for a level, so that antenna_pick knows which
  * antennas clip. Only from levels where neither the samples' steps nor clipping bend the ratio. */
-static void pk_antenna_scale(uint32_t peak)
+COLD static void pk_antenna_scale(uint32_t peak)
 {
     const uint32_t x = g_pk_ant.x[g_pk_ant.sent];
     if (peak < 300u || peak > 1400u || x < 4096u) return;
@@ -850,7 +849,7 @@ COLD static void pk_cal_align(void)
     }
 }
 
-static uint32_t pk_antenna_start(void)
+COLD static uint32_t pk_antenna_start(void)
 {
     if (g_pk_ant.comb || g_pk_ant.slow_ofdm) pk_cal_align();
     g_pk_ant.a.started = 0u; g_pk_ant.a.now = 2u; g_pk_ant.a.stay = 0u; g_pk_ant.a.turns = 0u;
@@ -874,7 +873,7 @@ static uint32_t pk_antenna_start(void)
 }
 
 /* wr: the write offset, sub: bytes of a subframe, len: of the ring */
-static void pk_antenna_watch(uint32_t wr, uint32_t sub, uint32_t len)
+COLD static void pk_antenna_watch(uint32_t wr, uint32_t sub, uint32_t len)
 {
     const uint32_t k = wr / sub, in = wr % sub;
     if (k == g_pk_ant.sub || in < sub / 8u || in > sub * 5u / 8u) return;
@@ -948,7 +947,7 @@ static void pk_dcache_all(uint32_t reg)
  * priority over R12, the hook's non-cacheable window on all of SHARERAM.
  * MPU R14: write-through no-write-allocate over CP_OUT_SLOT0/1 (0x611d0000..0x611effff,
  * subregions 5 and 6 of 512 KiB at 0x61180000) for burst L1D reads during usb_send_all. */
-static void pk_cache_regions(int on)
+COLD static void pk_cache_regions(int on)
 {
     __asm__ volatile("cpsid i" ::: "memory");
     REG32(MPU_RBAR) = 0x73200000u | 0x10u | 13u;
@@ -1730,10 +1729,9 @@ COLD static void pk_refuse(void *dev, uint32_t n, uint32_t fmt)
 #define N3_STEP_DB       2
 #define N3_DB0           45             /* the highest step's gain in dB, with the external amplifier */
 static const uint8_t n3_gain_table[N3_STEPS] = TG_GAIN_TABLE;
-static int32_t  g_n3_db;        /* what the goggles asked for */
 static uint32_t g_n3_asked;     /* they have asked */
 static uint32_t g_n3_again;     /* times the chip had lost our gain */
-static uint32_t g_n3_step;      /* the step written */
+static uint8_t g_n3_step[4];    /* the step written on each antenna */
 
 static int rf_write(uint32_t i, uint32_t word)
 {
@@ -1760,19 +1758,23 @@ static uint32_t rf_read(uint32_t i, uint32_t reg)
     return v;
 }
 
-/* The step for g_n3_db on all antennas, the chip's page 0 first as in the L1 core's own lists. 1: a bus did not answer
+static uint32_t n3_gain_index(int32_t db)
+{
+    int32_t k = (N3_DB0 - db) / N3_STEP_DB;
+    if (k < 0) k = 0;
+    if (k >= (int32_t)N3_STEPS) k = N3_STEPS - 1u;
+    return (uint32_t)k;
+}
+
+/* The requested step on each antenna, the chip's page 0 first as in the L1 core's own lists. 1: a bus did not answer
  * in three tries */
 COLD static uint32_t n3_gain_write(void)
 {
-    int32_t k = (N3_DB0 - g_n3_db) / N3_STEP_DB;
-    if (k < 0) k = 0;
-    if (k > (int32_t)N3_STEPS - 1) k = (int32_t)N3_STEPS - 1;
-    g_n3_step = (uint32_t)k;
     for (uint32_t n = 0; n < 3u; n++) {
         uint32_t ok = 1u;
         for (uint32_t i = 0; i < (uint32_t)TG_ANTS_COUNT; i++) {
             if (!(i & 1u)) ok &= (uint32_t)rf_write(i, 0x7c00u);
-            ok &= (uint32_t)rf_write(i, RF_GAIN_REG(i) | n3_gain_table[k]);
+            ok &= (uint32_t)rf_write(i, RF_GAIN_REG(i) | n3_gain_table[g_n3_step[i]]);
         }
         if (ok) return 0u;
     }
@@ -1782,7 +1784,7 @@ COLD static uint32_t n3_gain_write(void)
 static int n3_gain_kept(void)
 {
     for (uint32_t i = 0; i < (uint32_t)TG_ANTS_COUNT; i++)
-        if ((!(i & 1u) && !rf_write(i, 0x7c00u)) || rf_read(i, RF_GAIN_REG(i)) != n3_gain_table[g_n3_step]) return 0;
+        if ((!(i & 1u) && !rf_write(i, 0x7c00u)) || rf_read(i, RF_GAIN_REG(i)) != n3_gain_table[g_n3_step[i]]) return 0;
     return 1;
 }
 
@@ -1790,7 +1792,20 @@ static int n3_gain_kept(void)
  * the L1 core uses the bus itself while it looks for a channel */
 COLD static uint32_t n3_gain_ask(int32_t db)
 {
-    g_n3_db = db;
+    const uint8_t k = (uint8_t)n3_gain_index(db);
+    for (uint32_t i = 0; i < 4u; i++) g_n3_step[i] = k;
+    g_n3_asked = 1u;
+    if (!g_pk_armed || !n3_held()) return 0u;
+    return n3_gain_write();
+}
+
+COLD static uint32_t n3_gain_ask4(uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3)
+{
+    if (a0 >= N3_STEPS || a1 >= N3_STEPS || a2 >= N3_STEPS || a3 >= N3_STEPS) return 1u;
+    g_n3_step[0] = (uint8_t)a0;
+    g_n3_step[1] = (uint8_t)a1;
+    g_n3_step[2] = (uint8_t)a2;
+    g_n3_step[3] = (uint8_t)a3;
     g_n3_asked = 1u;
     if (!g_pk_armed || !n3_held()) return 0u;
     return n3_gain_write();
@@ -2129,8 +2144,12 @@ COLD static void run_iq_stream_packed(void *dev, uint32_t frames, uint32_t ant_m
             if (shift > shift_max) shift = 8u;              /* (6+6 bits: from there to its own, as 4+4) */
             /* (its parts, measured 2026-12-21: DSP writes 0.15, cache 0.18, level 1.66, weights 2.12 cycles a sample;
              * their timers gave their room to the 6+6-bit pack: s[] stays 0) */
+            if (cached) {
+                const uint32_t bytes = tin * 8u, first = PK_RING_LEN - rd < bytes ? PK_RING_LEN - rd : bytes;
+                pk_dcache_invalidate(PK_RING_BASE + rd, first);
+                if (first < bytes) pk_dcache_invalidate(PK_RING_BASE, bytes - first);
+            }
             if (!fe27_start(PK_RING_BASE, PK_RING_LEN, rd, nb, &g_mrc4, shift)) { fe27_fail(); ok = 0; break; }
-            if (cached) pk_dcache_all(SCB_DCISW);
             uint32_t peak = fe27_level(&g_mrc4.wr01, ring, PK_RING_LEN, rd, tin);
             ap_mrc4_frame(&g_mrc4, ring, PK_RING_LEN, rd, tin - 3u, !other, g_mrc_wap);
             other = 0u;
@@ -2465,9 +2484,11 @@ COLD static void run_iq_stream_packed(void *dev, uint32_t frames, uint32_t ant_m
 #if TG_GAIN_LAYOUT == 2
     st.gain_again = g_n3_again;
 #endif
-    st.mrc_w = 0u;      /* the weights (2026-12-20: 98,12,27,10 and 30,4,4,121): no room left in the hook */
 #if AP_MRC4_WHITEN
+    st.mrc_w = (g_mrc4.out | g_mrc4.clip_early) & 0x0fu;
     for (uint32_t i = 0u; i < 21u; i++) { st.iqs[i] = g_ap_iqs[i]; g_ap_iqs[i] = 0; }
+#else
+    st.mrc_w = g_mrc4.out & 0x0fu;
 #endif
 #endif
     if (ok) {
@@ -2505,6 +2526,7 @@ COLD static int usb_send_all(void *dev, const uint8_t *src, uint32_t len)
     return (int)sent;
 }
 
+#if !PK_N3
 /* The USB driver sends usb0bulk10's IN data from a pool of five 2 KiB buffers, one transfer and one
  * zero-length packet per buffer, each with an interrupt: about 31 MB/s. Pointed at bigger buffers in
  * LK SRAM nobody uses, the same writes go out in 32 KiB transfers: 94 MB/s with 8 KiB frames, measured
@@ -2537,6 +2559,7 @@ COLD static uint32_t usb_pool_widen(void)
     }
     return 1u;
 }
+#endif
 
 #ifdef HOOK_RAW_TEST
 /* ==== Raw ring test: -DHOOK_RAW_TEST builds it in place of the packed stream (both do not fit) ====
@@ -2553,7 +2576,7 @@ struct raw_stats {
     uint32_t ring_lo, ring_hi, slot0, slot1b, cur_nf, rx_ticks2, rx_ticks3, spare;
 };
 
-static void raw_test(void *dev, uint32_t windows, uint32_t ant_mask, uint32_t flags, uint32_t win)
+COLD static void raw_test(void *dev, uint32_t windows, uint32_t ant_mask, uint32_t flags, uint32_t win)
 {
     const uint32_t base = get_live_dump_base();
     struct raw_stats st;
@@ -2858,7 +2881,9 @@ COLD static void odji_sdr_task(void *arg)
         if (req->magic != ODJI_MAGIC) {
             continue;
         }
+#if !PK_N3
         if (!g_usb_wide) g_usb_wide = usb_pool_widen();
+#endif
 
         switch (req->cmd) {
         case CMD_PING: {
@@ -2927,6 +2952,9 @@ COLD static void odji_sdr_task(void *arg)
 #if TG_GAIN_LAYOUT == 2
         case CMD_N3_GAIN:
             send_rsp(opened, CMD_N3_GAIN, n3_gain_ask((int32_t)req->a0), NULL, 0u);
+            break;
+        case CMD_N3_GAIN4:
+            send_rsp(opened, CMD_N3_GAIN4, n3_gain_ask4(req->a0, req->a1, req->a2, req->a3), NULL, 0u);
             break;
 #endif
         case CMD_RESTORE_DIGITAL: {

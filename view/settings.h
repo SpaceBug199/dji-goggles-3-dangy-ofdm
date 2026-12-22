@@ -33,6 +33,8 @@ typedef struct {
     int hide;       /* 1 = badly received blocks are drawn softer, from this picture alone */
     int conceal;    /* 1 = single broken blocks are replaced by what is around them or was there before (ofdm_conceal.h);
                      * 2 = and rows with many doubts by the picture before, whole ("Hide rows") */
+    int doubt_cells;/* 1 = with conceal 1, "Hide (cells)": DSP 4 antennas also sends the slicer's doubt of every carrier
+                     * (ap_ofdm4fd2/4sd2 + dsp_rpc4d), Hide judges a block by them (OFDM_CONCEAL_CELLS) */
     int rx;         /* OFDM_RX_* (ofdm_rx.h): 0 = as flown, 1 = v3, 2 = v4 */
     int dc_frame;   /* 1 = the DC is taken off each radio frame by its own mean (not with the receiver as flown) */
     int pair;       /* 1 = two sums of the antennas, made one per carrier (ofdm_pair.h); with v4 only */
@@ -41,8 +43,10 @@ typedef struct {
     int follow;     /* 1 = DSP with 4 antennas: our firmware, whose weights follow (ant4/README.md); 0 = upstream's */
     int follow_fast; /* with follow: the CP image whose forecast fits itself to the motion */
     int rx_log;     /* with follow or steady: the AP image that tells its state in the stream, for the log (rxlog.h) */
-    int steady;     /* follows too: the symbols wait 0.47 ms on the radio chip for weights of their own time */
+    int steady;     /* follows too: the symbols wait 0.47 ms on the radio chip for weights of their own time; 2: 0.31 ms */
     int follow_fix; /* with follow or steady: the AP image that corrects each bank by its own pilots after combining */
+    int watch_storm; /* dev.conf watch_storm=1: dsp_watch.h starts the stream anew in a restart storm too */
+    int fly_keep;    /* dev.conf fly_keep=1: ofdm_dsp_set_fly_keep */
     int testmode;   /* dev.conf testmode=1: "What do these do?" also offers Next test and Restart tests */
     int dev;        /* 1 = dev.conf was there */
     int read;       /* 1 = the file was there; else all of this is defaults */
@@ -61,5 +65,7 @@ int ofdm_engine_pick(int cli, int raw_bw, const ofdm_settings_t *s);
  * when nothing follows, which is upstream's pair. Steadier picture in motion follows by itself and has a CP image of its own,
  * so Faster weights that follow do nothing with it. */
 int ofdm_dsp4_images(const ofdm_settings_t *s, const char **ap, const char **cp);
+/* 1: ofdm_dsp4_images gives the images with the slicer's doubts, which want dsp_rpc4d.bin */
+int ofdm_dsp4_doubts(const ofdm_settings_t *s);
 
 #endif /* OFDM_SETTINGS_H */

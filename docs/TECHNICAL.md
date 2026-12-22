@@ -4,6 +4,8 @@ For developers. The short version is in the [README](../README.md).
 
 OpenOFDM 5.8 GHz digital FPV receiver for **DJI Goggles 3** (`fw 01.00.1600`), built on the **tinkerglass** mod platform (v0.4.0) using the goggles' onboard **Sparrow2 O4 radio** (no external receiver module).
 
+This page describes the Goggles 3. The **Goggles N3** (`fw 01.00.0900`) differs in the radio path and the engines: see the [README](../README.md#goggles-n3), [N3-L1C-MAP.md](N3-L1C-MAP.md) and [N3-DSP-MIGRATION.md](N3-DSP-MIGRATION.md).
+
 ```text
 OpenOFDM VTX ))) Sparrow2 O4 radio (wideband 33 MHz RX LPF + ChFIR bypass + HW DCOC + HW +500 kHz NCO + HW IQMC)
                  ├─ [Reception engine DSP, --engine s2] ap_ofdm.bin + cp_ofdm.bin (or WIP --l1c-lite l1c_ofdm.bin)
@@ -207,7 +209,13 @@ open_ofdm_view --replay recording.cs16 --rate 40000000 --band narrow --ppm frame
 
 ## OPENOFDM in Select Aircraft
 
-Like the Analog mod's `ANALOG` row, `aircraft.c` adds an **OPENOFDM** row to the stock Select Aircraft menu (`fw 01.00.1600` only). Selecting it closes the menus and opens this mod's channel list while passing through to existing menu wrappers so stock rows and other mods continue to work. Both mods share the radio; if Analog is active, pressing OPENOFDM only closes the menus. The row currently has no icon.
+`aircraft.c` adds **OPENOFDM** to the stock Select Aircraft menu (firmware `01.00.1600` only). It launches the same picker as **Apps → OpenOFDM** and passes all other selections to the existing menu handlers.
+
+If Analog has the radio, **BACK** keeps Analog running. **OK** stops Analog video and switches to OpenOFDM. Once confirmed, **BACK** closes the picker without undoing the stop. If the switch fails, select a DJI aircraft, wait for O4 to return and try OpenOFDM again.
+
+The picker writes `analog-leave`, the same request Analog uses when selecting a DJI aircraft. Analog's worker changes its saved mode and its service restores the stock radio. The picker waits up to 30 seconds for the service to release `service.lock` and clear its current boot ID from `radio`. A service crash can release the lock while Analog still needs to restore the radio. Power-on resume never requests a switch.
+
+The Analog-to-OpenOFDM switch was confirmed on DJI Goggles 3 with a temporary RAM install. Host tests also covered cancellation, a failed leave request and a timeout with the radio still locked.
 
 ## The 2D unit (`view/c2d.c`, setting `c2d`)
 

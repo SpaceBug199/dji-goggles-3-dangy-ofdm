@@ -122,7 +122,8 @@ struct iqp_frame_hdr {
 #define IQP_SMALL_BYTES 4096u
 #define IQP_SMALL_N     2016u
 #define IQP_SMALL_URB   32768u
-#define CMD_N3_GAIN 45u         /* Goggles N3: a0 = the gain in dB, kept and set at once */
+#define CMD_N3_GAIN 45u         /* Goggles N3: a0 = the shared gain in dB, kept and set at once */
+#define CMD_N3_GAIN4 46u        /* N3 test: a0..a3 = per-antenna gain-table indices */
 #define IQP_GAIN_ZERO   100
 #define IQP_GAIN_LEAST  16        /* below: a packing shift, from a hook of before this flag that is still in the radio.
                                      The lowest gain is about 34 */
@@ -176,7 +177,7 @@ struct iqp_stats {
     uint32_t cp_most;           /* the CP's cycles for its longest piece since the last report */
     uint32_t align;             /* bit 0: every sample twice, then 4 bits each: the delay modes of the four antennas */
     uint32_t gain_again;        /* times the radio chip had lost the gain we set */
-    uint32_t mrc_w;             /* the combination's weights, |wr| + |wi| of each antenna (89 the most for one alone), a byte each */
+    uint32_t mrc_w;             /* N3: low 4 bits are the AP MRC per-antenna clipping mask (early >= 6.25% or muted) */
     int32_t  iqs[21];           /* each antenna's sum I, Q, I^2 - Q^2, I*Q, I^2 + Q^2 (4 words each), the records: its
                                    I/Q balance and DC, from the combination's blocks since the last report (0: none) */
 #endif

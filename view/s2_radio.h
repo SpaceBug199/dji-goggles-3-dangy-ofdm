@@ -16,6 +16,8 @@
 
 #define S2_DEMOD_CHUNK_SYMS 32u
 #define S2_DEMOD_CHUNK_SZ   (S2_DEMOD_CHUNK_SYMS * sizeof(struct s2_ofdm_sym_pkt)) /* 15,360 B */
+/* The doubt images (ap_ofdm4fd2/4sd2 + dsp_rpc4d): the same 32 packets, then 32 x 112 B of the slicer's doubts */
+#define S2_DEMOD_CHUNK_DBT_SZ (S2_DEMOD_CHUNK_SZ + S2_DEMOD_CHUNK_SYMS * S2_OFDM_DOUBT_BYTES) /* 18,944 B */
 
 typedef struct {
     uint64_t chunks;
@@ -51,6 +53,10 @@ void s2_radio_set_opts(const s2_stream_opts_t *opts);
 /* Non-intrusive sysfs probe: returns 1 if standalone ap_ofdm (1209:5332) is currently enumerated. */
 int s2_radio_present(void);
 
+/* Whether the standalone firmware answers, without configuring or starting the receiver: the L1C's mailbox and QUERY,
+ * and that it and the CP keep running. One line into the log; 0 = all of that holds */
+int s2_radio_probe(void);
+
 /* Open USB 3.0 device, verify CP IPC ready, upload clean-room dsp_boot.bin & dsp_rpc.bin,
  * boot the CEVA-XC DSP, and enter strictly RX-only AMT mode. */
 int s2_radio_open(const char *dsp_boot_path, const char *dsp_rpc_path);
@@ -68,6 +74,10 @@ int s2_radio_gain(int gain_db, int two_ant);
 /* Pop next 32-symbol chunk (returns pointer to S2_DEMOD_CHUNK_SYMS packets, or NULL on timeout).
  * Pointer stays valid until s2_radio_done(). */
 const struct s2_ofdm_sym_pkt *s2_radio_next(int timeout_ms, size_t *out_count);
+
+/* The doubt block of the chunk that s2_radio_next() gave (32 x 112 B as ap_ofdm.c S2_AP_DOUBT lays them), or NULL when
+ * the AP sends none */
+const uint8_t *s2_radio_doubts(void);
 void s2_radio_done(void);
 /* When the chunk that s2_radio_next() gave came in over USB, us; before s2_radio_done() */
 uint64_t s2_radio_came(void);
@@ -123,6 +133,7 @@ int s2_radio_dsp_call(uint32_t op, uint32_t in_dmem, uint32_t out_dmem, uint32_t
 
 /* Capture a single snapshot of 16-bit I/Q samples (pairs of int16) on antenna `ant` (0..3) while stopped.
  * Returns number of int16 I/Q pairs captured, or -1 on error. */
-int s2_radio_iq_capture(uint32_t ant, int16_t *out_iq, size_t max_pairs);
+int s2_radio_iq_capture(int8_t *out, size_t max_samples);
+int s2_radio_rc_codes(uint32_t *rc0, uint32_t *rc1, uint32_t *mask);
 
 #endif /* OFDM_S2_RADIO_H */

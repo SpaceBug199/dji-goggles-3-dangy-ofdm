@@ -1384,10 +1384,20 @@ static void *eq_thread(void *arg) {
     return NULL;
 }
 
-static void fe_unlock(ofdm_frontend_t *fe) {
+static void fe_transition_log(const ofdm_frontend_t *fe, const char *state, const char *reason,
+                              float coherence, float amp, double slope) {
+    fprintf(stderr, "open_ofdm: FE transition=%s t_us=%llu reason=%s bad=%d gone=%d coast=%d coh=%.2f amp=%.2f "
+                    "slope=%+.5f cf=%.0fHz d=%d conj=%d acq_pil=%.2f acq_hr=%.2f moves=%u sym=%llu frames=%llu\n",
+            state, (unsigned long long)fe_mono_us(), reason, fe->bad, fe->gone, fe->coast, coherence, amp, slope,
+            fe_carrier_hz(fe), fe->acq_d, fe->conj, fe->acq_pil, fe->acq_hole, fe->moves, (unsigned long long)fe->sym_in,
+            (unsigned long long)fe->frames);
+}
+
+static void fe_unlock(ofdm_frontend_t *fe, const char *reason, float coherence, float amp, double slope) {
     eq_reset(fe, 0, 0, 0);
     fe->locked = 0;
     fe->acq_from = fe->sym_t > 0.0 ? (uint64_t)fe->sym_t : 0u;
+    fe_transition_log(fe, "lost", reason, coherence, amp, slope);
 }
 
 /* ofdm.cp_start's sums of `syms` symbols of samples from `at` on: per place in the symbol period, every sample against
@@ -1665,6 +1675,7 @@ static int fe_acquire(ofdm_frontend_t *fe) {
 #endif
     fe->lock_moves = fe->moves;
     eq_reset(fe, 1, 0, 0);
+    fe_transition_log(fe, "acquired", "pilot-search", -1.0f, -1.0f, fe->cfo);
     return 1;
 }
 
@@ -2831,13 +2842,16 @@ static void fe_track(ofdm_frontend_t *fe) {
                         eq_reset(fe, 0, 1, ++fe->moves);
                         continue;
                     }
-                    fe_unlock(fe);
+                    fe_unlock(fe, "window-move-budget", coherence, amp, g);
                     break;
                 }
                 if (pilots_ask) fe->have_ref = 0;
             }
         }
-        if (fe->coast ? fe->gone >= COAST_SYMS : fe->bad >= HOLD_SYMS) { fe_unlock(fe); break; }
+        if (fe->coast ? fe->gone >= COAST_SYMS : fe->bad >= HOLD_SYMS) {
+            fe_unlock(fe, fe->coast ? "coast-signal-absent" : "bad-pilots", coherence, amp, g);
+            break;
+        }
 
         /* the symbols are turned as if they came a little off, the reference follows them and the loop it */
         double home = -HOME_K / 256.0 * (double)__atomic_load_n(&fe->late_q8, __ATOMIC_RELAXED);
@@ -2900,7 +2914,7 @@ static void fe_track(ofdm_frontend_t *fe) {
         }
         if (fe->coast && fe->gone) fe->last_frame_sym++;      /* (the wait for a picture stands still meanwhile) */
         if (out > fe->last_frame_sym + NO_FRAME_SYM) {
-            fe_unlock(fe);
+            fe_unlock(fe, "no-frame-output", coherence, amp, g);
             break;
         }
     }

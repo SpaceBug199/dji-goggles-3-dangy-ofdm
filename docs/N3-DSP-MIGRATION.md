@@ -1,6 +1,6 @@
 # N3: moving the receiver onto the radio chip (DSP engine migration plan)
 
-Written 2026-12-21. Companion to [N3-TODO.md](N3-TODO.md) (items 2, 4, 10, 11, 12, 13). Nothing here is built yet.
+Written 2026-12-21. Companion to [N3-TODO.md](N3-TODO.md) (items 2, 4, 10, 11, 12, 13). This is the history of the work, oldest first. State on 2026-12-22: the 4-antenna engine with our own L1C gives a picture as a test (`test.txt s2_live=1`); see N3-TODO items 13 to 22.
 
 ## 1. Goal and non-goals
 
@@ -17,7 +17,7 @@ Written 2026-12-21. Companion to [N3-TODO.md](N3-TODO.md) (items 2, 4, 10, 11, 1
 - It replaces DJI's `ap.img`, `cp.img` and `dsp.img` in RAM with our `ap_ofdm`, `cp_ofdm`, `dsp_boot` and `dsp_rpc` (`dsp_rpc4` for four antennas). DJI's L1C stays and is driven over IPC channel 19 (AMT messages 0x01 and 0x12). Cells go to the host over the engine's own USB 3 device, 1209:5332 (`view/s2_radio.c`, `view/ofdm_rx_dsp.c`).
 - State in the tree: the merge `5f238d3` brought in upstream's `hook/s2/*`, `hook/ap_ofdm.c`, `hook/cp_ofdm.c`, `ant4/`, `dsp/`, the `ap_ofdm4*` and `cp_ofdm4*` images and `dsp_rpc4.bin`. The older-code blocker of N3-TODO item 13 is gone. `contract.json` still says `s2: 0` for zv300, so `view.c` picks E3T there.
 - **What it needs from the N3's L1C (01.00.0900).** Fixed addresses, taken from the Goggles 3's firmware. Counts of hex constants: `s2_l1c_amt.h` 106, `ap_ofdm.c` 136, `s2_hw.h` 63, `cp_ofdm.c` 45, `view/load.c` 37, `s2_dsp.h` 35, `s2_ipc.h` 18. The SoC ones (`s2_hw.h`, `s2_dsp.h`, `s2_ipc.h`: DWC3, mailbox, DSP power and clock) are probably the same, the chip being the same. The L1C ones (`s2_l1c_amt.h`, parts of `ap_ofdm.c` and `load.c`) are firmware-specific and must be found again.
-- **The sample rate.** The engine needs 27.000 MS/s from the radio. On the N3 that rate hangs L1C's tuning (N3-TODO item 4), so today the N3 streams 30.72 MS/s and the host resamples 225/256.
+- **The sample rate.** The G3 S2 engine expects 27.000 MS/s at its demodulator input. The N3's combined L1C rate-word + NCO trial produced an off-channel stream refusal and a later tune mismatch; it did not isolate whether the rate patch alone is unsupported. The current N3 FE27 path converts 30.72 MS/s to 27 MS/s on the DSP, but that is not yet integrated with the standalone S2 engine.
 
 ## 3. Phases
 
@@ -38,8 +38,8 @@ Every phase is RAM only, answers one question, and has a gate: if the gate fails
 **P6. Tune over IPC.** AMT messages 0x01 and 0x12 at 5880 MHz (R7, wideband). *Gate:* L1C answers, the RXDFE ring fills, the spectrum matches the one E3T shows.
 
 **P7. The 27 MS/s question (the main risk).** Cheapest first, each on its own:
-1. After a normal tune at 30.72 MS/s, set the RXDFE rate from the AP (`hook/s2/s2_rxdfe.h`) instead of patching L1C's rate word, which is what hung the tune.
-2. The L1C-lite path (`hook/l1c_ofdm.c`, `hook/l1c/*`): our own AFE, PLL and RXDFE bring-up with a native 27.000 MS/s ring. Larger: its RFIC sequences are the Goggles 3's and must be checked against the N3's.
+1. After a normal tune at 30.72 MS/s, test changing the RXDFE rate from the AP (`hook/s2/s2_rxdfe.h`) separately from the NCO patch. The earlier test changed both before tuning and only established an off-channel failure.
+2. The L1C-lite path (`hook/l1c_ofdm.c`, `hook/l1c/*`): our own AFE, PLL and RXDFE bring-up targeting a 27.000 MS/s ring. Larger: its RFIC sequences are the Goggles 3's and must be checked against the N3's.
 3. Keep 30.72 and resample 225/256 on the chip: a polyphase kernel in `dsp/dsp_ofdm_kernels.py` (assembler, simulator and tests exist in `dsp/`). It costs DSP and AP time, and the AP is the tight part already.
 
 *Gate:* a 1024-point grid at 26.37 kHz with pilots found, or, on route 3, the kernel's measured time per 32-symbol chunk below the chunk's own duration.
@@ -94,17 +94,17 @@ P0 and P1, both read-only: read the `cpu` lines, and add the dumps.
 
 Source: `zoladkow/tinkerglass-mod-analog-n3-bz`, `findings/sdr/rxdfe-and-iq-streaming.md`, `sparrow2-firmware-map.md`, `radio-control-and-telemetry.md` (read in a clone, not vendored; the notes are their authors' work and the repo is GPL-3.0, so cite it and do not paste their text into ours). Their live N3 (fw 0900) and Goggles 3 (fw 1400) work was done with a USB probe, not with our mod.
 
-- **Confirmed same addresses for the engine's data:** `L1C_DUMP_BASE_PTR 0x71202780`, `L1C_RXDFE_DUMP_CTL 0x71203634`, `L1C_RF_CUR_NF 0x71248f7c` (the Goggles 3's, as in `hook/s2/s2_l1c_amt.h`).
+- **Corrected 2026-12-22:** an earlier line here gave `L1C_DUMP_BASE_PTR 0x71202780`, `L1C_RXDFE_DUMP_CTL 0x71203634` and `L1C_RF_CUR_NF 0x71248f7c` as confirmed for the N3. Those are the Goggles 3's. The N3's are `0x71201ddc`, `0x71202e64` and `0x71238dac` (`contract.json`, zv300). The word at `0x71202780` on the N3 is the end of a sequencer-RAM pointer table, so the matching content noted above proves nothing. The port in [N3-L1C-MAP.md](N3-L1C-MAP.md) replaces DJI's L1C and needs none of the three.
 - **N3 live RX rings:** RXDFE2 and RXDFE3 descriptor rings at `0x71213680` and `0x71214a80` (32 x 160 B). Our post-tune dump holds an identical record at both, so their N3 addresses agree with our dump.
 - **Link context `g_link_ctx` at `0x71252a18`, stride `0x4a80`:**
   - `+0x904` (`0x7125331c`) `bw_cfg`: `0x00040402` (10 MHz) or `0x00050402` (20 MHz). Our tuned dump still reads `0x00040402` while we stream 30.72 MS/s, so this is the scan configuration, not the stream rate.
   - `+0x90c` (`0x71253324`) `scan_freq_0`: **the tuned frequency.** Before the tune `0x098f`, after `0x0a86` (5880 MHz). `scan_freq_1` (`0x71253328`) shows the same pair. This is the same value we found by meaning at `0x71218280`, now named.
   - Per-antenna gain bytes at `+0x11..+0x18` (candidate for manual AGC): zero in our dump.
-- **The bw table** (`l1c_bllk @ 0x47670`) lists 3.84, 7.68, 15.36, 30.72, 61.44 and 122.88 MSPS. **27 MS/s is not in it.** So our Goggles 3 engine's 27 MS/s comes from the Goggles 3's own resampling (the CP polyphase, as found earlier), not from a native L1C mode. That makes P7 harder than route 1 in the plan assumes: setting a 27 MS/s rate word is not a native option on any model; it must be built by us or by the DSP.
+- **The nominal bandwidth table** (`l1c_bllk @ 0x47670`) lists 3.84, 7.68, 15.36, 30.72, 61.44 and 122.88 MSPS, but not 27. This alone does not rule out an RXDFE fractional-rate setting: the N3 rate-word patch was intended to make L1C compute a 27 MS/s step, but the only device trial also changed the NCO and failed off-channel. Rate-only support remains unverified. The G3 engine gets 27 MS/s through its CP polyphase from a 30.72 MS/s ring; the N3 FE27 path separately performs 30.72-to-27 resampling on the DSP.
 - **Radio firmware versions:** the L1C image (BLLK) is byte-identical across N3 releases 0100, 0200 and 0900; it changed from 1000 on. So the N3 L1C we dumped (0900) is an old build. The Goggles 3 1600 that our engine targets is newer. Any address reused from the 1600 image is an assumption about a later build. This is a reason to expect differences.
 - **Not in the notes:** no N3 27 MS/s rate, no N3 link-state (`link0`) values, no N3 AMT gain values, no CEVA boot on the N3. The N3 analog repo's DSP work (`sdr/dsp/`) boots its own small image (`s2_dsp_fm.bin`) and runs an FM demodulator on the DSP, which is a different job from our OFDM engine.
 
-**Net for the plan:** the data addresses we need are partly confirmed (frequency, DSP base pointer, RF current, RXDFE rings); the 27 MS/s step has no native mode; the N3's L1C build is older than the one our engine targets. P7 stays the main risk, and the analog mod's DSP work shows the radio's DSP can be used on the N3 for a simpler demodulator, not for OFDM.
+**Net for the plan:** the data addresses we need are partly confirmed (frequency, RXDFE rings); the N3 L1C 27 MS/s rate/NCO path is unresolved, not proven unsupported. The N3's L1C build is older than the one our engine targets. P7 stays a main risk; the existing FE27 DSP path proves 30.72-to-27 processing on N3, but not the standalone S2 input/control path.
 
 ### 7.2 The DSP side, explored offline (2026-12-21)
 
@@ -296,4 +296,4 @@ The cost on the ARM core is about one cycle per instruction in the per-pair loop
 - **Open:**
   - The goggles' CPU is 91-96 % on all cores, so there is no room for recording yet.
   - `qdrop` is 21-103 per tune, all at the start.
-  - This path is on only with `dsp_live=1` in `test.txt`; the default is unchanged.
+  - This path is now the N3 default after the DSP self-test and FE27 check pass. Set `dsp_live=0` in `test.txt` to opt out; this does not enable the separate G3 S2 demodulator.

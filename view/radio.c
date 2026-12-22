@@ -75,6 +75,9 @@ static struct {
     _Alignas(64) unsigned rd;
     _Alignas(64) int waiters;
     int gain_want, gain_now, gain_ok;
+#if TG_TUNE_LAYOUT == 2
+    uint32_t gain4_want_pk, gain4_now_pk; /* bit 31: on; bytes 0..3: per-antenna table indices (atomic, no tearing) */
+#endif
     uint32_t epoch, epoch_wait;         /* radio_frame_t.gain_epoch; frames until it counts the last change */
     int gain_in;                        /* radio_frame_t.gain */
     int hasty;                          /* only looking: the stock firmware never answers */
@@ -119,15 +122,14 @@ static int bulk_in(void *data, unsigned len, unsigned ms) {
     return 0;
 }
 
-static int command(uint32_t cmd, uint32_t a0, uint32_t *status) {
-    req_t q = { MAGIC, cmd, { a0, 0, 0, 0 } };
+static int command_req(const req_t *q, uint32_t *status) {
     rsp_t r;
     uint8_t body[1024];
     memset(g_rsp_body, 0, sizeof g_rsp_body);
-    if (bulk(R.ep_out, &q, sizeof q, R.hasty ? 150 : 1000) != (int)sizeof q) return -1;
+    if (bulk(R.ep_out, (void *)q, sizeof *q, R.hasty ? 150 : 1000) != (int)sizeof *q) return -1;
     if (bulk_in(body, sizeof body, R.hasty ? 150 : ANSWER_MS) != (int)sizeof r) return -1;
     memcpy(&r, body, sizeof r);
-    if (r.magic != MAGIC || r.cmd != cmd || r.len > sizeof body) return -1;
+    if (r.magic != MAGIC || r.cmd != q->cmd || r.len > sizeof body) return -1;
     for (uint32_t got = 0; got < r.len;) {
         int n = bulk_in(body, sizeof body, 3000);
         if (n <= 0) return -1;
@@ -137,6 +139,18 @@ static int command(uint32_t cmd, uint32_t a0, uint32_t *status) {
     if (status) *status = r.status;
     return 0;
 }
+
+static int command(uint32_t cmd, uint32_t a0, uint32_t *status) {
+    const req_t q = { MAGIC, cmd, { a0, 0, 0, 0 } };
+    return command_req(&q, status);
+}
+
+#if TG_TUNE_LAYOUT == 2
+static int command4(uint32_t cmd, const int steps[4], uint32_t *status) {
+    const req_t q = { MAGIC, cmd, { (uint32_t)steps[0], (uint32_t)steps[1], (uint32_t)steps[2], (uint32_t)steps[3] } };
+    return command_req(&q, status);
+}
+#endif
 
 static int read_word(uint32_t addr, uint32_t *v) {
     const req_t q = { MAGIC, CMD_READ, { addr, 4, 0, 0 } };
@@ -344,10 +358,8 @@ int radio_n3_filter(int wide) {
     return 1;
 }
 
-/* Goggles N3: L1C's own 27.000 MS/s resampler (its bw=5 rate word 30720000 -> 27000000) and the +500 kHz RXDFE NCO (the
- * two calls that compute its step replaced by movw/movt r0 of 0x0084a9fa, +500 kHz at f_ADC 247 MHz as on the Goggles 3;
- * at 221 MHz it would be +559 kHz, which the decoder's CFO takes). Both at once or neither. Then the hook sends 6-bit
- * I/Q at 27 MS/s (hook.c l1c_resamp_27m_supported), 40.5 MB/s. Not while streaming; a tune to a new channel commits it */
+/* Experimental N3 L1C rate-word/NCO patch. The combined mode failed off-channel; rate-only and NCO-only were not isolated.
+ * The caller keeps it disabled until validated. Writes are made only while not streaming; a new-channel tune commits them. */
 int radio_n3_hw27(int mode) {
     if (R.fd < 0 || R.running || F.state != 1 || !F.nco_ok) return -1;
     const int on = mode & 1, nco = mode & 2;
@@ -552,6 +564,12 @@ int radio_tune(int mhz) {
         return -1;
     }
     R.gain_now = R.gain_want;
+#if TG_TUNE_LAYOUT == 2
+    {
+        const uint32_t pk = __atomic_load_n(&R.gain4_want_pk, __ATOMIC_ACQUIRE);
+        if (pk & 0x80000000u) R.gain4_now_pk = pk;
+    }
+#endif
     /* just after the radio's start its search takes a second or two to begin */
     for (int i = 0; i < 5; i++) {
         const int cr = command(CMD_TUNE, 2284u + (uint32_t)(mhz - 5470), &st);
@@ -871,6 +889,15 @@ static int gain_known(void) {
 static int gain_set_idle(int db) {
 #if TG_GAIN_LAYOUT == 2
     if (db == RADIO_GAIN_NONE) return 0;        /* the L1 core sets its own at each window it opens */
+    {
+        const uint32_t pk = __atomic_load_n(&R.gain4_want_pk, __ATOMIC_ACQUIRE);
+        if (pk & 0x80000000u) {
+            const int gains[4] = { (int)(pk & 0xffu), (int)((pk >> 8) & 0xffu),
+                                   (int)((pk >> 16) & 0xffu), (int)((pk >> 24) & 0x7fu) };
+            uint32_t st = 1;
+            return command4(CMD_N3_GAIN4, gains, &st) < 0 || st ? -1 : 0;
+        }
+    }
     uint32_t st = 1;
     return command(CMD_N3_GAIN, (uint32_t)db, &st) < 0 || st ? -1 : 0;
 #else
@@ -909,6 +936,15 @@ static int gain_set_streaming_n3(int db) {
     R.out_busy = 1;
     return read_exact(&r, sizeof r) < 0 || r.magic != MAGIC || r.cmd != CMD_N3_GAIN || r.status || r.len ? -1 : 0;
 }
+static int gain_set_streaming_n3_4(const int steps[4]) {
+    static req_t q;
+    rsp_t r;
+    if (R.out_busy) return -1;
+    q = (req_t){ MAGIC, CMD_N3_GAIN4, { (uint32_t)steps[0], (uint32_t)steps[1], (uint32_t)steps[2], (uint32_t)steps[3] } };
+    if (submit(&g_out, R.ep_out, &q, (int)sizeof q) < 0) return -1;
+    R.out_busy = 1;
+    return read_exact(&r, sizeof r) < 0 || r.magic != MAGIC || r.cmd != CMD_N3_GAIN4 || r.status || r.len ? -1 : 0;
+}
 #endif
 static int gain_set_gapless(int db) {
 #if TG_GAIN_LAYOUT == 2
@@ -924,8 +960,28 @@ static int gain_set_gapless(int db) {
 
 void radio_gain(int db) {
     db = db < RADIO_GAIN_MIN ? RADIO_GAIN_MIN : db > RADIO_GAIN_MAX ? RADIO_GAIN_MAX : db;
+#if TG_TUNE_LAYOUT == 2
+    __atomic_store_n(&R.gain4_want_pk, 0u, __ATOMIC_RELEASE);
+#endif
     if (R.gain_ok) __atomic_store_n(&R.gain_want, db, __ATOMIC_RELAXED);
 }
+
+#if TG_TUNE_LAYOUT == 2
+void radio_gain4(int base_db, const int ant_db[4]) {
+    if (!R.gain_ok || !ant_db) return;
+    base_db = base_db < RADIO_GAIN_MIN ? RADIO_GAIN_MIN : base_db > RADIO_GAIN_MAX ? RADIO_GAIN_MAX : base_db;
+    uint32_t pk = 0x80000000u;
+    for (int i = 0; i < 4; i++) {
+        const int db = ant_db[i] < RADIO_GAIN_MIN ? RADIO_GAIN_MIN : ant_db[i] > RADIO_GAIN_MAX ? RADIO_GAIN_MAX : ant_db[i];
+        int idx = (45 - db) / 2;
+        if (idx < 0) idx = 0;
+        if (idx > 43) idx = 43;
+        pk |= (uint32_t)idx << (8 * i);
+    }
+    __atomic_store_n(&R.gain_want, base_db, __ATOMIC_RELAXED);
+    __atomic_store_n(&R.gain4_want_pk, pk, __ATOMIC_RELEASE);
+}
+#endif
 
 static struct { uint32_t run, at, len16; } g_fields;    /* under R.mu */
 void radio_fields(uint32_t run, uint32_t at, uint32_t len16) {
@@ -954,7 +1010,13 @@ static req_t with_fields(req_t q) {
 static int g_again;                     /* atomic; stays until it is done, also over a break of the stream */
 void radio_gain_again(int db) {
     if (!R.gain_ok) return;             /* unknown firmware: nothing is written there */
-    radio_gain(db);
+#if TG_TUNE_LAYOUT == 2
+    if (__atomic_load_n(&R.gain4_want_pk, __ATOMIC_ACQUIRE) & 0x80000000u) {
+        db = db < RADIO_GAIN_MIN ? RADIO_GAIN_MIN : db > RADIO_GAIN_MAX ? RADIO_GAIN_MAX : db;
+        __atomic_store_n(&R.gain_want, db, __ATOMIC_RELAXED);
+    } else
+#endif
+        radio_gain(db);
     __atomic_store_n(&g_again, 1, __ATOMIC_RELEASE);
 }
 
@@ -1099,6 +1161,33 @@ static int stream(void) {
             }
         }
 #endif
+#if TG_TUNE_LAYOUT == 2
+        {
+            const uint32_t pk = __atomic_load_n(&R.gain4_want_pk, __ATOMIC_ACQUIRE);
+            if (pk & 0x80000000u) {
+                const int want = __atomic_load_n(&R.gain_want, __ATOMIC_RELAXED);
+                const int again = __atomic_load_n(&g_again, __ATOMIC_ACQUIRE);
+                if (want == R.gain_now && pk == R.gain4_now_pk && !again) {
+                    const req_t next = with_fields(more);
+                    if (chunk(&q, &next) < 0) return -1;
+                    q = next;
+                    continue;
+                }
+                const int want4[4] = { (int)(pk & 0xffu), (int)((pk >> 8) & 0xffu),
+                                       (int)((pk >> 16) & 0xffu), (int)((pk >> 24) & 0x7fu) };
+                if (chunk(&q, NULL) < 0 || gain_set_streaming_n3_4(want4) < 0 || ask(&more) < 0) return -1;
+                R.epoch_wait = R.small ? 4 * APPLIED : APPLIED;
+                R.gain_now = want;
+                R.gain4_now_pk = pk;
+                if (again) __atomic_store_n(&g_again, 0, __ATOMIC_RELEASE);
+                pthread_mutex_lock(&R.mu);
+                R.st.gains++;
+                pthread_mutex_unlock(&R.mu);
+                q = more;
+                continue;
+            }
+        }
+#endif
         const int want = __atomic_load_n(&R.gain_want, __ATOMIC_RELAXED);
         const int again = __atomic_load_n(&g_again, __ATOMIC_ACQUIRE);
         if (want == R.gain_now && !again) {
@@ -1171,7 +1260,8 @@ static void *reader(void *arg) {
             plan(0);
             tries = 0;
         }
-        const int over = __atomic_load_n(&R.stop, __ATOMIC_ACQUIRE) || tries >= 3;
+        /* a start that brought nothing at all is not asked twice: the goggles then load the radio anew. The N3's gets three tries */
+        const int over = __atomic_load_n(&R.stop, __ATOMIC_ACQUIRE) || tries >= (R.st.frames == before && TG_CP_LAYOUT != 2 ? 1 : 3);
         pthread_mutex_lock(&R.mu);
         if (over) R.st.failed = 1;
         else R.st.restarts++;

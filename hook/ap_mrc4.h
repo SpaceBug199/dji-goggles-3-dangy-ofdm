@@ -46,6 +46,9 @@ typedef struct {
     uint32_t peak1;           /* with fast: the last block's alone, rf_peak being that of the last two */
     uint32_t fast;            /* weights every frame (ap_mrc4_frame): half the lines and one turn a block */
     uint32_t out;             /* antennas left out because they clip, a bit each */
+#if AP_MRC4_WHITEN
+    uint32_t clip_early;      /* antennas clipping >= 6.25% of records (for N3 per-antenna gain backoff) */
+#endif
     uint32_t out_pow;         /* mean I^2 (= Q^2) of the combined 16-bit output */
 #if AP_MRC4_AVG
     int32_t  ap[4], are[6], aim[6];   /* the running mean of the blocks' covariances */
@@ -76,6 +79,9 @@ static inline void ap_mrc4_reset(ap_mrc4_t *m)
     m->peak1   = 0u;
     m->fast    = 0u;
     m->out     = 0u;
+#if AP_MRC4_WHITEN
+    m->clip_early = 0u;
+#endif
     m->out_pow = 0u;
     ap_mrc4_pack_weights(m);
 }
@@ -128,6 +134,12 @@ static inline uint32_t ap_mrc4_isqrt(uint32_t x)
         b >>= 2;
     }
     return r;
+}
+
+static inline uint32_t ap_mrc4_noise_var(uint32_t power, uint32_t signal)
+{
+    /* A 1/16 power floor limits a spurious whitening boost to 4x in RMS. */
+    return (signal < power ? power - signal : 0u) + power / 16u + 1u;
 }
 
 typedef struct {
@@ -282,6 +294,11 @@ static AP_MRC4_UPDATE_ATTR void ap_mrc4_update(ap_mrc4_t *m, const uint32_t *rin
         const uint32_t lim = (m->out >> a) & 1u ? recs / 4u : recs / 2u;
         if (c.clip[a] >= lim) m->out |= 1u << a;
         else                  m->out &= ~(1u << a);
+#if AP_MRC4_WHITEN
+        const uint32_t lim_e = (m->clip_early >> a) & 1u ? 1u : (recs >> 4);
+        if (c.clip[a] >= lim_e) m->clip_early |= 1u << a;
+        else                    m->clip_early &= ~(1u << a);
+#endif
         if (!((m->out >> a) & 1u) && c.p[a] > clean) clean = c.p[a];
     }
     for (uint32_t a = 0u; a < 4u; a++) {
@@ -319,9 +336,9 @@ static AP_MRC4_UPDATE_ATTR void ap_mrc4_update(ap_mrc4_t *m, const uint32_t *rin
                 for (uint32_t d = b + 1u; d < 4u; d++)
                     if (b != a && d != a && mag[ix[b][d]] > den) { den = mag[ix[b][d]]; g = mag[ix[a][b]] * mag[ix[a][d]] / den; }
             const uint32_t pa = (uint32_t)c.p[a];
-            const uint32_t n = (g < pa ? pa - g : 0u) + pa / 64u + 1u;
+            const uint32_t n = ap_mrc4_noise_var(pa, g);
             nz[a] = n;
-            rq[a] = ap_mrc4_isqrt(n << 12);                     /* 64 rms, 2^12 at most */
+            rq[a] = ap_mrc4_isqrt(n << 12);                     /* <66 rms, n < 2^13 */
         }
         /* the most signal to noise, once every nz is known (p < 2^12, nz < 2^13: no product passes 2^25) */
         ref = 0u;
@@ -458,7 +475,7 @@ static inline void ap_mrc4_frame(ap_mrc4_t *m, const uint32_t *ring_base, uint32
 {
     const uint32_t half = adv >> 1;
     if (!m->have) joined = 0u;
-    if (!joined) m->peak1 = 0u;                                 /* a pause is how the gain changes: not the level before it */
+    if (!joined) { m->peak1 = 0u; m->have = 0u; }               /* a pause is how the gain changes: drop stale covariance and level */
     const uint32_t o[4] = { m->wr01, m->wr23, m->wi01, m->wi23 };
     ap_mrc4_update(m, ring_base, ring_len, (rd_bytes + half * 8u) % ring_len, adv - half + 3u);
     const uint32_t w[4] = { m->wr01, m->wr23, m->wi01, m->wi23 };
