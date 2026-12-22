@@ -1,6 +1,6 @@
 # N3: moving the receiver onto the radio chip (DSP engine migration plan)
 
-Written 2026-12-21. Companion to [N3-TODO.md](N3-TODO.md) (items 2, 4, 10, 11, 12, 13). Nothing here is built yet.
+Written 2026-12-21. Companion to [N3-TODO.md](N3-TODO.md) (items 2, 4, 10, 11, 12, 13). This is the history of the work, oldest first. State on 2026-12-22: the 4-antenna engine with our own L1C gives a picture as a test (`test.txt s2_live=1`); see N3-TODO items 13 to 22.
 
 ## 1. Goal and non-goals
 

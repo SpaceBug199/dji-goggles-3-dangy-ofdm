@@ -507,6 +507,43 @@ static void s2_ucal_after(uint32_t ant_mask) {
     }
 }
 
+#if TG_TUNE_LAYOUT == 2
+/* test.txt s2_dcdiag = 1: the N3's L1C measures the DC and what each register does to it; the result is only logged */
+#define S2_AMT_LITE_N3_DC_DIAG 20                /* as ant4u/hook/s2/s2_l1c_amt_lite.h, which explains the words */
+#define S2_N3_DC_DIAG_BLOCK (4u + 3u * 4u * 4u)
+#define S2_N3_DC_DIAG_WORDS (4u * S2_N3_DC_DIAG_BLOCK)
+static void s2_n3_dc_diag(uint32_t ant_mask) {
+    static uint32_t w[S2_N3_DC_DIAG_WORDS];
+    struct s2_usb_rsp r;
+    if (s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_N3_DC_DIAG, 0u, 0u, 0u, &r, NULL, 0u) != 0 || r.status != 0u) {
+        fprintf(stderr, "s2_radio: DC diagnostic failed st=0x%08x\n", r.status);
+        return;
+    }
+    for (unsigned i = 0u; i < S2_N3_DC_DIAG_WORDS; i++) {
+        if (s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_N3_DC_DIAG, 1u, i, 0u, &r, NULL, 0u) != 0 || r.status != 0u) return;
+        if (s2_rpc(g_s2.fd, S2_USB_OP_READ32, S2_AMT_LITE_MAILBOX_GLOBAL + 0xccu, 0u, 0u, 0u, &r, NULL, 0u) != 0 ||
+            r.status != 0u) return;
+        w[i] = r.v0;
+    }
+    for (unsigned blk = 0u; blk < 4u; blk++) {
+        const uint32_t *p = w + blk * S2_N3_DC_DIAG_BLOCK;
+        for (unsigned line = 0u; line < 1u + 3u * 4u; line++) {
+            char what[24], v[160];
+            if (!line) snprintf(what, sizeof what, "DC");
+            else snprintf(what, sizeof what, "bank %u reg 0x%02x", 5u + (line - 1u) / 4u, 0x4eu + (line - 1u) % 4u);
+            int o = 0;
+            for (unsigned a = 0u; a < 4u; a++) {
+                const uint32_t x = p[line * 4u + a];
+                o += snprintf(v + o, sizeof v - (size_t)o, " L%u=%+.1f,%+.1f", a, (int16_t)(x & 0xffffu) / 16.0,
+                              (int16_t)(x >> 16) / 16.0);
+            }
+            fprintf(stderr, "s2_radio: DC diag (ants 0x%x) %s gain, digital removal %s, %s%s:%s\n", ant_mask,
+                    blk < 2u ? "tuned" : "36 dB", (blk & 1u) ? "off" : "on", what, line ? " moves" : "", v);
+        }
+    }
+}
+#endif
+
 int s2_radio_tune(int freq_mhz, int band_narrow, int two_ant, int gain_db, int use_nco, int do_iqmc) {
     if (g_s2.fd < 0 || g_s2.streaming) return -1;
     struct s2_usb_rsp rsp;
@@ -547,6 +584,9 @@ int s2_radio_tune(int freq_mhz, int band_narrow, int two_ant, int gain_db, int u
             (void)s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_SET_NCO, 0u, 0u, 0u, &rsp, NULL, 0u);
         }
         usleep(5000);
+#if TG_TUNE_LAYOUT == 2
+        if (getenv("OFDM_DC_DIAG")) s2_n3_dc_diag(ant_mask);
+#endif
         if (g_s2_ucal) s2_ucal_after(ant_mask);
         fprintf(stderr, "s2_radio: AMT Lite tuned %d MHz (lo=%u kHz, nco_step=0x%08x, 27.0 MS/s, %d-ant mask=0x%x, gain=%d dB, nco=%d)\n",
                 freq_mhz, rsp.v1, rsp.v2, n_ants, ant_mask, gain_db, use_nco);

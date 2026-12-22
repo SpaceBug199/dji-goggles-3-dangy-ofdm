@@ -9,6 +9,8 @@
 ![Status page while searching, with the channel shown after UP/DOWN](../media/readme/status-page.png)
 
 The released defaults are the ones that flew best here. "Flown" means a few flights by one pilot with one pair of Goggles 3.
+
+**Goggles N3:** **Engine → DSP** falls back to E3T, **Recording → Lossless** is not tested (the CPU is 91-96 % busy already), and tests are chosen in `OPENOFDM/test.txt` ([BUILD-N3.md](BUILD-N3.md)).
 The goggles do not show a mod's help texts: **What do these do?** on the mod's page explains the main settings there.
 
 The first setting, **Settings**, is `Simple` by default and shows only the main ones. `Advanced` shows the rest; a

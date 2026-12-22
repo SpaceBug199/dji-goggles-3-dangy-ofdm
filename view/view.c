@@ -750,8 +750,10 @@ static void first_in_line(int prio);
 
 /* A copy of this program's log on the SD card (OPENOFDM/open_ofdm.log), next to DCIM: readable from a computer through the
  * goggles' USB drive or a card reader, without ADB. stderr goes through a pipe; a thread writes each piece to the log file
- * and to the card, flushed to the card every 2 s, the card's copy at most 8 MB. Only the card's absence turns it off. */
+ * and to the card, flushed to the card every 2 s, the card's copy at most 8 MB. Only with OPENOFDM/test.txt on the card (which may be empty), as the "cpu" lines: without it neither runs. */
 #define SD_LOG_DIR "/mnt/media_rw/sdcard0/OPENOFDM"
+
+static int test_txt_on_card(void) { return access(SD_LOG_DIR "/test.txt", F_OK) == 0; }
 /* Tests chosen on the card, no new build: OPENOFDM/test.txt, lines "key=value" (2026-12-20). cp=0: no second core
  * (one antenna at 30.72 MS/s); ant=0..3 (R0 R1 A3 A2): that antenna alone; ant_test=1: each antenna alone in turn
  * after 20 s, 12 s each, then the choice again; filter_ab=1: stock filter first, wide after 20 s;
@@ -890,7 +892,7 @@ static void *tee_thread(void *arg) {
     return NULL;
 }
 static void sd_log_tee(void) {
-    if (g_tee.in >= 0 || access("/mnt/media_rw/sdcard0", W_OK) != 0) return;
+    if (g_tee.in >= 0 || !test_txt_on_card() || access("/mnt/media_rw/sdcard0", W_OK) != 0) return;
     mkdir(SD_LOG_DIR, 0775);
     const int sd = open(SD_LOG_DIR "/open_ofdm.log", O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0664);
     if (sd < 0) return;
@@ -2334,7 +2336,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
     pthread_mutex_init(&lctx.screen_mu, NULL);
     keys_start();
     later_start();
-    cpu_account_start();
+    if (test_txt_on_card()) cpu_account_start();
     first_in_line(7);
     draw_status_screen(&lctx, "STARTING", HUD_WHITE, "Starting the radio...", NULL);
     if (!lctx.screen_ok) {
@@ -3730,7 +3732,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
     pthread_mutex_init(&lctx.screen_mu, NULL);
     keys_start();
     later_start();
-    cpu_account_start();                             /* the "cpu" lines, as with E3T */
+    if (test_txt_on_card()) cpu_account_start();     /* the "cpu" lines, as with E3T */
     first_in_line(6);
     draw_status_screen(&lctx, "STARTING", HUD_WHITE, "Starting the radio...", NULL);
     if (!lctx.screen_ok) {
@@ -4259,6 +4261,7 @@ out:
  * images s2_iq_check() ran, instead of E3T. Factory trims (s2_trim = 1) and analog DC calibration (s2_dcoc = 1) are off
  * until each is tried. Not a setting yet */
 static int g_n3_s2_dcoc;     /* test.txt s2_dcoc = 1: with the analog DC calibration */
+static int g_n3_s2_dcdiag;   /* test.txt s2_dcdiag = 1: log a DC diagnostic at the start of the channel */
 static int g_n3_s2_trim;     /* test.txt s2_trim = 1: with this goggles' factory gain trims */
 /* test.txt amt_copy = 1: the factory calibration file onto the SD card, to look up where the N3 keeps its trims. Only read
  * from /cali. It is this goggles' own data: not for the repository or for anyone else */
@@ -4281,6 +4284,7 @@ static int n3_s2_live_wanted(void) {
     while (fgets(ln, sizeof ln, f)) {
         if (sscanf(ln, " s2_live = %d", &v) == 1) on = !!v;
         else if (sscanf(ln, " s2_dcoc = %d", &v) == 1) g_n3_s2_dcoc = !!v;
+        else if (sscanf(ln, " s2_dcdiag = %d", &v) == 1) g_n3_s2_dcdiag = !!v;
         else if (sscanf(ln, " s2_trim = %d", &v) == 1) g_n3_s2_trim = !!v;
         else if (sscanf(ln, " amt_copy = %d", &v) == 1) amt = !!v;
     }
@@ -4300,6 +4304,8 @@ static int n3_s2_live(int freq_mhz, int gain_db, int show_osd, const char *hook_
     else setenv("OFDM_NO_AMT_TRIM", "1", 1);
     if (g_n3_s2_dcoc) unsetenv("OFDM_NO_DCOC");
     else setenv("OFDM_NO_DCOC", "1", 1);
+    if (g_n3_s2_dcdiag) setenv("OFDM_DC_DIAG", "1", 1);
+    else unsetenv("OFDM_DC_DIAG");
     s2_radio_set_upstream_cal(1);                    /* for the RC calibration */
     fprintf(stderr, "open_ofdm: N3 engine test: analog DC calibration %s, factory trims %s\n",
             g_n3_s2_dcoc ? "on" : "off", g_n3_s2_trim ? "on" : "off");

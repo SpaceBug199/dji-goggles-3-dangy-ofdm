@@ -49,10 +49,10 @@ $env:ANDROID_NDK_HOME = 'C:\path\to\android-sdk\ndk\28.2.13676358'
 ./tg.cmd dev pack --dir=../dji-goggles-3-dangy-ofdm --platform=zv300
 ```
 
-- Output: `out\tinkerglass-mod-zv300.zip` in the tinkerglass folder, about 1.9 MB.
+- Output: `out\tinkerglass-mod-zv300.zip` in the tinkerglass folder.
 - It takes a few minutes the first time and less after that (an object cache).
 - A warning about the code-size budget is expected; the build still finishes.
-- For the Goggles 3: `--platform=zv902` gives `out\tinkerglass-mod-zv902.zip`. Leave out `--platform` to build both.
+- For the Goggles 3: `--platform=zv902` gives `out\tinkerglass-mod.zip`. Leave out `--platform` to build both.
 
 `dev pack` compiles the radio-chip hooks from `hook/` (`radio_hook.bin`, `cp_hook.bin` and the others listed under
 `images` in `mod.json`) for the chosen goggles. The DSP images in `assets/` are prebuilt and only copied: after a change
@@ -64,7 +64,8 @@ in `dsp/`, run `python dsp/build_dsp.py` first, and `python hook/build_ap_ofdm.p
 2. Turn on **Developer mode** in the web app to see alpha mods.
 3. On the goggles: **Settings → More → tinkerglass → Mods → OpenOFDM** for the settings
    ([SETTINGS.md](SETTINGS.md)), and **Apps → OpenOFDM** for the channels.
-4. On the N3, set **Recording** to **DJI (30 fps)** or **Off**. Lossless and Both need more CPU than the N3 has free.
+4. **Recording** has the same options as on the Goggles 3. **Lossless** and **Both** are not tested on the N3, whose CPU is
+   already 91-96 % busy: if recording hangs or stutters, set **DJI 30 fps** or **Off**.
 
 ### Tests on the card: `OPENOFDM/test.txt`
 
@@ -78,11 +79,19 @@ a line. The log line `open_ofdm: tests: ...` shows what was read. Without the fi
 | `ant_test` | 0 | 1: each antenna alone in turn after 20 s, 12 s each |
 | `filter_ab` | 0 | 1: the stock filter first, the wide one after 20 s |
 | `cpmode` | 0 | a test mode of the second core |
-| `cal` | 1 | I/Q correction: 0 none, 2 a cycle, 3 each antenna trimmed from its own balance |
+| `cal` | 3 | I/Q correction: 0 none, 2 a cycle, 3 each antenna trimmed from its own balance |
 | `dsp_test` | 0 | 1: the DSP self-test once at the start, into the log; automatically enabled when `dsp_live=1` |
 | `dsp_live` | 1 (N3) | N3 default: keep the DSP for the stream after its self-test passes; set 0 to opt out |
 | `dsp_fe` | 1 | with `dsp_live`: use the N3 4-antenna 6+6 front end only after its FE27 check passes; 0 keeps it out of the stream |
 | `gain4` | 0 | 1 (N3): per-antenna clipping backoff, test only |
+| `rf_survey` | 0 | 1: the tuned radio's registers read into the log folder |
+| `s2_load` | 0 | 1 to 10: load our own radio firmware that many times, radio receivers off |
+| `s2_dsp` | 0 | 1 to 10: the same, and start the DSP |
+| `s2_iq` | 0 | 1: one round with the receivers on, per-antenna levels into the log |
+| `s2_live` | 0 | 1: receive the channel with the 4-antenna DSP engine instead of E3T |
+| `s2_trim` | 0 | 1, with `s2_live`: use this goggles' factory gain trims |
+| `s2_dcoc` | 0 | 1, with `s2_live`: analog DC calibration (does nothing on the N3 so far) |
+| `amt_copy` | 0 | 1: copy the factory calibration file to `OPENOFDM/amt.bin`. It is your unit's data: do not share it |
 
 Example N3 override to disable the default DSP front end:
 
@@ -92,7 +101,7 @@ dsp_live=0
 
 ### The log
 
-- On the card: `OPENOFDM/open_ofdm.log`, written every 2 s. Read it with a card reader; no ADB needed.
+- On the card: `OPENOFDM/open_ofdm.log`, written every 2 s, only while `OPENOFDM/test.txt` exists (it may be empty). Read it with a card reader; no ADB needed.
 - On the goggles: **Home → OpenOFDM log**.
 - Look for: the DSP self-test `PASS`, the radio core's `cyc` (about 17) and `rlost 0`, the video mode it locked on,
   EVM, and the `cpu cores` lines.
@@ -119,6 +128,6 @@ The C tests in `test/*_test.c` have their build command in each file's header co
 | `ANDROID_NDK_HOME` not set or wrong | set it in the same PowerShell window before `dev pack` |
 | `zv300` not found or no N3 zip | tinkerglass is not on the N3 commit: `git checkout 79b643f` |
 | Build fails on `mod.json` | run `python tools/test/test_manifest_size.py`; limits are in [AGENTS.md](../AGENTS.md) |
-| Zip installed but no picture | **RF Band → Wide** for 720p60, **Reception engine → E3T**, then BACK and open the channel again |
-| Recording hangs | **Recording → DJI (30 fps)** on the N3 |
+| Zip installed but no picture | **RF Band → Wide** for 720p60, **Engine → E3T**, then BACK and open the channel again |
 | `test.txt` seems ignored | it must be `OPENOFDM/test.txt` exactly; a copy such as `test - Copy.txt` is not read |
+| Recording hangs | **Recording → DJI 30 fps** on the N3 |

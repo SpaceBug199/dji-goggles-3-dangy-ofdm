@@ -772,6 +772,76 @@ enum s2_amt_lite_status s2_amt_lite_cal_dcoc(uint32_t ant_mask, uint32_t mode,
     return S2_AMT_LITE_OK;
 }
 
+#if defined(S2_BOARD_N3)
+/* Mean DC per lane over 8 windows, after 4 that are dropped so a change has taken effect */
+static int n3_dc_read(uint32_t mask, int32_t i_out[4], int32_t q_out[4])
+{
+    int32_t mi[4], mq[4];
+    for (unsigned a = 0u; a < 4u; a++) i_out[a] = q_out[a] = 0;
+    for (unsigned n = 0u; n < 12u; n++) {
+        if (!s2_amt_lite_rxdfe_measure_dc(mask, mi, mq)) return 0;
+        if (n < 4u) continue;
+        for (unsigned a = 0u; a < 4u; a++) { i_out[a] += mi[a]; q_out[a] += mq[a]; }
+    }
+    for (unsigned a = 0u; a < 4u; a++) { i_out[a] /= 8; q_out[a] /= 8; }
+    return 1;
+}
+
+/* One register of one RF bank, on both chips */
+static int n3_dc_write(uint32_t mask, uint8_t bank, uint8_t reg, uint8_t val)
+{
+    int ok = 1;
+    for (uint32_t p = 0u; p < 2u; p++) {
+        if (((mask >> (p * 2u)) & 3u) == 0u) continue;
+        struct spi_port spi = init_port(p);
+        ok &= rfic_write_bank_reg(&spi, bank, reg, val);
+    }
+    return ok;
+}
+
+static uint32_t n3_dc_word(int32_t i, int32_t q)
+{
+    return ((uint32_t)i & 0xffffu) | ((uint32_t)q << 16);
+}
+
+/* A measurement only: which DC there is and which register moves it. The registers are left at 0x08, as the cold
+ * init and the calibration leave them; the gain and the digital removal are put back. */
+enum s2_amt_lite_status s2_amt_lite_n3_dc_diag(uint32_t ant_mask, int32_t tuned_gain_db, uint32_t *out)
+{
+    if ((S2_REG32(AFE_LOCK_REGISTER) & 1u) == 0u) return S2_AMT_LITE_CLOCK_UNLOCKED;
+    const uint32_t mask = ant_mask & 0x0fu;
+    if (mask == 0u) return S2_AMT_LITE_BAD_ARGUMENT;
+    for (unsigned w = 0u; w < S2_N3_DC_DIAG_WORDS; w++) out[w] = 0u;
+
+    const int32_t gain[2] = { tuned_gain_db, 36 };
+    enum s2_amt_lite_status st = S2_AMT_LITE_OK;
+    for (unsigned g = 0u; g < 2u && st == S2_AMT_LITE_OK; g++) {
+        st = s2_amt_lite_rf_set_gain(mask, gain[g], gain[g]);
+        for (unsigned off = 0u; off < 2u && st == S2_AMT_LITE_OK; off++) {
+            uint32_t *block = out + (g * 2u + off) * S2_N3_DC_DIAG_BLOCK;
+            int32_t ilo[4], qlo[4], ihi[4], qhi[4];
+            s2_amt_lite_rxdfe_set_dcoc_bypass((int)off);
+            if (!n3_dc_read(mask, ilo, qlo)) { st = S2_AMT_LITE_TIMEOUT; break; }
+            for (unsigned a = 0u; a < 4u; a++) block[a] = n3_dc_word(ilo[a], qlo[a]);
+            for (unsigned b = 0u; b < 3u && st == S2_AMT_LITE_OK; b++) {
+                for (unsigned r = 0u; r < 4u; r++) {
+                    const uint8_t bank = (uint8_t)(5u + b), reg = (uint8_t)(0x4eu + r);
+                    const int ok = n3_dc_write(mask, bank, reg, 0u) && n3_dc_read(mask, ilo, qlo) &&
+                                   n3_dc_write(mask, bank, reg, 15u) && n3_dc_read(mask, ihi, qhi);
+                    (void)n3_dc_write(mask, bank, reg, 8u);
+                    if (!ok) { st = S2_AMT_LITE_TIMEOUT; break; }
+                    for (unsigned a = 0u; a < 4u; a++)
+                        block[4u + (b * 4u + r) * 4u + a] = n3_dc_word(ihi[a] - ilo[a], qhi[a] - qlo[a]);
+                }
+            }
+        }
+    }
+    s2_amt_lite_rxdfe_set_dcoc_bypass(0);
+    (void)s2_amt_lite_rf_set_gain(mask, tuned_gain_db, tuned_gain_db);
+    return st;
+}
+#endif
+
 enum s2_amt_lite_status s2_amt_lite_rf_set_gain(uint32_t ant_mask, int32_t gain_even_db,
                                                 int32_t gain_odd_db)
 {

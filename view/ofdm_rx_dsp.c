@@ -7,11 +7,20 @@
  * at the end, and the count of the picture's symbols (SEQ_*, DSP_SEQ; fe_gap, fe_phase). */
 #include "ofdm_rx_dsp.h"
 #include "ofdm_tables.h"
+#include "../gen/tg_open_ofdm_contract.h"    /* TG_TUNE_LAYOUT */
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #if defined(__aarch64__)
 #include <arm_neon.h>
+#endif
+
+/* How many symbols past the frame a picture is waited for. The N3 has a trial of one more: its short pictures
+ * missed one symbol's cells, all with two of the symbols before not taken (docs/N3-TODO.md item 21). */
+#if TG_TUNE_LAYOUT == 2
+#define DSP_TAIL_END (OFDM_TAIL_END + 1)
+#else
+#define DSP_TAIL_END OFDM_TAIL_END
 #endif
 
 #define FLY_MAX        30
@@ -932,7 +941,7 @@ void ofdm_dsp_push_doubts(ofdm_frontend_t *fe, uint32_t sym_idx, uint8_t ph, uin
             }
         }
 
-        if (fe->n_cells >= ofdm_mode_stream(m) || s >= fe->frame_start + (uint64_t)m->frame + OFDM_TAIL_END + 1u) {
+        if (fe->n_cells >= ofdm_mode_stream(m) || s >= fe->frame_start + (uint64_t)m->frame + DSP_TAIL_END + 1u) {
             fe->in_frame = 0;
             const size_t full = ofdm_mode_stream(m);
             /* where the symbols without cells are: one short picture in 64 into the log, one complete one in 512 */

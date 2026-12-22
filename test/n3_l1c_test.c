@@ -123,6 +123,24 @@ static void check_no_tx(void)
     CHECK(!tx_window_touched, "TXDFE address touched");
 }
 
+#ifdef S2_BOARD_N3
+/* The DC diagnostic: leaves every probed register at 0x08, puts the gain back, transmits nothing. */
+static void check_dc_diag(void)
+{
+    static uint32_t out[S2_N3_DC_DIAG_WORDS];
+    reset();
+    start(0x0f, 5746);
+    n_wrs = 0;
+    CHECK(s2_amt_lite_n3_dc_diag(0x0f, 20, out) == S2_AMT_LITE_OK, "DC diag");
+    for (uint32_t port = 0; port < 2; port++)
+        for (uint8_t bank = 5; bank <= 7; bank++)
+            for (uint8_t reg = 0x4e; reg <= 0x51; reg++)
+                CHECK(last(port, bank, reg) == 0x08, "port %u bank %u reg %02x left %02x",
+                      (unsigned)port, bank, reg, (unsigned)last(port, bank, reg));
+    check_no_tx();
+}
+#endif
+
 int main(void)
 {
     /* The N3 table against the values in the N3's own code. */
@@ -186,6 +204,9 @@ int main(void)
     CHECK(n_wrs && wrs[0].port == PHYS(0u), "stop chip");
     check_no_tx();
 
+#ifdef S2_BOARD_N3
+    check_dc_diag();
+#endif
     printf("%s: %s\n", BOARD, fails ? "FAILED" : "ok");
     return fails != 0;
 }

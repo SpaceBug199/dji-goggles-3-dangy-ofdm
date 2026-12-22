@@ -4,6 +4,8 @@ For developers. The short version is in the [README](../README.md).
 
 OpenOFDM 5.8 GHz digital FPV receiver for **DJI Goggles 3** (`fw 01.00.1600`), built on the **tinkerglass** mod platform (v0.4.0) using the goggles' onboard **Sparrow2 O4 radio** (no external receiver module).
 
+This page describes the Goggles 3. The **Goggles N3** (`fw 01.00.0900`) differs in the radio path and the engines: see the [README](../README.md#goggles-n3), [N3-L1C-MAP.md](N3-L1C-MAP.md) and [N3-DSP-MIGRATION.md](N3-DSP-MIGRATION.md).
+
 ```text
 OpenOFDM VTX ))) Sparrow2 O4 radio (wideband 33 MHz RX LPF + ChFIR bypass + HW DCOC + HW +500 kHz NCO + HW IQMC)
                  ├─ [Reception engine DSP, --engine s2] ap_ofdm.bin + cp_ofdm.bin (or WIP --l1c-lite l1c_ofdm.bin)

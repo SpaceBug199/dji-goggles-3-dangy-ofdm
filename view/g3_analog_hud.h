@@ -534,6 +534,14 @@ static void g3h_draw_design4_goggles(uint32_t *buf, int w, int h,
     }
     g3h_draw_poly(buf, w, h, inner_p, 12, 0xffffffu, 0.13f, 0xffffffu, 0.50f, 0.52f * s);
 
+#if TG_TUNE_LAYOUT == 2
+    /* the N3's inner antennas are two patches side by side, R0 left of R1 */
+    for (int side = 0; side < 2; side++) {
+        const int on = side ? r1 : r0;
+        g3h_draw_rot_rrect(buf, w, h, ox + (side ? 30.3f : 17.7f) * s, oy + 25.6f * s, 3.0f * s, 3.0f * s, 0.9f * s,
+                           1.0f, 0.0f, on ? accent_rgb : 0xffffffu, on ? 1.0f : 0.24f);
+    }
+#else
     const float c48 = 0.66913f, s48 = 0.74314f;
     const float xcx = ox + 24.0f * s, xcy = oy + 26.7f * s;
     const float xhw = 1.35f * s, xhh = 6.3f * s, xrd = 1.05f * s;
@@ -549,6 +557,7 @@ static void g3h_draw_design4_goggles(uint32_t *buf, int w, int h,
         g3h_draw_rot_rrect(buf, w, h, xcx, xcy, xhw, xhh, xrd, c48,  s48, r0 ? accent_rgb : 0xffffffu, r0 ? 1.0f : 0.24f);
         g3h_draw_rot_rrect(buf, w, h, xcx, xcy, xhw, xhh, xrd, c48, -s48, r1 ? accent_rgb : 0xffffffu, r1 ? 1.0f : 0.24f);
     }
+#endif
 }
 
 /* Bake smooth soft dark drop shadow behind fg -> out (premul ARGB) */
@@ -678,7 +687,13 @@ static void g3h_update_cache(g3h_cache_t *c, const g3h_params_t *p)
     if (c->main_valid && memcmp(&c->last_main, p, sizeof *p) == 0) return;
 
     int rows[G3H_ANTS], n = 0, used = 0;
-    for (int a = 0; a < G3H_ANTS; a++) {
+#if TG_TUNE_LAYOUT == 2
+    static const int ORDER[G3H_ANTS] = { G3H_A2, G3H_R0, G3H_R1, G3H_A3 };     /* as on the N3, left to right */
+#else
+    static const int ORDER[G3H_ANTS] = { G3H_A2, G3H_A3, G3H_R0, G3H_R1 };
+#endif
+    for (int i = 0; i < G3H_ANTS; i++) {
+        const int a = ORDER[i];
         if (p->cvbs_ok && (p->shown >> a & 1u)) rows[n++] = a;      /* no picture: the bars would be empty */
         used += (int)(p->used >> a & 1u);
     }

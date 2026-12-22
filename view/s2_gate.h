@@ -5,7 +5,8 @@
 #include "tg_contract.h"
 #include "../gen/tg_open_ofdm_contract.h"
 
-/* The standalone S2 images still use G3-specific L1C addresses and tuning. */
+/* The menu's DSP engines are for the Goggles 3: the 2-antenna one steers DJI's L1C by G3 addresses. The N3 runs the
+ * 4-antenna engine only as a test (test.txt s2_live, view.c), which does not go through this gate. */
 #if TG_TUNE_LAYOUT == 2
 #define OPENOFDM_G3_S2_ENGINE_SUPPORTED 0
 #else

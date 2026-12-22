@@ -1260,7 +1260,8 @@ static void *reader(void *arg) {
             plan(0);
             tries = 0;
         }
-        const int over = __atomic_load_n(&R.stop, __ATOMIC_ACQUIRE) || tries >= 3;
+        /* a start that brought nothing at all is not asked twice: the goggles then load the radio anew. The N3's gets three tries */
+        const int over = __atomic_load_n(&R.stop, __ATOMIC_ACQUIRE) || tries >= (R.st.frames == before && TG_CP_LAYOUT != 2 ? 1 : 3);
         pthread_mutex_lock(&R.mu);
         if (over) R.st.failed = 1;
         else R.st.restarts++;
