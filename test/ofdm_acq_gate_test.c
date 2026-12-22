@@ -3,11 +3,17 @@
 #include "../view/ofdm_acq_gate.h"
 
 int main(void) {
-    if (ofdm_frontend_acq_accept(0.19f, 0.16f)) return 1;
-    if (ofdm_frontend_acq_accept(0.46f, 0.16f)) return 1;
-    if (ofdm_frontend_acq_accept(0.54f, 0.44f)) return 1;
-    if (!ofdm_frontend_acq_accept(0.78f, 0.16f)) return 1;
-    if (!ofdm_frontend_acq_accept(0.55f, 0.449f)) return 1;
-    if (ofdm_frontend_acq_accept(0.78f, 0.45f)) return 1;
+    /* the N3 */
+    if (ofdm_frontend_acq_accept(0.19f, 0.16f, 1)) return 1;
+    if (ofdm_frontend_acq_accept(0.46f, 0.16f, 1)) return 1;
+    if (ofdm_frontend_acq_accept(0.54f, 0.44f, 1)) return 1;
+    if (!ofdm_frontend_acq_accept(0.78f, 0.16f, 1)) return 1;
+    if (!ofdm_frontend_acq_accept(0.55f, 0.449f, 1)) return 1;
+    if (ofdm_frontend_acq_accept(0.78f, 0.45f, 1)) return 1;
+    /* the Goggles 3, as flown */
+    if (!ofdm_frontend_acq_accept(0.19f, 0.16f, 0)) return 1;
+    if (!ofdm_frontend_acq_accept(0.46f, 0.44f, 0)) return 1;
+    if (ofdm_frontend_acq_accept(0.44f, 0.30f, 0)) return 1;
+    if (ofdm_frontend_acq_accept(0.78f, 0.45f, 0)) return 1;
     return 0;
 }

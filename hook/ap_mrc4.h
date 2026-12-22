@@ -475,7 +475,11 @@ static inline void ap_mrc4_frame(ap_mrc4_t *m, const uint32_t *ring_base, uint32
 {
     const uint32_t half = adv >> 1;
     if (!m->have) joined = 0u;
+#if defined(TG_TUNE_LAYOUT) && TG_TUNE_LAYOUT == 2
     if (!joined) { m->peak1 = 0u; m->have = 0u; }               /* a pause is how the gain changes: drop stale covariance and level */
+#else
+    if (!joined) m->peak1 = 0u;                                 /* a pause is how the gain changes: not the level before it (Goggles 3, as flown) */
+#endif
     const uint32_t o[4] = { m->wr01, m->wr23, m->wi01, m->wi23 };
     ap_mrc4_update(m, ring_base, ring_len, (rd_bytes + half * 8u) % ring_len, adv - half + 3u);
     const uint32_t w[4] = { m->wr01, m->wr23, m->wi01, m->wi23 };

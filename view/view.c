@@ -2093,7 +2093,7 @@ static void probe_channel(int mhz, int auto_band, ofdm_band_t fallback_band, int
 /* 64 frames, 34 ms at 30.72 MS/s: the decoder falls behind by more than 16 (8.5 ms) a few times a second at 60
  * pictures a second on the N3, and each frame dropped for it is 0.53 ms of samples missing from a picture, noise in a
  * band of it (2026-12-21: qdrop 3.9/s, the queue full in 30 of 50 lines). A power of two: rd, wr wrap with it */
-#define FE_Q_SLOTS 64
+#define FE_Q_SLOTS (TG_CAPS_WIDE ? 16 : 64)     /* a power of two; the Goggles 3 as flown (12.5 ms of 0.78 ms frames before a drop) */
 typedef struct {
     ofdm_cf_t       *buf[FE_Q_SLOTS];
 #if defined(__aarch64__)
@@ -2668,7 +2668,8 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
 #endif
         /* Wideband quad diversity uses MRC4 (IQP_F_FOUR) when CP is active, with IQP_F_ANT_SLOW as
          * graceful fallback if CP is absent and HW 27M runs on a single-antenna ring. */
-        const uint32_t div_flag = (eff_bw == 20 || eff_bw == 30 || (!TG_CAPS_WIDE && !TG_CAPS_CP)) ? IQP_F_ANT_SLOW : (IQP_F_FOUR | IQP_F_ANT_SLOW);
+        const uint32_t div_flag = (eff_bw == 20 || eff_bw == 30 || (!TG_CAPS_WIDE && !TG_CAPS_CP)) ? IQP_F_ANT_SLOW
+                                : (IQP_F_FOUR | IQP_F_ANT_SLOW | (TG_CAPS_WIDE && (rx & RX_ANT_FAST) ? IQP_F_MRC_FAST : 0u));     /* (the bit is IQP_F_FAST_GAIN's on the N3) */
 #if TG_TUNE_LAYOUT == 2
         /* Goggles N3: each antenna's start-up calibration, group 2 (5.8 GHz), as the stream finds it: the word with the
          * path mode (low half 0 = calibrated), the delay taps, and the I/Q correction (+0x10: real part high, imaginary
@@ -3000,7 +3001,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
         /* Combined, the receivers' DC offsets come out weighted, and the weights change every 1.6 ms (and the level with the
          * shift, any frame): a DC average over 64 blocks (9.7 ms) lagged each step, and the decoder saw it as a carrier at
          * 0 Hz (2026-12-20 17:22, N3: up to 5 dB over the signal's carriers in the spectrum, at 24 dB gain). 4 blocks: 0.6 ms */
-        rs.dc_k = __atomic_load_n(&g_hud_combined, __ATOMIC_RELAXED) ? 4 : 0;
+        rs.dc_k = !TG_CAPS_WIDE && __atomic_load_n(&g_hud_combined, __ATOMIC_RELAXED) ? 4 : 0;     /* the Goggles 3: 64 blocks as flown */
         fprintf(stderr, "open_ofdm: receiver %s%s%s%s\n", g_rx->name, rx & RX_DC ? ", DC per frame" : "", rx & RX_LOOK_SHORT ? ", looks ahead less" : "",
                 rx & RX_ANT_FAST && cur_div && first_fmt == IQP_FMT_IQ66_27M && !is_hw27 ? ", antenna weights every frame" : "");
         fprintf(stderr, "open_ofdm: tuned %d MHz (%s, %.2f MS/s %s, %s, nco=%d, sw shift %+.0f kHz, gain %d dB, %s antenna %d)\n",
@@ -3436,7 +3437,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
                 int limited_gain_up = 0;
                 ofdm_status_t agc_st;
                 int have_agc_st = 0;
-                if (ng > cur_gain) {
+                if (!TG_CAPS_WIDE && ng > cur_gain) {      /* N3: at most 3 dB up a step; the Goggles 3 as flown */
                     g_rx->status(fe, &agc_st);
                     have_agc_st = 1;
                     ng = agc_limit_gain_step(cur_gain, ng);
@@ -3603,8 +3604,8 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
                                         : (size_t)snprintf(logline + at, sizeof logline - at, " -");
                     /* the goggles' temperatures (°C, the kernel's thermal zones), against the radio stopping after
                      * 8..90 s (2026-12-20) */
-                    if (at < sizeof logline) at += (size_t)snprintf(logline + at, sizeof logline - at, "  temp");
-                    for (int z = 0; z < 24 && at < sizeof logline; z++) {   /* zones, then hwmon sensors */
+                    if (OFDM_N3 && at < sizeof logline) at += (size_t)snprintf(logline + at, sizeof logline - at, "  temp");
+                    for (int z = 0; OFDM_N3 && z < 24 && at < sizeof logline; z++) {   /* zones, then hwmon sensors (N3 only: sysfs reads in this thread) */
                         char tp[64];
                         if (z < 12) snprintf(tp, sizeof tp, "/sys/class/thermal/thermal_zone%d/temp", z);
                         else snprintf(tp, sizeof tp, "/sys/class/hwmon/hwmon%d/temp1_input", z - 12);

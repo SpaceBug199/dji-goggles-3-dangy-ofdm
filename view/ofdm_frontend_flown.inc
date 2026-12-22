@@ -25,6 +25,7 @@
 #endif
 
 #include "ofdm_acq_gate.h"
+#include "board.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -62,6 +63,7 @@
 #define BAD_REL      3.0
 #define BAD_FLOOR    0.085
 static inline double fe_bad_lim(double evm_acc) {
+    if (!OFDM_N3) return (double)BAD_SYM;     /* the Goggles 3: as flown */
     const double rel = evm_acc > 0.0 ? BAD_REL * evm_acc : 0.0;
     return rel > BAD_FLOOR ? BAD_FLOOR : rel > (double)BAD_SYM ? rel : (double)BAD_SYM;
 }
@@ -1521,7 +1523,7 @@ static int fe_acquire(ofdm_frontend_t *fe) {
     fe->acq_hole = (float)best_hr;
     fe->acq_pil  = (float)best_pil;
     fe->acq_d    = best_d;
-    if (!ofdm_frontend_acq_accept((float)best_pil, (float)best_hr)) {
+    if (!ofdm_frontend_acq_accept((float)best_pil, (float)best_hr, OFDM_N3)) {
         fe->acq_from += (uint64_t)(ACQ_SYMS / 2) * OFDM_T;
         return 0;
     }

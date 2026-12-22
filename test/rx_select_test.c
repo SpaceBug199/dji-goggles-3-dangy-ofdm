@@ -26,7 +26,7 @@ static ofdm_settings_t with(const char *text) {
 /* the loop of view.c as flown; 1: the gain was judged */
 static int flown(uint32_t last_peak, uint64_t now, uint64_t *last_agc, int locked, int *gain) {
     int cur_gain = *gain;
-    const uint64_t agc_period = locked ? 1500000u : 300000u;
+    const uint64_t agc_period = locked ? 1500000u : 150000u;
     if ((last_peak >= 1850u && now - *last_agc >= 100000u) || now - *last_agc >= agc_period) {
         *last_agc = now;
         int ng = cur_gain;
@@ -35,7 +35,7 @@ static int flown(uint32_t last_peak, uint64_t now, uint64_t *last_agc, int locke
         else if (last_peak > (locked ? 1550u : 1200u) && cur_gain > RADIO_GAIN_MIN)
             ng = cur_gain - 6;
         else if (last_peak < (locked ? 250u : 200u) && cur_gain < 35)
-            ng = cur_gain + (locked ? 6 : 3);
+            ng = cur_gain + 6;
         if (ng < RADIO_GAIN_MIN) ng = RADIO_GAIN_MIN;
         if (ng > 35) ng = 35;
         *gain = ng;
@@ -61,11 +61,12 @@ int main(void) {
 
     s = with("rx=something\n");                 CHECK(s.rx == 0);
 
-    CHECK(!agc_flown_asks(0u, 299999u));
-    CHECK(agc_flown_asks(0u, 300000u));
-    CHECK(!agc_flown_due(0u, 299999u, 0));
-    CHECK(agc_flown_due(0u, 300000u, 0));
-    CHECK(agc_flown_gain(0u, 0, 0, RADIO_GAIN_MIN, 35) == 3);
+    /* as flown on the Goggles 3 (the N3 does not take this path) */
+    CHECK(!agc_flown_asks(0u, 149999u));
+    CHECK(agc_flown_asks(0u, 150000u));
+    CHECK(!agc_flown_due(0u, 149999u, 0));
+    CHECK(agc_flown_due(0u, 150000u, 0));
+    CHECK(agc_flown_gain(0u, 0, 0, RADIO_GAIN_MIN, 35) == 6);
     CHECK(agc_flown_gain(0u, 1, 0, RADIO_GAIN_MIN, 35) == 6);
     CHECK(agc_flown_due(1850u, 100000u, 0));
     CHECK(agc_flown_gain(1850u, 0, 0, RADIO_GAIN_MIN, 35) == -9);

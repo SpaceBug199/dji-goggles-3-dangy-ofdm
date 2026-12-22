@@ -734,7 +734,7 @@ static int take_frame(unsigned bytes) {
     } else if (read_exact(f->u.bytes, bytes) < 0) return -1;
     if (f->u.h.magic != IQP_MAGIC || iqp_payload_bytes(f->u.h.fmt & IQP_FMT_MASK, f->u.h.n) + sizeof f->u.h > bytes) return -1;
     if (R.epoch_wait && --R.epoch_wait == 0) { R.epoch++; R.gain_in = R.gain_now; }
-    f->led = (R.first.a[3] & IQP_F_FAST_GAIN) && f->u.h.shift >= IQP_GAIN_LEAST;
+    f->led = !OFDM_N3 ? 0 : (R.first.a[3] & IQP_F_FAST_GAIN) && f->u.h.shift >= IQP_GAIN_LEAST;     /* (Goggles 3: the bit is IQP_F_MRC_FAST) */
     if (f->led) {
         const int db = (int)f->u.h.shift - IQP_GAIN_ZERO;
         if (db != R.gain_in) { R.gain_in = db; R.epoch++; pthread_mutex_lock(&R.mu); R.st.gains++; pthread_mutex_unlock(&R.mu); }
@@ -749,8 +749,8 @@ static int take_frame(unsigned bytes) {
     if (take) { }
     else if (full) __atomic_fetch_add(&R.st.overruns, 1u, __ATOMIC_RELAXED);
     else {
-        __atomic_store_n(&R.wr, wr + 1u, __ATOMIC_RELEASE);
-        if (__atomic_load_n(&R.waiters, __ATOMIC_ACQUIRE)) {
+        __atomic_store_n(&R.wr, wr + 1u, __ATOMIC_SEQ_CST);      /* seq_cst both: a waiter that counts itself in after the store is seen */
+        if (__atomic_load_n(&R.waiters, __ATOMIC_SEQ_CST)) {
             pthread_mutex_lock(&R.mu);
             pthread_cond_signal(&R.cv);
             pthread_mutex_unlock(&R.mu);

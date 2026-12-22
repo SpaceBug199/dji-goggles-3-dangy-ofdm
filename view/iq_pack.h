@@ -29,6 +29,7 @@
 #ifndef IQP_NO_STDINT   /* -nostdinc builds typedef the uintN_t names themselves */
 #include <stdint.h>
 #include "../gen/tg_open_ofdm_contract.h"
+#include "board.h"
 #endif
 
 /* What the hook answers a ping with: which requests it knows. 0: those before the fields in a stream request (headband.h),
@@ -275,11 +276,12 @@ static inline uint32_t iqp_pick_shift(uint32_t fmt, uint32_t peak, uint32_t cur)
     const int ofdm88 = (fmt == IQP_FMT_IQ88_27M);
     const int ofdm66 = (fmt == IQP_FMT_IQ66_27M);
     const int ofdm44 = (fmt == IQP_FMT_IQ44_20M || fmt == IQP_FMT_IQ44_30M || fmt == IQP_FMT_IQ44_27M);
-    const uint32_t hi  = ofdm88 ? 105u : ofdm66 ? 44u : ofdm44 ? 12u : (fmt == IQP_FMT_IQ44) ? 6u : 40u;
+    /* (the Goggles 3 keeps the target it flew with: 19, hysteresis hi/4; OFDM_N3 board.h) */
+    const uint32_t hi  = ofdm88 ? 105u : ofdm66 ? 44u : ofdm44 ? (OFDM_N3 ? 12u : 19u) : (fmt == IQP_FMT_IQ44) ? 6u : 40u;
     const uint32_t lo  = ofdm88 ? 42u  : ofdm66 ? 18u : ofdm44 ? hi / 2u : hi / 3u;
     const uint32_t max = ofdm88 ? IQP_SHIFT_MAX_IQ88 : ofdm66 ? IQP_SHIFT_MAX_IQ66
                        : (fmt == IQP_FMT_IQ44 || ofdm44) ? IQP_SHIFT_MAX_IQ44 : IQP_SHIFT_MAX_PHASE8;
-    const uint32_t hi_hyst = hi + (ofdm88 ? hi / 6u : ofdm44 ? 2u : hi / 4u);
+    const uint32_t hi_hyst = hi + (ofdm88 ? hi / 6u : (ofdm44 && OFDM_N3) ? 2u : hi / 4u);
     const uint32_t min_s = ofdm66 ? 2u : 0u;
     if (cur >= min_s && cur <= max) {
         const uint32_t v = peak >> cur;
