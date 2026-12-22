@@ -9,7 +9,7 @@
  * and the spur around it at +45 dB sit at carrier -5 instead of -1, near the middle of the carriers that never carry data
  * (-11..+3): 9 carriers from the first data carrier above instead of 5, 7 from the one below instead of 11
  * (test/lo_offset_test.c). dev.conf lo_offset=0 puts it back, -79 puts it in the very middle (view/load.h). */
-#define OFDM_LO_OFFSET_4ANT (-105)
+#define OFDM_LO_OFFSET_4ANT 0            /* -105: spur 4 carriers further out; default once flown */
 
 enum { OFDM_ENGINE_E3T, OFDM_ENGINE_DSP /* 2 antennas */, OFDM_ENGINE_DSP4 /* 4 antennas */,
        OFDM_ENGINE_DSP4U /* 4 antennas, earlynerd's firmware of 67d9f44 unchanged (ant4u/) */ };
