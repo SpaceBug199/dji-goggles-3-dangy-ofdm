@@ -45,10 +45,16 @@ static int harm_level(float h) {
 /* OFDM_CONCEAL_CELLS: the harm of the cells in doubt, as ofdm_blocks.h ofdm_luma_damage reckons it, times OC_CELL_X / 8 */
 OC_TUNE int OC_CELL_X = 8;
 OC_TUNE int OC_CELL_SIGN = 0;     /* 1: a cell in doubt may have a wrong sign too (most are near a level line) */
+/* the highest grade (OFDM_SYMBOL_*) of n cells. A block lies in one symbol, or in two that follow each other, so its first
+ * and last cell would tell; but a single cell may have a higher one too (bad_carriers.h) */
+static int top_grade(const uint8_t *b, int n) {
+    uint8_t o = 0;
+    for (int i = 0; i < n; i++) o = b[i] > o ? b[i] : o;
+    return o >> OFDM_SYMBOL_SHIFT;
+}
 static int luma_level(const ofdm_conceal_t *c, const uint8_t *b, int lc) {
-    if (c->kind == OFDM_CONCEAL_SYMBOLS || c->kind == OFDM_CONCEAL_CELLS) {      /* a block lies in one symbol, or in two that follow each other */
-        const int p = b[0] >> OFDM_SYMBOL_SHIFT, q = b[lc - 1] >> OFDM_SYMBOL_SHIFT;
-        const int s = p > q ? p : q;
+    if (c->kind == OFDM_CONCEAL_SYMBOLS || c->kind == OFDM_CONCEAL_CELLS) {
+        const int s = top_grade(b, lc);
         if (c->kind == OFDM_CONCEAL_SYMBOLS) return s;
         const int h = harm_level(ofdm_luma_damage(b, lc, OC_CELL_SIGN) * (float)OC_CELL_X * 0.125f);
         return s > h ? s : h;
@@ -57,8 +63,7 @@ static int luma_level(const ofdm_conceal_t *c, const uint8_t *b, int lc) {
 }
 static int colour_level(const ofdm_conceal_t *c, const uint8_t *b, int cc) {
     if (c->kind == OFDM_CONCEAL_SYMBOLS || c->kind == OFDM_CONCEAL_CELLS) {
-        const int p = b[0] >> OFDM_SYMBOL_SHIFT, q = b[2 * cc - 1] >> OFDM_SYMBOL_SHIFT;
-        const int s = p > q ? p : q;
+        const int s = top_grade(b, 2 * cc);
         if (c->kind == OFDM_CONCEAL_SYMBOLS) return s;
         const float x = ofdm_chroma_damage(b, cc, OC_CELL_SIGN), y = ofdm_chroma_damage(b + cc, cc, OC_CELL_SIGN);
         const int h = harm_level((x > y ? x : y) * (float)OC_CELL_X * 0.125f);
@@ -71,15 +76,13 @@ static int colour_level(const ofdm_conceal_t *c, const uint8_t *b, int cc) {
 /* the highest level a block of the row may have */
 static int row_level(const uint8_t *cells, size_t n, int kind) {
     uint8_t o = 0;
-    if (kind == OFDM_CONCEAL_SYMBOLS) {                     /* the same for all of a symbol, and each has some 800 cells */
-        for (size_t i = 0; i < n; i += 400) if (cells[i] > o) o = cells[i];
-        return (cells[n - 1] > o ? cells[n - 1] : o) >> OFDM_SYMBOL_SHIFT;
-    }
+    /* the grade is the same for all of a symbol, but single cells may have a higher one (bad_carriers.h): all are looked at */
+    if (kind == OFDM_CONCEAL_SYMBOLS) return top_grade(cells, (int)n);
     if (kind == OFDM_CONCEAL_CELLS) {                       /* (a cell's doubt can be anywhere: then all levels are possible) */
         uint8_t any = 0;
-        for (size_t i = 0; i < n; i++) { any |= cells[i]; if (i % 400 == 0 && cells[i] > o) o = cells[i]; }
+        for (size_t i = 0; i < n; i++) { any |= cells[i]; o = cells[i] > o ? cells[i] : o; }
         if (any & OFDM_DOUBT_CELL) return 7;
-        return (cells[n - 1] > o ? cells[n - 1] : o) >> OFDM_SYMBOL_SHIFT;
+        return o >> OFDM_SYMBOL_SHIFT;
     }
 #if defined(__aarch64__)
     uint8x16_t v = vdupq_n_u8(0);

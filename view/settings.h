@@ -48,6 +48,8 @@ typedef struct {
     int follow_fix; /* with follow or steady: the AP image that corrects each bank by its own pilots after combining */
     int watch_storm; /* dev.conf watch_storm=1: dsp_watch.h starts the stream anew in a restart storm too */
     int fly_keep;    /* dev.conf fly_keep=1: ofdm_dsp_set_fly_keep */
+    int agc_max;     /* dev.conf agc_max=43: the 4-antenna AGC goes no higher (0: its own top, 45 dB) */
+    int carrier_marks; /* dev.conf carrier_marks=0 turns it off: ofdm_dsp_set_carrier_marks (bad_carriers.h) */
     int testmode;   /* dev.conf testmode=1: "What do these do?" also offers Next test and Restart tests */
     int dev;        /* 1 = dev.conf was there */
     int read;       /* 1 = the file was there; else all of this is defaults */

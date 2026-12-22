@@ -43,6 +43,7 @@ typedef struct {
     int skip_ahead;    /* S2_DEMOD_SKIP_AHEAD (default 1) */
     int agc_peaks;     /* S2_DEMOD_AGC_PEAKS (default 1) */
     int gain_hold_db;  /* S2_GAIN_HOLD_OFF or -15..45 */
+    int agc_max_db;    /* 0: the firmware's top (45 dB); else the AGC goes no higher (4 antennas, ant4/ images; S2_DEMOD_AGC_MAX_SHIFT) */
     int iqmc_mode;     /* 2 = neutral/valid=0 (default), 1 = AUTO_IQMC, 0 = leave L1C untouched */
 } s2_stream_opts_t;
 

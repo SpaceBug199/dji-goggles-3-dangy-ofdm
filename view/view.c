@@ -2611,6 +2611,7 @@ static int dsp_option(s2_stream_opts_t *o, const char *name, const char *v) {
         { "--iqmc", &o->iqmc_mode }, { "--track", &o->track }, { "--slip", &o->slip }, { "--level", &o->level },
         { "--catchup", &o->catchup }, { "--keep-shift", &o->keep_shift }, { "--skip-ahead", &o->skip_ahead },
         { "--agc-peaks", &o->agc_peaks }, { "--gain-hold", &o->gain_hold_db },
+        { "--agc-max", &o->agc_max_db },
     };
     for (size_t i = 0; i < sizeof T / sizeof *T; i++) if (!strcmp(name, T[i].name)) { *T[i].to = atoi(v); return 1; }
     if (!strcmp(name, "--lo-offset-khz")) { (void)radio_set_s2_lo_khz(atoi(v)); return 1; }
@@ -2753,6 +2754,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
         if (!dead && !fe) break;
         ofdm_dsp_set_upstream(fe, files->upstream);
         ofdm_dsp_set_fly_keep(fe, set.fly_keep);
+        ofdm_dsp_set_carrier_marks(fe, set.carrier_marks);
         int div_restart = 0;
         if (!dead) {
             lctx.fe = fe;
@@ -2930,8 +2932,17 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                      * twice. ph: symbols with another pilot phase than the one due / times the count was changed */
                     ofdm_dsp_count_t c;
                     ofdm_dsp_count(fe, &c);
+                    /* dcx: places in the symbol found bad in every symbol now (the stripes of broken blocks around the DC
+                     * hole, view/bad_carriers.h) / looks that found some, of the looks in these two seconds */
+                    static uint32_t bc_looks_was, bc_found_was;
+                    uint32_t bc_looks, bc_found;
+                    const int bc_now = ofdm_dsp_bad_carriers(fe, &bc_looks, &bc_found);
+                    char dcx[48];
+                    snprintf(dcx, sizeof dcx, " dcx=%d/%u/%u", bc_now, bc_found - bc_found_was, bc_looks - bc_looks_was);
+                    bc_looks_was = bc_looks;
+                    bc_found_was = bc_found;
                     snprintf(logline, sizeof logline,
-                             "open_ofdm (s2): %dMHz engine=dsp ants=%d rt=%.1f%% chunks/2s=%u rdrop=%u lost=%u skips=%u resets=%u revived=%u locked=%d mode=%s frames=%llu shown=%llu rep=%llu evm=%.1fdB drop=%llu(+%llu) level=%u %s osd=%d/%llu/%llu pwr=%.1fdB ng=%.1f%% pics=%llu/%llu kept=%llu(%llu) gaps=%llu(%llu) twice=%llu ph=%llu/%llu%s\n",
+                             "open_ofdm (s2): %dMHz engine=dsp ants=%d rt=%.1f%% chunks/2s=%u rdrop=%u lost=%u skips=%u resets=%u revived=%u locked=%d mode=%s frames=%llu shown=%llu rep=%llu evm=%.1fdB drop=%llu(+%llu) level=%u %s osd=%d/%llu/%llu pwr=%.1fdB ng=%.1f%% pics=%llu/%llu kept=%llu(%llu) gaps=%llu(%llu) twice=%llu ph=%llu/%llu%s%s\n",
                              freq_mhz, n_ants, sent > 0.0 ? 100.0 * flow.got / sent : 0.0, flow.got / S2_DEMOD_CHUNK_SYMS,
                              rst.ring_drops, flow.lost, flow.skips, flow.resets, revived, st.locked, st.mode ? st.mode->name : "?",
                              (unsigned long long)st.frames, (unsigned long long)shown_f,
@@ -2943,7 +2954,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                              (unsigned long long)(c.saved_pics - cw.saved_pics), (unsigned long long)(c.kept - cw.kept),
                              (unsigned long long)(c.gap_pics - cw.gap_pics), (unsigned long long)(c.filled - cw.filled),
                              (unsigned long long)(c.twice - cw.twice), (unsigned long long)(c.ph_odd - cw.ph_odd),
-                             (unsigned long long)(c.ph_turns - cw.ph_turns), lk);
+                             (unsigned long long)(c.ph_turns - cw.ph_turns), dcx, lk);
                     cw = c;
                     bpwr_sum = 0.0;
                     not_good = 0;
@@ -3260,6 +3271,7 @@ int main(int argc, char **argv) {
     ofdm_settings_t set;
     ofdm_settings_read(TG_PATH_CONFIG "/" OFDM_SETTINGS_FILE, &set);
     const int picked = ofdm_engine_pick(engine, rf_bw != 0, &set);
+    if (set.agc_max > 0 && s2_opts.agc_max_db == 0) s2_opts.agc_max_db = set.agc_max;      /* (--agc-max wins) */
     if (picked != OFDM_ENGINE_E3T) {
         dsp_files_t files = { ap_path, cp_path, use_l1c_lite ? l1c_path : NULL, boot_path, rpc_path, 2, 0 };
         if (picked == OFDM_ENGINE_DSP4) {       /* its own firmware, unless one was given */

@@ -6,6 +6,8 @@
  * engine's receivers in this viewer are other builds of that name, ofdm_rx.h); changed since: the names, and OFDM_RX_DSP
  * at the end, and the count of the picture's symbols (SEQ_*, DSP_SEQ; fe_gap, fe_phase). */
 #include "ofdm_rx_dsp.h"
+#include "bad_carriers.h"
+#include "ofdm_blocks.h"
 #include "ofdm_tables.h"
 #include <math.h>
 #include <stdlib.h>
@@ -451,6 +453,9 @@ struct ofdm_frontend {
     int                seq_on;                          /* 0: as it was (OFDM_SEQ=0 in the environment) */
     int                upstream;                        /* ofdm_dsp_set_upstream */
     int                fly_keep;                        /* ofdm_dsp_set_fly_keep */
+    int                carrier_marks;                   /* ofdm_dsp_set_carrier_marks */
+    bad_carriers_t     bc;                              /* the places in a symbol that come wrong every time (bad_carriers.h) */
+    unsigned           bc_turn;                         /* pictures: which rows bc looks at */
     int                by_pil;                          /* the last packet was of an AP that slices by its pilots (BAD_SYM_PIL) */
     int                seq_left, seq_run, seq_not;      /* SEQ_KEEP; SEQ_FILLs in a row up to this symbol */
     uint64_t           sync_at;                         /* 1 + the last symbol that was SEQ_SYNC; 0: none since the reset */
@@ -472,6 +477,7 @@ struct ofdm_frontend {
 
 static void fe_mode_changed(ofdm_frontend_t *fe) {
     const ofdm_mode_t *m = vm_mode(&fe->vtx_mode);
+    bc_reset(&fe->bc);                                  /* (another mode has other places) */
     fe->cycle = (1u << m->long_every) - 1u;
     fe->shown_mode = m;
     ps_mode(&fe->picture, m);
@@ -504,6 +510,7 @@ static void fe_gap(ofdm_frontend_t *fe, uint32_t n, int ph) {
     for (uint32_t i = 0; i < n; i++) {
         size_t c = (size_t)g_lay.n_cell[(ph + (int)(n - i)) & 3];
         if (c > max - fe->n_cells) c = max - fe->n_cells;
+        bc_symbol(&fe->bc, fe->n_cells);
         memset(fe->cells + fe->n_cells, symbols ? 7 << OFDM_SYMBOL_SHIFT : 0, c);      /* (empty is as bad as can be) */
         fe->n_cells += c;
         fe->filled++;
@@ -578,7 +585,22 @@ static void fe_take_cells(ofdm_frontend_t *fe, int ph, uint8_t doubt) {
     }
     for (; i < n; i++) dst[i] = qc[at[i]] ^ gxc[i];
     if (doubt) for (i = 0; i < n; i++) dst[i] |= doubt;
+    bc_symbol(&fe->bc, fe->n_cells);
+    /* the places that come wrong in every symbol: their blocks are looked at by "Hide broken blocks" (marks 4 and 5) */
+    if (fe->carrier_marks) bc_mark(&fe->bc, dst, n, __atomic_load_n(&fe->doubt, __ATOMIC_RELAXED));
     fe->n_cells += n;
+}
+
+/* One row in four (another four each picture) for bad_carriers.h: its luma blocks, after the row went on its way */
+static void fe_bc_row(ofdm_frontend_t *fe, const ofdm_mode_t *m, int row) {
+    if (m->unit.luma != 22 || ((unsigned)row & 3u) != (fe->bc_turn & 3u)) return;  /* (ofdm_luma_odd knows those only) */
+    const size_t rc = ofdm_mode_row_cells(m), uc = (size_t)ofdm_unit_cells(m->unit);
+    const uint8_t *cells = fe->cells + (size_t)row * rc;
+    for (int u = 0; u < m->units; u++)
+        for (int j = 0; j < 2; j++) {
+            const size_t at = (size_t)u * uc + 22u * (size_t)j;
+            bc_block(&fe->bc, (size_t)row * rc + at, 22, ofdm_luma_odd(m, cells + at));
+        }
 }
 
 static void fe_start_frame(ofdm_frontend_t *fe, uint64_t s, int picture) {
@@ -632,6 +654,8 @@ static void fe_start_frame(ofdm_frontend_t *fe, uint64_t s, int picture) {
     fe->in_frame = 1;
     fe->have_start = 1;
     fe->frame_start = start;
+    if (fe->bc.n_at) { bc_end(&fe->bc); fe->bc_turn++; }
+    bc_begin(&fe->bc);
     fe->n_cells = 0;
     fe->rows_emitted = 0;
     if (fe->on_row) fe->on_row(fe->row_ctx, -1, NULL, 0, vm_mode(&fe->vtx_mode)); /* begins; the one before is over */
@@ -646,6 +670,7 @@ ofdm_frontend_t *ofdm_dsp_create(ofdm_band_t band) {
     fe->ph_next = -1;
     const char *e = getenv("OFDM_SEQ");
     fe->seq_on = !(e && e[0] == '0');
+    fe->carrier_marks = 1;
 
     fe->cells = (uint8_t *)malloc(OFDM_MAX_STREAM);
     fe->kinds.came_n = 64u;
@@ -705,6 +730,15 @@ void ofdm_dsp_set_doubt(ofdm_frontend_t *fe, int on) {
 
 void ofdm_dsp_set_upstream(ofdm_frontend_t *fe, int on) { if (fe) fe->upstream = on != 0; }
 void ofdm_dsp_set_fly_keep(ofdm_frontend_t *fe, int on) { if (fe) fe->fly_keep = on != 0; }
+void ofdm_dsp_set_carrier_marks(ofdm_frontend_t *fe, int on) { if (fe) fe->carrier_marks = on != 0; }
+int  ofdm_dsp_bad_carriers(const ofdm_frontend_t *fe, uint32_t *looks, uint32_t *found) {
+    if (!fe) return 0;
+    if (looks) *looks = fe->bc.looks;
+    if (found) *found = fe->bc.found;
+    int n = 0;
+    for (int p = 0; p < BC_POS; p++) n += fe->bc.bad[p];
+    return n;
+}
 
 void ofdm_dsp_count(const ofdm_frontend_t *fe, ofdm_dsp_count_t *out) { *out = fe->count; }
 
@@ -921,6 +955,7 @@ void ofdm_dsp_push_doubts(ofdm_frontend_t *fe, uint32_t sym_idx, uint8_t ph, uin
             const size_t rc = ofdm_mode_row_cells(m);
             while (fe->rows_emitted < m->rows && fe->n_cells >= (size_t)(fe->rows_emitted + 1) * rc) {
                 fe->on_row(fe->row_ctx, fe->rows_emitted, fe->cells + (size_t)fe->rows_emitted * rc, rc, m);
+                if (fe->carrier_marks) fe_bc_row(fe, m, fe->rows_emitted);
                 fe->rows_emitted++;
             }
         }

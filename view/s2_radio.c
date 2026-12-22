@@ -65,6 +65,7 @@ static s2_stream_opts_t g_s2_opts = {
     .skip_ahead   = 1,
     .agc_peaks    = 1,
     .gain_hold_db = S2_GAIN_HOLD_OFF,
+    .agc_max_db   = 0,
     .iqmc_mode    = 2,  /* neutral words (valid=0): avoids AUTO_IQMC corrupting L1C_CAL_RESULT (-10..12 dB EVM!) */
 };
 
@@ -730,6 +731,9 @@ int s2_radio_start(int two_ant, int auto_fe) {
     uint32_t a3 = (24u << 16) | 1056u;
     if (do_hold) {
         a3 |= ((uint32_t)(uint8_t)(int8_t)g_s2_opts.gain_hold_db) << S2_DEMOD_HOLD_SHIFT;
+    } else if (g_s2_opts.agc_max_db > 0 && g_s2_opts.agc_max_db < 45) {
+        /* the same bits without S2_DEMOD_GAIN_HOLD: the AGC's top (ant4/ images; the others never read them then) */
+        a3 |= ((uint32_t)(uint8_t)(int8_t)g_s2_opts.agc_max_db) << S2_DEMOD_HOLD_SHIFT;
     }
     struct s2_usb_rsp rsp;
     if (s2_rpc(g_s2.fd, S2_USB_OP_DEMOD_STREAM, a0, 1u, 0xfffffffeu, a3, &rsp, NULL, 0u) != 0 ||

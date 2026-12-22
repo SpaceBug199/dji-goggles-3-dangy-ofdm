@@ -65,6 +65,8 @@ everything is as released. A key in `dev.conf` also wins over the same key of th
 | `panel_rows` | `0`, `1` | With Panel at camera rate: the panel reads its rows faster. Simulated |
 | `direct` | `0`, `1` | Writes every row into the shown picture. Bench only |
 | `gain` | dB (`12`) | The receiver's gain at the start and for the scan |
+| `agc_max` | dB (`43`), default the firmware's top, 45 | DSP 4 antennas: the AGC goes no higher. At +45 dB the carriers around the DC hole can come wrong in every symbol: diagonal stripes of broken blocks. Never run on the radio |
+| `carrier_marks` | `1`, `0` | DSP 4 antennas, "Hide": places in the symbol where impossibly coded blocks pile up are learned from the pictures, and their cells are marked so that Hide replaces their blocks. The log's `dcx=` says how many places, looks that found some / looks |
 | `hide`, `conceal` | `0`, `1` (`conceal` also `2`) | Glitch cleanup's two halves, over the menu's choice |
 | `lost` | `0`, `1` | SIGNAL LOST apart from Warnings |
 | `rec_switch` | `1`, `0` | `0`: the OSD's `&0`..`&9` start nothing and are drawn |

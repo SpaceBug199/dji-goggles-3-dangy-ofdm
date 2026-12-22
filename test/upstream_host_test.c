@@ -2,7 +2,7 @@
 /* "DSP 4 antennas (upstream)", earlynerd's firmware of 67d9f44, and ours of e607670 (ant4/): their packets carry the share on
  * the axes (flag 0x20), which the view reads. With ours (the flag without ofdm_dsp_set_upstream) the limits of his e607670
  * apply (BAD_SYM_PIL, BAD_SEQ_PIL); the pictures of a good signal are the same.
- * cc -Wall -Wextra -Iview -Igen -o t test/upstream_host_test.c view/ofdm_datalink.c view/ofdm_tables.c -lm && ./t */
+ * cc -Wall -Wextra -Iview -Igen -o t test/upstream_host_test.c view/ofdm_datalink.c view/ofdm_tables.c view/ofdm_blocks.c -lm && ./t */
 #include "../view/ofdm_rx_dsp.c"
 #include <stdio.h>
 
