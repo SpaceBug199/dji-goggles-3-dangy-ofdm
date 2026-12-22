@@ -96,6 +96,7 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     s->watch_storm = 0;
     s->fly_keep = 0;
     s->carrier_marks = 1;
+    s->hide_odd = 0;
     s->agc_max = 0;
     s->steady = 0;
     s->follow_fix = 0;
@@ -133,6 +134,7 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     FLAG("watch_storm", watch_storm);
     FLAG("fly_keep", fly_keep);
     FLAG("carrier_marks", carrier_marks);
+    FLAG("hide_odd", hide_odd);
     if (get(&c, "agc_max", v, sizeof v)) s->agc_max = atoi(v);
     FLAG("testmode", testmode);
     PICK("aspect", aspect, ASPECT);

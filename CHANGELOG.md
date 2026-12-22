@@ -5,6 +5,13 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 
 ## [Unreleased] – v0.2.3 (draft)
 
+- **Hide by impossibly coded blocks** for recordings without the receiver's marks: `cells video --hide --odd-rows`
+  raises the doubt of every block of a row that has blocks coded as no encoder does (2 such blocks: level 3, 3 or more:
+  level 4), so that Hide also replaces the row's other broken blocks. Long range 2 (OFDM_0042) against the HDZero
+  Goggle 2's recording of the same flight: pictures more than 2 % broken 2069 → 630 of 12582, broken area 2.27 → 1.64 %,
+  about what Hide with the DSP engine's own marks gives (1.61 %, the marks rebuilt from the log). On the goggles it is
+  `dev.conf hide_odd=1`, off: on top of those marks it did not help (1.61 → 1.66 %).
+
 - **DJI's camera view (double tap) works while OpenOFDM runs**: the tap that opens it waits until OpenOFDM has given the
   screen up (panel back at its own rate, video plane released, HUD hidden); reception and lossless recording go on
   behind it. The tap that closes it brings the picture and the HUD back. Before, the view took the plane OpenOFDM
