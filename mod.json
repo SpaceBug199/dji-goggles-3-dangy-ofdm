@@ -48,7 +48,8 @@
         "max": 65536
       },
       "l1c_ofdm4.bin": { "src": "ant4/hook/l1c_ofdm.c", "ld": "ant4/hook/l1c_ofdm.ld", "max": 65536 },
-      "l1c_ofdm4u.bin": { "src": "ant4u/hook/l1c_ofdm.c", "ld": "ant4u/hook/l1c_ofdm.ld", "max": 65536 }
+      "l1c_ofdm4u.bin": { "src": "ant4u/hook/l1c_ofdm.c", "ld": "ant4u/hook/l1c_ofdm.ld", "max": 65536 },
+      "l1c_ofdm4n.bin": { "src": "ant4u/hook/l1c_ofdm.c", "ld": "ant4u/hook/l1c_ofdm.ld", "max": 65536, "cflags": ["-DS2_BOARD_N3"] }
     }
   },
   "config": {

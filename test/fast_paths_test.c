@@ -43,7 +43,15 @@ static int stretch(void) {
         for (size_t i = 0; i < sizeof suv; i++) suv[i] = (uint8_t)rnd();
         memset(dy, 7, sizeof dy); memset(duv, 7, sizeof duv);
         nv12_upscale(sy, suv, 1024, 960, 8, dy, duv, 2048, 1920, dh);
-        for (int l = 0; l <= 16; l++) for (int x = 0; x < 2048; x++) bad += dy[l * 2048 + x] != (l < dh && x < 1920 ? sy[l * 8 / dh * 1024 + x / 2] : 7);
+        for (int l = 0; l <= 16; l++) for (int x = 0; x < 2048; x++) {
+            const int mid = dh * 2 == 8 * 3 && l < dh && l % 3 == 1;
+            const int s0 = l / 3 * 2;
+            const int src = dh * 2 == 8 * 3 ? s0 + (l % 3 == 2) : l * 8 / dh;
+            const int want = !(l < dh && x < 1920) ? 7 : mid
+                             ? (sy[s0 * 1024 + x / 2] + sy[(s0 + 1) * 1024 + x / 2] + 1) >> 1
+                             : sy[src * 1024 + x / 2];
+            bad += dy[l * 2048 + x] != want;
+        }
         for (int l = 0; l <= 8; l++) for (int x = 0; x < 2048; x++)
             bad += duv[l * 2048 + x] != (l < dh / 2 && x < 1920 ? suv[l * 8 / dh * 1024 + x / 4 * 2 + (x & 1)] : 7);
     }

@@ -600,6 +600,10 @@ static void g3h_bake_shadow(const uint32_t *fg, uint32_t *out, uint8_t *a_tmp, u
 static void g3h_fmt_db(int32_t db, char out[16])
 {
     char *p = out;
+    if (db <= -1000) {                  /* HUD_DB_NONE: no level measured */
+        *p++ = '-'; *p++ = '-'; *p++ = ' '; *p++ = 'd'; *p++ = 'B'; *p = '\0';
+        return;
+    }
     if (db < 0) { *p++ = '-'; db = -db; }
     if (db >= 100) *p++ = (char)('0' + ((db / 100) % 10));
     if (db >= 10)  *p++ = (char)('0' + ((db / 10) % 10));

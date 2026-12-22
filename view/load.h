@@ -24,6 +24,8 @@ int radio_s2_lo_khz(void);
 int radio_load_s2(const char *ap_path, const char *cp_path, const volatile int *stop);
 /* Standalone L1C AMT Lite boot (ap_ofdm.bin + l1c_ofdm.bin + optional cp_ofdm.bin, zero stock l1c/cp). */
 int radio_load_s2_lite_cp(const char *ap_path, const char *l1c_path, const char *cp_path, const volatile int *stop);
+/* Goggles N3 only: the 4-antenna firmware, l1c_path an image built with -DS2_BOARD_N3 (the others are the Goggles 3's) */
+int radio_load_s2_n3(const char *ap_path, const char *l1c_path, const char *cp_path, const volatile int *stop);
 int radio_load_s2_lite(const char *ap_path, const char *l1c_path, const volatile int *stop);
 /* Restarts the radio as the goggles do it themselves; wait: until it is back. */
 int radio_stock(int wait);

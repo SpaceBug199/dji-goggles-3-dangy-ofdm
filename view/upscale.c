@@ -41,6 +41,25 @@ static void row_x2(const uint8_t *s, uint8_t *d, uint8_t *e, int sw, int pairs) 
     }
 }
 
+static void row_x2_mid(const uint8_t *s0, const uint8_t *s1, uint8_t *d, int sw) {
+    int x = 0;
+#ifdef HAVE_NEON
+    for (; x + 32 <= sw; x += 32) {
+        const uint8x16_t a = vrhaddq_u8(vld1q_u8(s0 + x), vld1q_u8(s1 + x));
+        const uint8x16_t b = vrhaddq_u8(vld1q_u8(s0 + x + 16), vld1q_u8(s1 + x + 16));
+        const uint8x16x2_t z = vzipq_u8(a, a), w = vzipq_u8(b, b);
+        vst1q_u8(d + 2 * x, z.val[0]);
+        vst1q_u8(d + 2 * x + 16, z.val[1]);
+        vst1q_u8(d + 2 * x + 32, w.val[0]);
+        vst1q_u8(d + 2 * x + 48, w.val[1]);
+    }
+#endif
+    for (; x < sw; x++) {
+        const uint8_t m = (uint8_t)(((unsigned)s0[x] + (unsigned)s1[x] + 1u) >> 1);
+        d[2 * x] = d[2 * x + 1] = m;
+    }
+}
+
 /* Column maps for the general case, built once per size */
 static int      g_map_sw, g_map_dw;
 static uint16_t g_xmap[1920];       /* luma: destination x -> source x */
@@ -92,8 +111,14 @@ void nv12_upscale_planes(const uint8_t *sy, int sstride, int sw, int sh, uint8_t
     const int x2 = (dw == 2 * sw);
     if (!x2) build_maps(sw, dw);
 
-    /* A repeated row is scaled again from the (cached) source instead of copied back out of display memory */
-    for (int y = 0; dy && y < dh; y++) {
+    if (x2 && dy && (sh & 1) == 0 && dh * 2 == sh * 3) {
+        for (int srow = 0, drow = 0; srow < sh; srow += 2, drow += 3) {
+            const uint8_t *s0 = sy + (long)srow * sstride, *s1 = s0 + sstride;
+            row_x2(s0, dy + (long)drow * dstride, NULL, sw, 0);
+            row_x2_mid(s0, s1, dy + (long)(drow + 1) * dstride, sw);
+            row_x2(s1, dy + (long)(drow + 2) * dstride, NULL, sw, 0);
+        }
+    } else for (int y = 0; dy && y < dh; y++) {
         const int src = (int)(((long)y * sh) / dh);
         uint8_t *d = dy + (long)y * dstride;
         const uint8_t *s = sy + (long)src * sstride;

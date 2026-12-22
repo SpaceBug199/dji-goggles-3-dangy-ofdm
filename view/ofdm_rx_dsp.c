@@ -448,6 +448,9 @@ struct ofdm_frontend {
     uint64_t           sync_at;                         /* 1 + the last symbol that was SEQ_SYNC; 0: none since the reset */
     int                ph_next, ph_odd, ph_odd_n;       /* the pilot phase due, -1: not known; another one and how often */
     int                kept, filled;                    /* this picture: symbols the old rule would have left out; that never came */
+    int                skipped;                         /* this picture: symbols in its range that fe_takes() refused */
+    uint16_t           skipped_at[24];                  /* the first of them, counted from the picture's start */
+    uint32_t           full_pics;                       /* complete pictures, to log one now and then for comparison */
     ofdm_dsp_count_t   count;
 
     sym_kinds_t        kinds;
@@ -617,6 +620,7 @@ static void fe_start_frame(ofdm_frontend_t *fe, uint64_t s, int picture) {
     fe->frame_sched = due;
     fe->frame_syms = fe->frame_bad = fe->frame_noise = 0;
     fe->kept = fe->filled = 0;
+    fe->skipped = 0;
     fe->picture.run = 0;
     fe->picture.header = seen;
     if (fe->in_frame) fe->dropped++;
@@ -847,6 +851,9 @@ void ofdm_dsp_push(ofdm_frontend_t *fe, uint32_t sym_idx, uint8_t ph, uint8_t fl
         if (s >= fe->frame_start + (uint64_t)fe->picture.from &&
             fe_takes(fe, s, sh, at_p, fill)) {
             fe_take_cells(fe, cell_ph, fe_marks(__atomic_load_n(&fe->doubt, __ATOMIC_RELAXED), err));
+        } else {
+            if (fe->skipped < 24) fe->skipped_at[fe->skipped] = (uint16_t)(s - fe->frame_start);
+            fe->skipped++;
         }
 
         if (fe->on_row && !is_undecoded_mode(&fe->dl.osd)) {
@@ -860,7 +867,18 @@ void ofdm_dsp_push(ofdm_frontend_t *fe, uint32_t sym_idx, uint8_t ph, uint8_t fl
         if (fe->n_cells >= ofdm_mode_stream(m) || s >= fe->frame_start + (uint64_t)m->frame + OFDM_TAIL_END + 1u) {
             fe->in_frame = 0;
             const size_t full = ofdm_mode_stream(m);
-            if (fe->n_cells < full) fe->count.short_pics++;
+            /* where the symbols without cells are: one short picture in 64 into the log, one complete one in 512 */
+            const int cut = fe->n_cells < full;
+            if (cut ? fe->count.short_pics++ % 64u == 0u : fe->full_pics++ % 512u == 0u) {
+                char at[160];
+                int o = 0;
+                at[0] = 0;
+                for (int i = 0; i < fe->skipped && i < 24; i++) o += snprintf(at + o, sizeof at - (size_t)o, " %u", fe->skipped_at[i]);
+                fprintf(stderr, "open_ofdm (s2): %s picture: %zu of %zu cells missing, ended at symbol %d (frame %d), "
+                        "%d symbols not taken (picture from %d, found %d) at%s\n", cut ? "short" : "full",
+                        full - (fe->n_cells < full ? fe->n_cells : full), full, (int)(s - fe->frame_start),
+                        m->frame, fe->skipped, m->picture_from, fe->picture.from, at);
+            }
             if (fe->n_cells + ofdm_mode_row_cells(m) < full) fe->count.lost_pics++;
             if (fe->kept) { fe->count.saved_pics++; fe->count.kept += (uint64_t)fe->kept; }
             if (fe->filled) { fe->count.gap_pics++; fe->count.filled += (uint64_t)fe->filled; }

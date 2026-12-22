@@ -19,6 +19,14 @@
 #define RC_POLL_LIMIT 100u
 #define RC_DONE (1u << 5)
 
+/* Board differences. Port numbers in this file are logical: port 0 = antennas 0/1. */
+#if defined(S2_BOARD_N3)
+#include "rfic_n3.h"
+#define RF_SPI_PORT(port) RF_N3_SPI_PORT(port)
+#else
+#define RF_SPI_PORT(port) (port)
+#endif
+
 struct reg16_pair {
     uint16_t off;
     uint16_t val;
@@ -182,8 +190,8 @@ struct spi_port {
 
 static struct spi_port init_port(uint32_t port)
 {
-    uint32_t addr = RFIC_SPI_BASE + RFIC_SPI_STRIDE * port;
-    uint32_t companion = RFIC_SPI_COMPANION + RFIC_SPI_COMPANION_STRIDE * port;
+    uint32_t addr = RFIC_SPI_BASE + RFIC_SPI_STRIDE * RF_SPI_PORT(port);
+    uint32_t companion = RFIC_SPI_COMPANION + RFIC_SPI_COMPANION_STRIDE * RF_SPI_PORT(port);
     struct spi_port spi = { addr, (companion >> 8) << 1 };
 
     S2_REG32(addr + 0x10u) = SPI_CFG_WRITE;
@@ -423,10 +431,35 @@ static enum s2_amt_lite_status rfic_start_port(uint32_t port, uint32_t pair_mask
         g_rfic_awake[port] = 1;
     }
 
+    /* Frequency-dependent words. The N3 reads them from its table; the Goggles 3
+     * build keeps the fixed values. */
+#if defined(S2_BOARD_N3)
+    const struct rf_n3_words n3 = rf_n3_words(tune->nf);
+#define RF_WORDS const
+#define W_B1_46  n3.b1_46
+#define W_B1_40  n3.b1_40
+#define W_B74_41 n3.b74_41
+#define W_B5_41  n3.b5_41
+#define W_B6_41  n3.b6_41
+#define W_B56_47 n3.b56_47
+#define W_B9_45  n3.b9_45
+#define W_B2_45  n3.b2_45
+#else
+#define RF_WORDS static const
+#define W_B1_46  0x4682u
+#define W_B1_40  0x4005u
+#define W_B74_41 0x4103u
+#define W_B5_41  0x4104u
+#define W_B6_41  0x4104u
+#define W_B56_47 0x4704u
+#define W_B9_45  0x4565u
+#define W_B2_45  0x4525u
+#endif
+
     /* 1. Band 4 PLL, VCO & LO distribution enable (stock L1C 0x7301a918: bank 1 0x47=0x1f, 0x54=0x1f;
      *    live 0x5200e804..0x5200e83c). Without 0x47/0x54=0x1f, rfic_cold_init leaves 0x54=0x00! */
-    static const uint16_t pll_pre[] = {
-        0x7c01u, 0x471fu, 0x541fu, 0x4682u, 0x583cu, 0x4005u, 0x4800u, 0x5627u, 0x5cbbu, 0x4952u,
+    RF_WORDS uint16_t pll_pre[] = {
+        0x7c01u, 0x471fu, 0x541fu, W_B1_46, 0x583cu, W_B1_40, 0x4800u, 0x5627u, 0x5cbbu, 0x4952u,
         0x7c00u, 0x0000u,
     };
     for (size_t i = 0u; i < sizeof(pll_pre) / sizeof(pll_pre[0]); i++) {
@@ -458,11 +491,11 @@ static enum s2_amt_lite_status rfic_start_port(uint32_t port, uint32_t pair_mask
 
     /* 2. Enable RFIC RX LNA/mixer/TIA banks 4..7 (stock L1C 0x7301a63e + table 0x46cc4:
      *    Band 4 RX banks 5 & 6 use 0x41=0x04, 0x47=0x04 at 5.8-5.9 GHz) */
-    static const uint16_t rx_fe[] = {
-        0x7c07u, 0x4103u, 0x4764u,
-        0x7c04u, 0x4103u, 0x4764u,
-        0x7c05u, 0x4104u, 0x4704u,
-        0x7c06u, 0x4104u, 0x4704u,
+    RF_WORDS uint16_t rx_fe[] = {
+        0x7c07u, W_B74_41, 0x4764u,
+        0x7c04u, W_B74_41, 0x4764u,
+        0x7c05u, W_B5_41, W_B56_47,
+        0x7c06u, W_B6_41, W_B56_47,
         0x7c00u,
     };
     for (size_t i = 0u; i < sizeof(rx_fe) / sizeof(rx_fe[0]); i++) {
@@ -515,9 +548,9 @@ static enum s2_amt_lite_status rfic_start_port(uint32_t port, uint32_t pair_mask
     }
 
     /* 5. Enable Band 4 5.8 GHz RX LNA resonator banks 9 & 2 (live RX-only 0x5200e948..0x5200e974) */
-    static const uint16_t rx_lna_5g[] = {
-        0x7c09u, 0x4565u, 0x4101u,
-        0x7c02u, 0x4525u, 0x4101u,
+    RF_WORDS uint16_t rx_lna_5g[] = {
+        0x7c09u, W_B9_45, 0x4101u,
+        0x7c02u, W_B2_45, 0x4101u,
         0x7c03u, 0x4500u, 0x4100u,
         0x7c08u, 0x4500u, 0x4100u,
         0x7c00u,

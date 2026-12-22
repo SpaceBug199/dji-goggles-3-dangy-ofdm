@@ -61,7 +61,7 @@ int  radio_hooked(void);                /* only looks */
 int  radio_park(int wait_ms, const volatile int *stop);     /* just after its start: its search away from O4's channels */
 int  radio_ready(void);                 /* the hook, and the firmware's tables are filled in */
 int  radio_tune(int mhz);               /* only while not streaming */
-int  radio_n3_hw27(int mode);          /* Goggles N3, after radio_n3_filter found them: bit 0 L1C 27 MS/s, bit 1 its +500 kHz NCO; 0 or -1 */
+int  radio_n3_hw27(int mode);          /* Experimental N3 L1C rate/NCO patch; combined mode unverified; 0 or -1 */
 int  radio_n3_filter(int wide);         /* Goggles N3: 1 changed, 0 already so, -1 not found or failed; not while streaming */
 int  radio_poke(uint32_t addr, uint32_t v);    /* a word written by the hook, only while not streaming */
 int  radio_peek(uint32_t addr, uint32_t *v);   /* a word of the radio's memory, only while not streaming */
@@ -73,6 +73,9 @@ int  radio_start(int antennas, uint32_t flags);     /* RADIO_ALL, or 1, 2, 4 or 
 #define RADIO_GAIN_MAX  40
 #define RADIO_GAIN_NONE 1000
 void radio_gain(int db);
+#if TG_TUNE_LAYOUT == 2
+void radio_gain4(int base_db, const int ant_db[4]); /* N3 test path: independent RF gain per antenna */
+#endif
 void radio_doubt(int ant);              /* N3 one antenna: this one counts 12 dB less in the hook's choice (-1 none), from the next request */
 void radio_gain_again(int db);          /* with a new window even if it is the gain last asked for: the radio has changed it since */
 /* The oldest frame not taken yet (NULL after timeout_ms); valid until radio_done(). */

@@ -139,7 +139,8 @@ void hud_params(const hud_in_t *in, const ofdm_settings_t *set, hud_shown_t *sho
         return;
     }
     out->cvbs_ok = 1;
-    settle(&shown->db, in->signal_db, 1);
+    if (in->signal_db == HUD_DB_NONE) shown->db = HUD_DB_NONE;
+    else settle(&shown->db, in->signal_db, 1);
     settle(&shown->evm10, in->evm_db_x10, 10);
     out->sig_db = shown->db;
     int bars = shown->evm10 < -165 ? 4 : shown->evm10 < -135 ? 3 : shown->evm10 < -105 ? 2 : 1;
@@ -155,7 +156,7 @@ void hud_params(const hud_in_t *in, const ofdm_settings_t *set, hud_shown_t *sho
             if (in->ant_pwr[a] > active_pwr) active_pwr = in->ant_pwr[a];
         }
     }
-    if (meters && active_pwr > 0u) {
+    if (meters && active_pwr > 0u && shown->db != HUD_DB_NONE) {
         for (int a = 0; a < 4; a++) {
             if ((in->ants >> a) & 1u) continue;
             if (in->ant_pwr[a] == 0u) { out->bars[ROW[a]] = 0; continue; }

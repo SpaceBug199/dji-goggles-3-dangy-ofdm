@@ -11,7 +11,7 @@
 #include "fe27_live.h"
 
 #define FE27_D(a)       (*(volatile uint32_t *)(uintptr_t)(DSP_DMEM_GLOBAL + (a)))
-#define FE27_DC_SHIFT   7u
+#define FE27_DC_SHIFT   4u      /* 16 blocks x 50 us = 0.8 ms: tracks changing MRC weights without DC lag */
 
 static struct {
     uint32_t on;                /* DSP_CTL_FE27 1; 0 again after a failure */

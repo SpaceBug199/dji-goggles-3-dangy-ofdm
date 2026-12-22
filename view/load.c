@@ -19,6 +19,7 @@
 #include "tg_contract.h"
 #include "../gen/tg_open_ofdm_contract.h"
 #include "../hook/cp_offload.h"
+#include "s2_gate.h"
 
 #define START_RETRY_NO_CP (-2)
 
@@ -625,7 +626,7 @@ out:
 }
 
 int radio_load_s2(const char *ap_path, const char *cp_path, const volatile int *stop) {
-    if (!TG_CAPS_S2) return fail("the on-chip engine is not available on these goggles");
+    if (!OPENOFDM_G3_S2_ENGINE_SUPPORTED) return fail("the on-chip engine is not available on these goggles");
     size_t ap_n = 0, cp_n = 0;
     uint8_t *ap = slurp(ap_path, 163840u, &ap_n);
     uint8_t *cp = ap ? slurp(cp_path, 65536u, &cp_n) : NULL;
@@ -743,9 +744,8 @@ out:
     return r;
 }
 
-int radio_load_s2_lite_cp(const char *ap_path, const char *l1c_path, const char *cp_path,
-                          const volatile int *stop) {
-    if (!TG_CAPS_S2) return fail("the on-chip engine is not available on these goggles");
+static int load_s2_lite(const char *ap_path, const char *l1c_path, const char *cp_path,
+                        const volatile int *stop) {
     size_t ap_n = 0, l1c_n = 0, cp_n = 0;
     uint8_t *ap = slurp(ap_path, 163840u, &ap_n);
     uint8_t *l1c = ap ? slurp(l1c_path, 65536u, &l1c_n) : NULL;
@@ -779,6 +779,18 @@ int radio_load_s2_lite_cp(const char *ap_path, const char *l1c_path, const char 
     fprintf(stderr, "radio: standalone Sparrow2 L1C AMT Lite USB 3.0 (1209:5332) ready\n");
     return 0;
 }
+
+int radio_load_s2_lite_cp(const char *ap_path, const char *l1c_path, const char *cp_path,
+                          const volatile int *stop) {
+    if (!OPENOFDM_G3_S2_ENGINE_SUPPORTED) return fail("the on-chip engine is not available on these goggles");
+    return load_s2_lite(ap_path, l1c_path, cp_path, stop);
+}
+
+#if TG_TUNE_LAYOUT == 2
+int radio_load_s2_n3(const char *ap_path, const char *l1c_path, const char *cp_path, const volatile int *stop) {
+    return load_s2_lite(ap_path, l1c_path, cp_path, stop);
+}
+#endif
 
 int radio_load_s2_lite(const char *ap_path, const char *l1c_path, const volatile int *stop) {
     return radio_load_s2_lite_cp(ap_path, l1c_path, NULL, stop);

@@ -24,6 +24,8 @@
 #include <arm_neon.h>
 #endif
 
+#include "ofdm_acq_gate.h"
+
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
@@ -1281,21 +1283,17 @@ static void *eq_thread(void *arg) {
     return NULL;
 }
 
-/* why the lock was lost, one line each time (2026-12-21, N3: lost and found again about every 7 s, the cause unknown):
- * the stream time, the reason, the link's mean error then and the symbols in a row with bad pilots. At most 4 a second */
+/* Lock transitions are rare; keep each one so it can be aligned with the live radio trace. */
 enum { UNLOCK_MOVED, UNLOCK_PILOTS, UNLOCK_NO_FRAME };
-static void fe_unlock_why(const ofdm_frontend_t *fe, int why) {
-    static double last_t = -1.0;
-    static unsigned quiet;
+static void fe_unlock_why(const ofdm_frontend_t *fe, int why, float coherence, double slope) {
     const double t = fe->fs > 0.0 ? fe->sym_t / fe->fs : 0.0;
-    if (last_t >= 0.0 && t >= last_t && t - last_t < 0.25) { quiet++; return; }
-    last_t = t;
     const double ev = fe->evm_acc;
-    fprintf(stderr, "open_ofdm: lock lost at %.2f s: %s, evm %.1f dB, %d bad in a row, %u moves%s",
-            t, why == UNLOCK_MOVED ? "the symbol window moved too far" : why == UNLOCK_PILOTS ? "pilots bad too long" : "no frame header",
-            ev > 0.0 ? 10.0 * log10(ev) : 0.0, fe->bad, fe->moves, quiet ? "" : "\n");
-    if (quiet) fprintf(stderr, " (%u more not shown)\n", quiet);
-    quiet = 0;
+    fprintf(stderr, "open_ofdm: FE transition=lost t_us=%llu stream=%.2fs reason=%s evm=%.1fdB bad=%d moves=%u "
+                    "coh=%.2f slope=%+.5f cf=%.0fHz d=%d conj=%d acq_pil=%.2f acq_hr=%.2f frames=%llu\n",
+            (unsigned long long)fe_mono_us(), t,
+            why == UNLOCK_MOVED ? "window-move-budget" : why == UNLOCK_PILOTS ? "bad-pilots" : "no-frame-output",
+            ev > 0.0 ? 10.0 * log10(ev) : 0.0, fe->bad, fe->moves, coherence, slope, fe_carrier_hz(fe),
+            fe->acq_d, fe->conj, fe->acq_pil, fe->acq_hole, (unsigned long long)fe->frames);
 }
 
 static void fe_unlock(ofdm_frontend_t *fe) {
@@ -1523,7 +1521,7 @@ static int fe_acquire(ofdm_frontend_t *fe) {
     fe->acq_hole = (float)best_hr;
     fe->acq_pil  = (float)best_pil;
     fe->acq_d    = best_d;
-    if (!(best_hr < 0.25 || (best_pil >= 0.45 && best_hr < 0.45))) {
+    if (!ofdm_frontend_acq_accept((float)best_pil, (float)best_hr)) {
         fe->acq_from += (uint64_t)(ACQ_SYMS / 2) * OFDM_T;
         return 0;
     }
@@ -1538,6 +1536,11 @@ static int fe_acquire(ofdm_frontend_t *fe) {
     fe->noise = -1.0f;
     fe->lock_moves = fe->moves;
     eq_reset(fe, 1, 0, 0);
+    fprintf(stderr, "open_ofdm: FE transition=acquired t_us=%llu stream=%.2fs reason=pilot-search cp=%.2f pil=%.2f "
+                    "hr=%.2f d=%d conj=%d cf=%.0fHz moves=%u frames=%llu\n",
+            (unsigned long long)fe_mono_us(), fe->fs > 0.0 ? fe->sym_t / fe->fs : 0.0,
+            fe->acq_cp, fe->acq_pil, fe->acq_hole, fe->acq_d, fe->conj, fe_carrier_hz(fe), fe->moves,
+            (unsigned long long)fe->frames);
     return 1;
 }
 
@@ -2480,14 +2483,14 @@ static void fe_track(ofdm_frontend_t *fe) {
                         eq_reset(fe, 0, 1, ++fe->moves);
                         continue;
                     }
-                    fe_unlock_why(fe, UNLOCK_MOVED);
+                    fe_unlock_why(fe, UNLOCK_MOVED, coherence, g);
                     fe_unlock(fe);
                     break;
                 }
                 if (pilots_ask) fe->have_ref = 0;
             }
         }
-        if (fe->bad >= HOLD_SYMS) { fe_unlock_why(fe, UNLOCK_PILOTS); fe_unlock(fe); break; }
+        if (fe->bad >= HOLD_SYMS) { fe_unlock_why(fe, UNLOCK_PILOTS, coherence, g); fe_unlock(fe); break; }
 
         const double B = wph - g;
         const double A = -wph * (OFDM_N / 2) - c - g * CARRIER(0);
@@ -2545,7 +2548,7 @@ static void fe_track(ofdm_frontend_t *fe) {
             fe->last_frame_sym = out ? out - 1u : 0u;
         }
         if (out > fe->last_frame_sym + NO_FRAME_SYM) {
-            fe_unlock_why(fe, UNLOCK_NO_FRAME);
+            fe_unlock_why(fe, UNLOCK_NO_FRAME, coherence, g);
             fe_unlock(fe);
             break;
         }

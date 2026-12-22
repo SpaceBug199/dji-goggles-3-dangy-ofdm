@@ -13,7 +13,7 @@ There are two distinct CPU problems to separate:
 
 The current FE27 path moves combining, DC removal, frequency shifting, and resampling to the Sparrow2 DSP. It does **not** make the CPU handoff free: the DSP writes an intermediate I/Q slot, and the CPU invalidates, reads, gathers, and repacks it before USB. The next offload should reduce total host work including that handoff, rather than only reduce DSP execution time.
 
-The N3 DSP path is still a test/WIP path: `dsp_live` defaults off in `view/view.c`. Verify that a test run actually reports the FE27 stream (for example `bw5-27M-dsp4`) before attributing results to it. The Goggles 3 standalone `s2` engine described in `docs/TECHNICAL.md` is useful architectural prior art, not proof that the same firmware path works on N3.
+The N3 FE27 DSP front end is the default, but only after the N3 DSP self-test and FE27 check pass; `test.txt` can explicitly opt out with `dsp_live=0`. Verify that the log reports the FE27 IQ66 stream (`bw5-27M-dsp6`) before attributing results to it. This is not the Goggles 3 standalone `s2` demodulator: that path remains separate and gated, and G3 still forces `dsp_live=0`.
 
 Public references sharpen that distinction:
 
@@ -80,13 +80,11 @@ DJI screen recording is a separate media-service path that records the displayed
 - Compare `dsp-live`'s total cycles/output sample and its `cache of the copies` plus `read, pack and DC` buckets before and after. The reported 23.1 CPU cycles/output-sample budget is the aggregate hook-side budget, not a goal for any one stage.
 - **References:** [FE27 handoff](../hook/fe27_run.h), [G3 symbol demod](../hook/s2/s2_ofdm_demod.h), [G3 DWC3 transport](../hook/s2/s2_dwc3.h), [CEVA-X toolkit](https://github.com/E420Z/Dji-N3-ceva-x-dsp-sdk-asm-dsm).
 
-### 2. Replace per-block whole-cache invalidation with range invalidation
+### 2. Replace per-frame whole-cache maintenance with range invalidation
 
-**Potential: medium/high. Effort: low/medium.** The FE27 branch calls `pk_dcache_all(SCB_DCISW)` on each block when the ring is cached. That walks all cache sets and ways even though the next operation reads a known span of the radio ring. The project already has a range invalidation helper for DMA-written buffers.
+**Code change implemented; N3 runtime validation remains.** The FE27 branch now invalidates only the DMA-owned input ring span needed for the frame, splitting at ring wrap, before starting the DSP. `pk_dcache_invalidate()` includes the required DSB/ISB. The ring is not written by this core, so invalidating without a clean does not discard CPU-owned data. The DSP's SHARERAM output slots retain their separate targeted invalidation in `fe27_block()`.
 
-- Measure the `cache invalidate` counter (`s[1]`) first.
-- If material, invalidate only the input ring span needed for that block, splitting the range at ring wrap. Retain the targeted invalidation of the DSP's SHARERAM output slot.
-- Verify that no dirty CPU-owned output or state is discarded and that samples are fresh across wraparound. Do not substitute a clean-and-invalidate operation without proving its ownership semantics.
+- On the N3, confirm fresh samples across ring wrap and compare the cache/CPU timing counters; the build alone does not quantify the runtime saving.
 - **References:** [FE27 cache and SHARERAM handling](../hook/fe27_run.h), [CEVA-X DMA and memory notes](https://github.com/E420Z/Dji-N3-ceva-x-dsp-sdk-asm-dsm), [OpenDJI DSP memory/DMA findings](https://github.com/LAP87/OpenDJI/tree/main/findings/dsp).
 
 ### 3. Stop rescanning raw antenna samples on the CPU
