@@ -587,6 +587,15 @@ int s2_radio_gain(int gain_db, int two_ant) {
             rsp.status == 0u) ? 0 : -1;
 }
 
+int s2_radio_reacq(void) {
+    if (g_s2.fd < 0 || !g_s2.streaming) return -1;
+    struct s2_usb_cmd cmd = {
+        .magic = S2_USB_PROTO_MAGIC,
+        .op    = S2_USB_OP_REACQ,
+    };
+    return bulk_xfer(g_s2.fd, S2_USB_EP_OUT, &cmd, sizeof cmd, 250u) == (int)sizeof cmd ? 0 : -1;
+}
+
 static void *s2_reader_fn(void *arg) {
     (void)arg;
     const struct sched_param sp = { .sched_priority = 10 };

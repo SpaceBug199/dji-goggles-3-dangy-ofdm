@@ -68,6 +68,10 @@ int s2_radio_start(int two_ant, int auto_fe);
 /* Non-blocking mid-stream gain latch (when auto_fe == 0 or manual override). */
 int s2_radio_gain(int gain_db, int two_ant);
 
+/* Mid-stream: the radio searches anew in the samples it has, without a tune and without stopping the stream (reacq.h).
+ * 0 sent; an image that does not know the command ignores it. */
+int s2_radio_reacq(void);
+
 /* Pop next 32-symbol chunk (returns pointer to S2_DEMOD_CHUNK_SYMS packets, or NULL on timeout).
  * Pointer stays valid until s2_radio_done(). */
 const struct s2_ofdm_sym_pkt *s2_radio_next(int timeout_ms, size_t *out_count);

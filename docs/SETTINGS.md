@@ -66,6 +66,8 @@ everything is as released. A key in `dev.conf` also wins over the same key of th
 | `direct` | `0`, `1` | Writes every row into the shown picture. Bench only |
 | `gain` | dB (`12`) | The receiver's gain at the start and for the scan |
 | `agc_max` | dB (`43`), default the firmware's top, 45 | DSP 4 antennas: the AGC goes no higher. At +45 dB the carriers around the DC hole can come wrong in every symbol: diagonal stripes of broken blocks. Never run on the radio |
+| `watch_storm` | `0`, `1` | DSP 4 antennas: the watchdog ([`dsp_watch.h`](../view/dsp_watch.h)) also starts the stream anew in a storm of lock resets without a picture |
+| `soft_reacq` | `0`, `1` | DSP 4 antennas: when the watchdog fires, the radio first searches anew in the samples of the running stream (no retune, no stop: frame start, CFO and timing from the ring, demodulator and weights anew). Only if no picture came when it fires again does it start the stream anew as before ([`reacq.h`](../view/reacq.h)). The log says `searching anew in the running stream` and `picture again … ms after the watchdog`. Needs the radio images of this version; older ones ignore it, then the full restart follows one watchdog round later. Never run on the radio |
 | `carrier_marks` | `1`, `0` | DSP 4 antennas, "Hide": places in the symbol where impossibly coded blocks pile up are learned from the pictures, and their cells are marked so that Hide replaces their blocks. The log's `dcx=` says how many places, looks that found some / looks |
 | `hide`, `conceal` | `0`, `1` (`conceal` also `2`) | Glitch cleanup's two halves, over the menu's choice |
 | `lost` | `0`, `1` | SIGNAL LOST apart from Warnings |
