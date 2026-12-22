@@ -59,6 +59,7 @@ typedef struct {
     int agc_max;     /* dev.conf agc_max=43: the 4-antenna AGC goes no higher (0: its own top, 45 dB) */
     int lo_offset;   /* dev.conf lo_offset=-105: DSP 4 antennas (ours), the LO this many kHz from the channel (view/load.h) */
     int carrier_marks; /* dev.conf carrier_marks=0 turns it off: ofdm_dsp_set_carrier_marks (bad_carriers.h) */
+    int hide_odd;   /* dev.conf hide_odd=1: Hide raises a row's doubt by its impossibly coded blocks (ofdm_conceal.h odd_rows) */
     int testmode;   /* dev.conf testmode=1: "What do these do?" also offers Next test and Restart tests */
     int dev;        /* 1 = dev.conf was there */
     int read;       /* 1 = the file was there; else all of this is defaults */

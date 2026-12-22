@@ -105,6 +105,7 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     s->fly_keep = 0;
     s->soft_reacq = 0;
     s->carrier_marks = 1;
+    s->hide_odd = 0;
     s->agc_max = 0;
     s->lo_offset = OFDM_LO_OFFSET_4ANT;
     s->steady = 0;
@@ -147,6 +148,7 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     FLAG("fly_keep", fly_keep);
     FLAG("soft_reacq", soft_reacq);
     FLAG("carrier_marks", carrier_marks);
+    FLAG("hide_odd", hide_odd);
     if (get(&c, "agc_max", v, sizeof v)) s->agc_max = atoi(v);
     if (get(&c, "lo_offset", v, sizeof v)) {                    /* kHz, -500..500 (unknown: the default) */
         const int k = atoi(v);

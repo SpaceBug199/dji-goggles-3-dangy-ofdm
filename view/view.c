@@ -510,6 +510,7 @@ static int      g_cells = 0;       /* the lossless recording may run (cells_rec.
 static int      g_c2d = 0;         /* strips for the 2D unit (c2d.h), 0: upscale.c */
 static int      g_hide = 0;        /* draw blocks received badly softer (ofdm_blocks.h soft) */
 static int      g_conceal = 0;     /* replace single broken blocks (ofdm_conceal.h) */
+static int      g_hide_odd = 0;    /* dev.conf hide_odd: the conceal's odd_rows */
 static int      g_div_changed = 0;
 /* The receiver (ofdm_rx.h): OFDM_RX_* | RX_DC | RX_ANT_FAST | RX_LOOK_SHORT. Wanted by the settings; run_live changes over to it with a new tune */
 #define RX_DC 4
@@ -662,6 +663,7 @@ static void on_hud_settings(const ofdm_settings_t *set) {
     __atomic_store_n(&g_hold_us, hold_us_of(set->hold), __ATOMIC_RELAXED);
     __atomic_store_n(&g_hide, set->hide, __ATOMIC_RELAXED);
     __atomic_store_n(&g_conceal, set->conceal, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_hide_odd, set->hide_odd, __ATOMIC_RELAXED);
     __atomic_store_n(&g_doubt_cells, set->doubt_cells, __ATOMIC_RELAXED);
     __atomic_store_n(&g_c2d, set->c2d, __ATOMIC_RELAXED);
     __atomic_store_n(&g_rec_by_osd, set->rec_switch, __ATOMIC_RELAXED);
@@ -1499,6 +1501,7 @@ static void *pic_worker_fn(void *arg) {
             job.conceal = can_conceal && __atomic_load_n(&g_conceal, __ATOMIC_RELAXED) ? &conceal : NULL;
             job.marks = conceal_marks();
             conceal.whole_rows = __atomic_load_n(&g_conceal, __ATOMIC_RELAXED) == 2;
+            conceal.odd_rows = __atomic_load_n(&g_hide_odd, __ATOMIC_RELAXED);
             hw_ctx.b = cur;
             job.hw = hw.strips && c2d_ok() && cur && cur != &hid && !early.direct && bands && fill ? &hw : NULL;
             /* the panel reads the last strip from its top, and the unit needs its time: more than a strip's is not allowed for */
@@ -2467,6 +2470,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
     __atomic_store_n(&g_early, access(cfg_path, F_OK) == 0 ? set.early : 1, __ATOMIC_RELAXED);
     __atomic_store_n(&g_hide, set.hide, __ATOMIC_RELAXED);
     __atomic_store_n(&g_conceal, set.conceal, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_hide_odd, set.hide_odd, __ATOMIC_RELAXED);
     __atomic_store_n(&g_doubt_cells, set.doubt_cells, __ATOMIC_RELAXED);
     __atomic_store_n(&g_c2d, set.c2d, __ATOMIC_RELAXED);
     __atomic_store_n(&g_rec_by_osd, set.rec_switch, __ATOMIC_RELAXED);

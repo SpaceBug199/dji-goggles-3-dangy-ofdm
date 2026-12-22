@@ -41,6 +41,7 @@ typedef struct {
     uint8_t  *row_age;          /* of each row: pictures in a row it was shown whole from the one before */
     uint32_t  rows;             /* atomic: rows shown whole from the picture before since the start */
     int       whole_rows;       /* 1: rows with many doubts whole from the picture before; set before ofdm_conceal_begin */
+    int       odd_rows;         /* 1: a row's impossibly coded blocks raise the doubt of all its blocks (OC_ODD_AT) */
 } ofdm_conceal_t;
 
 int  ofdm_conceal_init(ofdm_conceal_t *c);                      /* < 0: no memory */
