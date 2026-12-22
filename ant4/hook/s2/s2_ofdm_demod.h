@@ -358,6 +358,31 @@ static inline int s2_demod_dc_near(const struct s2_ofdm_demod *d, int f)
     return dq > -384 && dq < 384;
 }
 
+/* The pilot-phase vote and the band power over the scattered comb (K = -444 + 8n, phase n & 3): comb place n = 55
+ * (K = -4) lies in the DC hole and is never sent, and the receiver's DC can sit on it. With LO offset -79 kHz and a VTX
+ * 8 kHz off the DC was at K = -4.3: its spur in one place outweighed the boost of the 28 pilots, the vote went to phase 3,
+ * the pilot phase turned (ph= in the status line) and the cells of whole symbols came wrong. Left out: every group m
+ * (comb places 4m..4m+3, one of each phase, so the four phases are still compared over as many places) that holds
+ * n = 55 or a place next to the receiver's DC (s2_demod_dc_near). Bit m set: left out. */
+static inline uint32_t s2_demod_comb_skip(const struct s2_ofdm_demod *d, int sh)
+{
+    uint32_t skip = 1u << (55 >> 2);
+    if (d->dc_skip) {
+        S2_DEMOD_NO_UNROLL
+        for (int n = 0; n < 112; n++) {
+            if (s2_demod_dc_near(d, (-444 + 8 * n + 1 + sh) & 1023)) skip |= 1u << (uint32_t)(n >> 2);
+        }
+    }
+    return skip;
+}
+
+static inline int s2_demod_comb_used(uint32_t skip)
+{
+    int n = 28;
+    for (; skip; skip &= skip - 1u) n--;
+    return n;
+}
+
 static S2_DEMOD_SMALL void s2_demod_hole_noise_dc(const struct s2_ofdm_demod *d, const int16_t *y0,
                                                   const int16_t *y1, int two, int gathered,
                                                   float *pw0, float *pw1)
@@ -852,12 +877,15 @@ static S2_DEMOD_NOINLINE void s2_ofdm_demod_pre_mrc(struct s2_ofdm_demod *d,
      * (ask every sym for first 32 syms, then once every 32 syms using fast O(28) sum instead of O(28^2) rank!) */
     int ask = (d->sym_in < 32u || (d->sym_in & 31u) == 0u);
     float bpwr_est = 0.0f;
+    const uint32_t cskip = s2_demod_comb_skip(d, sh);   /* n = 55 and the receiver's DC out of the vote */
+    const int      cused = s2_demod_comb_used(cskip);
     if (ask) {
         int meas = 0;
         float best_sum = -1.0f;
         for (int b = 0; b < 4; b++) {
             float bsum = 0.0f;
             for (int m = 0; m < 28; m++) {
+                if ((cskip >> (uint32_t)m) & 1u) continue;
                 int k = -444 + (b + 4 * m) * 8;
                 int f = (k + 1 + sh) & 1023;
                 float r0 = (float)y0[2 * f] * kS, i0 = (float)y0[2 * f + 1] * kS;
@@ -871,7 +899,7 @@ static S2_DEMOD_NOINLINE void s2_ofdm_demod_pre_mrc(struct s2_ofdm_demod *d,
             }
             if (bsum > best_sum) { best_sum = bsum; meas = b; }
         }
-        bpwr_est *= (889.0f / 112.0f);
+        bpwr_est *= 889.0f / (float)(4 * cused);
         if (good) {
             int off = (int)(((uint32_t)meas + d->sym_in) & 3u);
             for (int o = 0; o < 4; o++) {
@@ -881,6 +909,7 @@ static S2_DEMOD_NOINLINE void s2_ofdm_demod_pre_mrc(struct s2_ofdm_demod *d,
     } else {
         /* Fast 28-bin comb power estimate when not voting */
         for (int m = 0; m < 28; m++) {
+            if ((cskip >> (uint32_t)m) & 1u) continue;
             int k = -444 + (4 * m) * 8;
             int f = (k + 1 + sh) & 1023;
             float r0 = (float)y0[2 * f] * kS, i0 = (float)y0[2 * f + 1] * kS;
@@ -890,7 +919,7 @@ static S2_DEMOD_NOINLINE void s2_ofdm_demod_pre_mrc(struct s2_ofdm_demod *d,
                 bpwr_est += r1 * r1 + i1 * i1;
             }
         }
-        bpwr_est *= (889.0f / 28.0f);
+        bpwr_est *= 889.0f / (float)cused;
     }
 
     int best_off = 0;
@@ -2050,6 +2079,8 @@ static S2_DEMOD_NOINLINE void s2_ofdm_demod_pre_mrc_gathered_n(struct s2_ofdm_de
     float bpwr_est = 0.0f;
     if (gathered_full) {
         float bsum[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+        const uint32_t cskip = s2_demod_comb_skip(d, sh);   /* n = 55 and the receiver's DC out of the vote */
+        const int      cused = s2_demod_comb_used(cskip);
         for (int a = 0; a < na; a++) {
             if (!(act_mask & (1u << (uint32_t)a))) continue;
             const uint32_t *gw = (const uint32_t *)(const void *)g_ptrs[a];
@@ -2058,6 +2089,7 @@ static S2_DEMOD_NOINLINE void s2_ofdm_demod_pre_mrc_gathered_n(struct s2_ofdm_de
 #pragma clang loop unroll(disable)
 #endif
             for (int m = 0; m < 28; m++) {
+                if ((cskip >> (uint32_t)m) & 1u) continue;
                 int gi = 35 + (m << 2);
                 uint32_t w0 = gw[gi + 0], w1 = gw[gi + 1], w2 = gw[gi + 2], w3 = gw[gi + 3];
                 uint32_t p0 = (uint32_t)s2_smuad(w0, w0);
@@ -2079,7 +2111,7 @@ static S2_DEMOD_NOINLINE void s2_ofdm_demod_pre_mrc_gathered_n(struct s2_ofdm_de
             if (bsum[b] > bsum[meas]) meas = b;
         }
         /* Update slow raw band-power scale reference (used by prep_slice_dg with full-band z_post) */
-        bpwr_est = (bsum[0] + bsum[1] + bsum[2] + bsum[3]) * (889.0f / 112.0f);
+        bpwr_est = (bsum[0] + bsum[1] + bsum[2] + bsum[3]) * (889.0f / (float)(4 * cused));
         d->bpwr_ref = (d->bpwr_ref > 0.0f) ? (d->bpwr_ref + 0.125f * (bpwr_est - d->bpwr_ref)) : bpwr_est;
         if (good) {
             int off = (int)(((uint32_t)meas + d->sym_in) & 3u);
