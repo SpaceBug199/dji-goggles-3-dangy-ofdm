@@ -308,7 +308,8 @@ static void *run(void *arg) {
         const int rec = set.warnings != WARNINGS_ALL || word < 0 || set.recording == OFDM_REC_OFF ? -1 : dji_wanted && warn_rec(word) >= 0 ? dji : warn_rec(word);
         const warn_in_t wi = { .level = set.warnings, .locked = in.locked, .evm10 = in.evm_db_x10, .armed = in.armed, .rec_switch = in.rec_switch,
                                .rec = rec, .card_mb = card_mb, .batt_pct = in.batt_pct, .batt_charging = in.batt_charging,
-                               .lost = in.lost, .held = in.held, .dji = dji, .dji_wanted = dji_wanted };
+                               .lost = in.lost, .held = in.held, .dji = dji, .dji_wanted = dji_wanted,
+                               .ll_no_card = cells_rec_no_card(mono_us()) };
         const unsigned w = warn_step(&warn, &wi);
         if (w != warned) fprintf(stderr, "hud: warnings 0x%02x (evm %.1f, armed %d, switch %d, recorder %d, card %ld MB, battery %d)\n", w,
                                  wi.evm10 * 0.1, wi.armed, wi.rec_switch, wi.rec, wi.card_mb, wi.batt_pct);

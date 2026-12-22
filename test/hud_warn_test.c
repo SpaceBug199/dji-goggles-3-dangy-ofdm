@@ -48,6 +48,14 @@ int main(void) {
     in.rec = 1; CHECK(run(&s, &in, 1) == WARN_NEARLY_FULL);
     in.card_mb = -2; CHECK(run(&s, &in, 1) == 0);
     in.rec = 0; in.armed = -1; in.card_mb = -1; CHECK(run(&s, &in, 100) == 0);
+    /* a lossless recording asked for that found no card: NO SD CARD at once, with every setting, beside the others */
+    in = FINE; in.ll_no_card = 1; CHECK(run(&s, &in, 1) == WARN_NO_CARD);
+    in.level = WARNINGS_SIGNAL; CHECK(run(&s, &in, 1) == WARN_NO_CARD);
+    in.level = WARNINGS_OFF; CHECK(run(&s, &in, 1) == WARN_NO_CARD);
+    in.held = 1; CHECK(run(&s, &in, 1) == (WARN_NO_CARD | WARN_HELD));
+    in = FINE; in.ll_no_card = 1; in.rec = 0; in.card_mb = -1; in.armed = 1; in.rec_switch = 1;
+    CHECK(run(&s, &in, 100) == WARN_NO_CARD);                         /* once, not twice */
+    in.ll_no_card = 0; in.card_mb = 60000; in.rec = -1; CHECK(run(&s, &in, 1) == 0);
 
     /* armed, out of the OSD */
     static ofdm_osd_t o;

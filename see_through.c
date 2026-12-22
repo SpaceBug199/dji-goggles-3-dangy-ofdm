@@ -9,7 +9,11 @@
  * when the view is closed. Taps while the view opens or closes are dropped: they would undo it halfway.
  *
  * What the view does is what VstManager pushes to the UI (pushVstStateToEW: 0 = OFF), and what getVstState says, in
- * case a push went by unseen. The Analog mod hooks the same functions; each passes the calls on (RTLD_NEXT), so both see
+ * case a push went by unseen. Its type (pushVstTypeToEW, 1 = VIRTUAL_LV) is DJI's setting, not the tap's: the tap only
+ * calls the toggle of the type set.
+ *
+ * A request in CAMVIEW_CLOSE closes the view as a closing tap would: the viewer writes it at BACK while away, the channel
+ * list when OpenOFDM is picked in the menu while the view is open. The Analog mod hooks the same functions; each passes the calls on (RTLD_NEXT), so both see
  * them. All are exported by libapp_util.so and called through its PLT.
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
@@ -21,7 +25,9 @@
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "see_through.h"
 #include "view/camera_view.h"
@@ -32,14 +38,19 @@
 #define VST_INSTANCE "_ZN10VstManager11getInstanceEv"
 #define VST_STATE    "_ZNK10VstManager11getVstStateEv"
 #define VLV_INSTANCE "_ZN16VirtualLvManager11getInstanceEv"
+#define VST_TYPE     "_ZN10VstManager15pushVstTypeToEWE19LIVEVIEW_VST_TYPE_t"
+#define TYPE_VIRTUAL_LV 1               /* LIVEVIEW_VST_TYPE_t */
 
 static const tg_host *H;
-static char g_want_path[256], g_ack_path[256];
+static char g_want_path[256], g_ack_path[256], g_close_path[256];
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static cv_t g_cv;                       /* under g_mu */
 static int g_written = -1;              /* what CAMVIEW_FILE says; under g_mu */
 static int g_held_vlv;                  /* the held tap's kind and manager; under g_mu */
 static void *g_held_self;
+static int g_last_vlv = -1;             /* the last tap's kind and manager, -1: none yet; under g_mu */
+static void *g_last_self;
+static volatile int g_type = -1;        /* as VstManager last pushed it, -1: not yet */
 static volatile int g_viewer;           /* the entry worker's last look */
 static void *(*g_vst_instance)(void);
 static int (*g_vst_state)(void *);
@@ -80,6 +91,7 @@ static void tap(int vlv, void *self)
     pthread_mutex_lock(&g_mu);
     const int was = g_cv.st, act = cv_tap(&g_cv, viewer, mono_ms());
     if (act == CV_HOLD) { g_held_vlv = vlv; g_held_self = self; }
+    if (self) { g_last_vlv = vlv; g_last_self = self; }
     tell();
     const int id = g_cv.id;
     pthread_mutex_unlock(&g_mu);
@@ -118,11 +130,54 @@ long _ZN10VstManager16pushVstStateToEWE20LIVEVIEW_VST_STATE_t19VST_SWITCH_RESULT
     return real ? real(self, state, result) : 0;
 }
 
+/* VstManager::pushVstTypeToEW(LIVEVIEW_VST_TYPE_t) */
+__attribute__((visibility("default")))
+long _ZN10VstManager15pushVstTypeToEWE19LIVEVIEW_VST_TYPE_t(void *self, int type)
+{
+    static long (*real)(void *, int);
+    if (!real) real = (long (*)(void *, int))dlsym(RTLD_NEXT, VST_TYPE);
+    __atomic_store_n(&g_type, type, __ATOMIC_RELAXED);
+    return real ? real(self, type) : 0;
+}
+
 /* -1: not known */
 static int vst_open(void)
 {
     void *v = g_vst_instance && g_vst_state ? g_vst_instance() : NULL;
     return v ? (g_vst_state(v) & 1) : -1;
+}
+
+/* A close request (CAMVIEW_CLOSE): the view closed as by a tap of its kind */
+static void close_request(int open)
+{
+    struct stat st;
+    if (stat(g_close_path, &st) != 0) return;
+    const int64_t age = ((int64_t)time(NULL) - (int64_t)st.st_mtime) * 1000;
+    pthread_mutex_lock(&g_mu);
+    const int what = cv_close(&g_cv, open, age < 0 ? 0 : age);
+    int vlv = g_last_vlv;
+    void *self = g_last_self;
+    pthread_mutex_unlock(&g_mu);
+    if (what == CV_CLOSE_LATER) return;
+    unlink(g_close_path);
+    if (what == CV_CLOSE_DONE) {
+        TG_LOG(H, TG_INFO, "asked to close DJI's camera view: %s", age > CV_CLOSE_MAX_MS ? "too late, forgotten" : "it is not open");
+        return;
+    }
+    const int type = __atomic_load_n(&g_type, __ATOMIC_RELAXED);
+    if (type >= 0 && (type == TYPE_VIRTUAL_LV) != (vlv == 1)) { vlv = type == TYPE_VIRTUAL_LV; self = NULL; }
+    if (vlv < 0) vlv = type < 0 || type == TYPE_VIRTUAL_LV;  /* (the usual one) */
+    if (!self) {
+        void *(*instance)(void) = (void *(*)(void))dlsym(RTLD_DEFAULT, vlv ? VLV_INSTANCE : VST_INSTANCE);
+        self = instance ? instance() : NULL;
+    }
+    void (*next)(void *) = next_toggle(vlv);
+    if (!next || !self) {
+        TG_LOG(H, TG_WARN, "asked to close DJI's %s, but there is no way to (%s)", kind(vlv), self ? "no toggle" : "no manager");
+        return;
+    }
+    TG_LOG(H, TG_INFO, "asked to close DJI's %s: closing it", kind(vlv));
+    next(self);
 }
 
 void ofdm_see_through_step(int viewer)
@@ -155,12 +210,15 @@ void ofdm_see_through_step(int viewer)
                st == CV_CLOSING ? "closed (seen by its state)" : was == CV_OPENING ? "did not open" :
                viewer ? "closed, OpenOFDM takes the screen back" : "closed");
     }
+    close_request(open);
 }
 
 void ofdm_see_through_start(const tg_host *host, const char *run)
 {
     if (!run || !run[0]) return;
     snprintf(g_ack_path, sizeof g_ack_path, "%.200s/%s", run, CAMVIEW_ACK);
+    snprintf(g_close_path, sizeof g_close_path, "%.200s/%s", run, CAMVIEW_CLOSE);
+    unlink(g_close_path);               /* one of before this start is no one's wish now */
     *(void **)&g_vst_instance = dlsym(RTLD_DEFAULT, VST_INSTANCE);
     *(void **)&g_vst_state = dlsym(RTLD_DEFAULT, VST_STATE);
     pthread_mutex_lock(&g_mu);

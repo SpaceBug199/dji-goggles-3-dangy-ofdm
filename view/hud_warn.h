@@ -7,6 +7,8 @@
  *                        it; also with the warnings Off, as a picture that stands still must never pass for a live one.
  *   NO REC, SD FULL ...  the recorder does not run though it should: the switch says so, or the quad is armed.
  *   DJI REC STOPPED      DJI's recorder ran for this recording and went back to idle by itself.
+ *   NO SD CARD           also: a lossless recording was asked for and no card came within 5 s (cells_rec_no_card), for
+ *                        10 s, whatever the setting: the pilot's own press or switch gets an answer.
  * and for the goggles' battery. Beside them, in the same row: what is recorded and how long the card lasts (REC), and a
  * short note of the viewer's (hud_toast, 2 s). Decided every 200 ms by the HUD's thread; drawn only when it changes. Decided every 200 ms by the HUD's thread; drawn only when it changes.
  */
@@ -83,6 +85,7 @@ typedef struct {
     int held;                       /* 1: and the last picture is held (hold.h): SIGNAL LOST with its seconds */
     int dji;                        /* 1 DJI's recorder runs, 0 not, -1 not known */
     int dji_wanted;                 /* the recording setting uses DJI's recorder (rec_mode_dji) */
+    int ll_no_card;                 /* 1: the lossless recording asked for ended at once, no SD card (cells_rec_no_card) */
 } warn_in_t;
 typedef struct { int weak, n_weak, n_rec, dji_ran; } warn_t;    /* all zero: nothing seen yet */
 
@@ -92,7 +95,8 @@ typedef struct { int weak, n_weak, n_rec, dji_ran; } warn_t;    /* all zero: not
 
 static inline unsigned warn_step(warn_t *s, const warn_in_t *in) {
     unsigned out = 0;
-    if (in->level == WARNINGS_OFF) { memset(s, 0, sizeof *s); return in->held ? WARN_HELD : 0; }
+    const unsigned ll = in->ll_no_card ? WARN_NO_CARD : 0u;
+    if (in->level == WARNINGS_OFF) { memset(s, 0, sizeof *s); return (in->held ? WARN_HELD : 0u) | ll; }
     if (!in->locked || in->evm10 == 0) s->weak = s->n_weak = 0;
     else if (s->weak ? in->evm10 < WARN_EVM10_OK : in->evm10 > WARN_EVM10) {
         if (++s->n_weak >= (s->weak ? WARN_ROUNDS_OK : WARN_ROUNDS_WEAK)) { s->weak = !s->weak; s->n_weak = 0; }
@@ -101,6 +105,7 @@ static inline unsigned warn_step(warn_t *s, const warn_in_t *in) {
     else if (in->lost) out |= WARN_LOST;
     else if (s->weak) out |= WARN_SIGNAL;
     if (in->batt_pct >= 0 && in->batt_pct <= WARN_BATTERY_AT && !in->batt_charging) out |= WARN_BATTERY;
+    out |= ll;
     if (in->level != WARNINGS_ALL) { s->n_rec = s->dji_ran = 0; return out; }
 
     const unsigned card = in->card_mb == -1 ? WARN_NO_CARD : in->card_mb >= 0 && in->card_mb < WARN_MB_FULL ? WARN_FULL :

@@ -9,11 +9,18 @@
  *
  * So the plane goes back first. The UI's side (see_through.c) holds a tap that would open the view and asks the viewer by
  * a number in CAMVIEW_FILE: n > 0, the view wants the screen (n new for each time); 0, it is closed. The viewer (view.c)
- * gives the screen up: the panel back at its own rate, VIDEO0 released, the UI shown again, the HUD gone; it goes on
+ * gives the screen up: the panel back at its own rate, VIDEO0 released, the HUD gone; it goes on
  * receiving, decoding and recording. It answers in CAMVIEW_ACK: n once it is away, -n if it cannot be (DJI's recorder
  * runs with the panel at the camera's rate, which the panel would keep), 0 while it shows. With n, the UI's side lets the
  * held tap through. When the view is closed, and the UI has had SETTLE_MS for its planes, the number goes to 0 and the
  * viewer takes plane and screen back.
+ *
+ * While away the viewer keeps the GUI lease (screen_away): the UI's background (the home picture) stays suppressed, so DJI's
+ * home screen does not show over the cameras, nor in the moment between the view's end and the viewer's return.
+ *
+ * The view can also be closed by a request: CAMVIEW_CLOSE, written by the viewer (BACK while away) or by the channel
+ * list (OpenOFDM picked in the menu while the view is open). The UI's side closes it as a closing tap would (cv_close)
+ * and removes the file. Others learn that it is closed, and settled, from CAMVIEW_FILE going to 0 (cv_settled).
  *
  * The UI's side runs this machine: taps (cv_tap), what VstManager tells (cv_state) and its worker's rounds (cv_step).
  * Header-only so a host test can drive it. */
@@ -27,6 +34,7 @@
 
 #define CAMVIEW_FILE "camera_view"      /* the UI's */
 #define CAMVIEW_ACK  "camera_away"      /* the viewer's */
+#define CAMVIEW_CLOSE "camera_close"    /* anybody's: close the view, please (its content does not matter) */
 
 static inline int cv_read(const char *path) {
     char b[16];
@@ -128,5 +136,29 @@ static inline int cv_step(cv_t *c, int ack, int viewer, int open, int64_t now) {
     }
     return CV_NOTHING;
 }
+
+/* A close request (CAMVIEW_CLOSE) at the worker's round. open: VstManager says open (-1: not known); age_ms: since the
+ * request was written. CV_CLOSE_NOW: toggle the view now, as a closing tap (and remove the request); CV_CLOSE_LATER: it is
+ * on its way open, keep the request; CV_CLOSE_DONE: nothing (any more) to close, remove the request */
+enum { CV_CLOSE_DONE, CV_CLOSE_NOW, CV_CLOSE_LATER };
+#define CV_CLOSE_MAX_MS 15000           /* a request older than this is forgotten: the view did not open in that time */
+static inline int cv_close(const cv_t *c, int open, int64_t age_ms) {
+    if (age_ms > CV_CLOSE_MAX_MS) return CV_CLOSE_DONE;
+    switch (c->st) {
+    case CV_OPEN:
+        return open == 0 ? CV_CLOSE_LATER : CV_CLOSE_NOW;     /* (state says closed, no push yet: cv_step settles it) */
+    case CV_ASKED:
+    case CV_OPENING:
+        return CV_CLOSE_LATER;                                /* a toggle now would open it, not close it */
+    case CV_CLOSING:
+        return CV_CLOSE_DONE;                                 /* on its way closed: a toggle could open it again */
+    default:
+        return open == 1 ? CV_CLOSE_LATER : CV_CLOSE_DONE;    /* IDLE, but open: cv_step makes it OPEN at this round */
+    }
+}
+
+/* For the others (the channel list): the view is closed and settled, and a viewer that was away is back.
+ * want: CAMVIEW_FILE; away: CAMVIEW_ACK; viewer: one runs */
+static inline int cv_settled(int want, int away, int viewer) { return want == 0 && (!viewer || away <= 0); }
 
 #endif

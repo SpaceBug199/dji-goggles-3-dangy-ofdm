@@ -9,7 +9,14 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   screen up (panel back at its own rate, video plane released, HUD hidden); reception and lossless recording go on
   behind it. The tap that closes it brings the picture and the HUD back. Before, the view took the plane OpenOFDM
   held, and closing it made DJI's media service abort again and again. Not while DJI's recording runs with the panel
-  at the camera's rate: then the tap is ignored, as in the Analog mod.
+  at the camera's rate: then the tap is ignored, as in the Analog mod. DJI's home screen no longer shows over the
+  cameras, nor for the moment between the view's end and OpenOFDM's picture. BACK while the view is open closes it and
+  brings OpenOFDM's picture back. OPENOFDM picked in Select Aircraft while the view is open closes it first; if OpenOFDM
+  runs behind it, its picture comes back, otherwise the channel list opens. If the list cannot have the screen, it says
+  so instead of closing without a word.
+- **Lossless recording waits up to 5 s for the SD card**: a card that is mounted a moment late (after the goggles were
+  connected to a computer, which borrows the card over USB) no longer ends the recording at once. If none comes, the
+  HUD shows NO SD CARD for 10 s, whatever the Warnings setting.
 - **Select Aircraft → OPENOFDM while Analog runs**: asks first, then stops Analog video and opens the channel list
   once Analog has given the radio back (up to 30 s). BACK keeps Analog. By j4sper (#2).
 - **OPENOFDM has its own picture** in Select Aircraft.

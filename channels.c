@@ -30,6 +30,7 @@
 #include "view/scan_pick.h"
 #include "testplan.h"
 #include "view/dev_conf.h"
+#include "view/camera_view.h"
 
 #define NUM_CH OFDM_NUM_CH
 
@@ -397,6 +398,89 @@ static int do_scan(tg_ui *ui, view_t *v, ch_row_t rows[NUM_CH], const char *scan
 }
 
 
+/* ---- DJI's camera view (Real View, view/camera_view.h) ---- */
+#define CAM_CLOSE_MS 12000              /* closed (0.5 s), settled (1.5 s) and the viewer back (some 0.2 s), with room */
+#define OPEN_TRIES   6                  /* the list's screen: DJI's liveview keeps the video plane for a while after the view */
+
+static const char *run_file(char *out, size_t n, const char *name) {
+    const char *d = getenv("TG_RUN_DIR");
+    snprintf(out, n, "%s/%s", d && *d ? d : "/tmp", name);
+    return out;
+}
+
+/* A viewer holds its run lock. Looked at shared, as entry.c does, so that a look of entry.c's is not taken for one */
+static int viewer_runs(void) {
+    char lock[300];
+    const int fd = open(run_file(lock, sizeof lock, "view.lock"), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    const int free_ = flock(fd, LOCK_SH | LOCK_NB) == 0;
+    close(fd);
+    return !free_;
+}
+
+/* A message for some seconds, where a screen can be had: a popup, else nothing but the log */
+static void tell_user(const char *title, const char *text) {
+    tgc_log('W', "open_ofdm_channels", "%s: %s", title, text);
+    tg_ui *ui = tg_ui_open_popup("open_ofdm_notice");
+    if (!ui) return;
+    tg_ui_message(ui, title, text);
+    tg_ui_present(ui);
+    tg_ui_key(ui, TG_OPEN_OFDM_ANALOG_NOTICE_MS);
+    tg_ui_close(ui);
+}
+
+/* OpenOFDM picked in the menu while DJI's camera view is open: the view has the video plane. It is closed first (the
+ * UI's side does it, see_through.c), and the list waits until it is closed and settled. A viewer that gave the screen
+ * up for the view comes back by itself then: that is OpenOFDM opened, the list is not needed. Returns 1: go on to the
+ * list; 0: done (OpenOFDM's picture is in front, or it could not be done and the pilot was told) */
+static int camera_view_first(void) {
+    char want_p[300], away_p[300], close_p[300];
+    run_file(want_p, sizeof want_p, CAMVIEW_FILE);
+    run_file(away_p, sizeof away_p, CAMVIEW_ACK);
+    run_file(close_p, sizeof close_p, CAMVIEW_CLOSE);
+    int viewer = viewer_runs(), want = cv_read(want_p), away = cv_read(away_p);
+    if (cv_settled(want, away, viewer)) {
+        if (!viewer) return 1;
+        /* (as before this, the list cannot show over a viewer: its plane) */
+        tgc_log('I', "open_ofdm_channels", "OpenOFDM runs already: its picture stays in front");
+        return 0;
+    }
+    if (want > 0) {
+        if (cv_write(close_p, 1) < 0) {
+            tell_user("DJI's camera view is open", "Double tap to close it, then open OpenOFDM again.");
+            return 0;
+        }
+        tgc_log('I', "open_ofdm_channels", "DJI's camera view is open: asked to close it first");
+    }
+    const int64_t t0 = tgc_mono_ms();
+    for (;;) {
+        usleep(100 * 1000);
+        viewer = viewer_runs(); want = cv_read(want_p); away = cv_read(away_p);
+        if (cv_settled(want, away, viewer)) break;
+        if (tgc_mono_ms() - t0 > CAM_CLOSE_MS) {
+            unlink(close_p);
+            tell_user(want ? "DJI's camera view did not close" : "OpenOFDM did not come back",
+                      "Double tap to close the camera view, then open OpenOFDM again.");
+            return 0;
+        }
+    }
+    tgc_log('I', "open_ofdm_channels", "DJI's camera view is closed after %.1f s%s", (tgc_mono_ms() - t0) / 1000.0,
+            viewer ? ": OpenOFDM's picture is back" : ", the list opens");
+    return !viewer;
+}
+
+/* The list's screen. The video plane may still be DJI's for a moment after its camera view or liveview: tried again,
+ * and if it stays taken the pilot is told, never left without a word */
+static tg_ui *open_list(void) {
+    for (int i = 0; i < OPEN_TRIES; i++) {
+        tg_ui *ui = tg_ui_open("open_ofdm_channels");
+        if (ui) return ui;
+        if (i + 1 < OPEN_TRIES) usleep(1000 * 1000);
+    }
+    tell_user("OpenOFDM cannot open", "The video plane is taken (DJI's camera view or live view). Try again in a moment.");
+    return NULL;
+}
+
 /* ---- the test plan (testplan.h): "Next test" and "Restart tests" on the mod's page ---- */
 #define TP_FILE      "testplan.txt"
 #define TP_POS_FILE  "testplan.pos"
@@ -623,7 +707,8 @@ int main(int argc, char **argv) {
     v.side = v.page + 1;
 
     int launch = straight ? last : -1;
-    tg_ui *ui = launch >= 0 ? NULL : tg_ui_open("open_ofdm_channels");
+    if (launch < 0 && !camera_view_first()) return 0;
+    tg_ui *ui = launch >= 0 ? NULL : open_list();
     if (launch < 0) {
         if (!ui) return 1;
         tg_ui_key_sounds(ui);
