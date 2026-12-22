@@ -313,12 +313,11 @@ static void *run(void *arg) {
         if (w != warned) fprintf(stderr, "hud: warnings 0x%02x (evm %.1f, armed %d, switch %d, recorder %d, card %ld MB, battery %d)\n", w,
                                  wi.evm10 * 0.1, wi.armed, wi.rec_switch, wi.rec, wi.card_mb, wi.batt_pct);
         warned = w;
-        char toast[48], rec_s[48];
+        char toast[48];
         toast_now(toast, sizeof toast);
-        rec_label(rec_s, sizeof rec_s, kind, card_mb);
         /* DJI's camera view has the screen (screen_away): no card over it, and the UI shows its own battery */
         const int away = screen_is_away();
-        const hud_card_t card = away ? (hud_card_t){ 0 } : warn_card_draw_held(&g_cache, w, toast, rec_s, in.held_s);
+        const hud_card_t card = away ? (hud_card_t){ 0 } : warn_card_draw_held(&g_cache, w, toast, NULL, in.held_s)   /* no REC line: DJI's own counter runs */;
         const int published = hud_publish(&out, &card) >= 0;
         __atomic_store_n(&g_battery, !away && published && g_cache.main_valid && batt.pct >= 0, __ATOMIC_RELAXED);
         if (wait_quit()) break;

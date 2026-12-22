@@ -165,13 +165,6 @@ int main(void) {
     CHECK(rec_kind(REC_RUNS, 0) == REC_KIND_DJI && rec_kind(REC_RUNS, 1) == (REC_KIND_DJI | REC_KIND_LL));
     CHECK(rec_kind(REC_CELLS, 1) == REC_KIND_LL && rec_kind(REC_OFF, 1) == 0 && rec_kind(REC_WAITS, 1) == 0 && rec_kind(REC_CELLS, 0) == 0);
     CHECK(rec_mode_dji(0) && rec_mode_dji(1) && !rec_mode_dji(2));
-    CHECK(rec_minutes_left(62000, REC_KIND_LL) == 100 && rec_minutes_left(62000, REC_KIND_DJI) == 206);
-    CHECK(rec_minutes_left(92000, REC_KIND_DJI | REC_KIND_LL) == 100 && rec_minutes_left(-1, REC_KIND_LL) == -1 && rec_minutes_left(5000, 0) == -1);
-    char lb[48];
-    rec_label(lb, sizeof lb, REC_KIND_DJI | REC_KIND_LL, 103040); CHECK(!strcmp(lb, "REC DJI+LL 1H 52M LEFT"));
-    rec_label(lb, sizeof lb, REC_KIND_LL, 5000); CHECK(!strcmp(lb, "REC LL 8M LEFT"));
-    rec_label(lb, sizeof lb, REC_KIND_DJI, -2); CHECK(!strcmp(lb, "REC DJI"));
-    rec_label(lb, sizeof lb, 0, 5000); CHECK(!lb[0]);
 
     /* the signal in a word, as the status page's bars */
     CHECK(!strcmp(hud_signal_word(-40), "strong") && !strcmp(hud_signal_word(-50), "strong") && !strcmp(hud_signal_word(-60), "ok"));
