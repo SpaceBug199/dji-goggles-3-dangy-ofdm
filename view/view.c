@@ -2471,7 +2471,9 @@ static void iq_rec_live(live_ctx_t *lctx, int freq_mhz, int gain_db, int use_nco
     agc_t agc;
     memset(&agc, 0, sizeof agc);
     agc_reset(&agc, now_us());
-    uint64_t last_draw = 0, peak_sum = 0, peak_n = 0;
+    uint64_t last_draw = 0, peak_sum = 0, peak_n = 0, last_line = now_us(), pk_line = 0, pk_line_n = 0;
+    radio_stats_t was;
+    radio_stats(&was);
     int fmt_seen = -1, gains = 0;
     const char *why = NULL;
     char why_b[100];
@@ -2490,6 +2492,8 @@ static void iq_rec_live(live_ctx_t *lctx, int freq_mhz, int gain_db, int use_nco
             (void)iq_rec_put(f->u.bytes, len, f->gain);
             peak_sum += f->u.h.peak;
             peak_n++;
+            pk_line += f->u.h.peak;
+            pk_line_n++;
             if (!fixed) {
                 const int ng = agc_step(&agc, f->u.h.peak, f->gain_epoch, now, gain, RADIO_GAIN_MIN, 35);
                 if (ng != gain) {
@@ -2504,6 +2508,22 @@ static void iq_rec_live(live_ctx_t *lctx, int freq_mhz, int gain_db, int use_nco
             radio_stats_t rst;
             radio_stats(&rst);
             if (rst.failed) { why = "the radio stopped sending"; break; }
+        }
+        if (now - last_line >= 2000000u) {
+            /* the radio's side, as the receiver's 2 s line: frames, the goggles' queue, the ring's and the pauses' losses,
+             * and the hook's core cycles a sample (packing, USB) of the 23 it has at 27 MS/s */
+            radio_stats_t rst;
+            radio_stats(&rst);
+            const uint64_t packed = rst.packed - was.packed;
+            fprintf(stderr, "open_ofdm: iq recorder: usb/2s=%u ovr=%u rlost=%llu paused=%llu pauses=%u restarts=%u cyc=%.1f ucyc=%.1f "
+                    "hw27=%u g=%ddB pk=%u\n", rst.frames - was.frames, rst.overruns - was.overruns,
+                    (unsigned long long)(rst.ring_lost - was.ring_lost), (unsigned long long)(rst.paused - was.paused),
+                    rst.pauses - was.pauses, rst.restarts, packed ? (double)(rst.pack_cycles - was.pack_cycles) / (double)packed : 0.0,
+                    packed ? (double)(rst.usb_cycles - was.usb_cycles) / (double)packed : 0.0, rst.hw27, gain,
+                    pk_line_n ? (unsigned)(pk_line / pk_line_n) : 0u);
+            was = rst;
+            last_line = now;
+            pk_line = pk_line_n = 0;
         }
         if (now - last_draw < 500000u) continue;
         last_draw = now;
