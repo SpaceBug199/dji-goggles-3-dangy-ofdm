@@ -49,6 +49,14 @@ static const char *const HOLD[] = { "Search page at once", "Last picture 5 s", "
 static const int HOLD_S[] = { 0, 5, 8, 15, 30, -1 };
 static const char *const VIDEO_MODE[] = { "Auto", "720p60", "1080p30", "540p90", NULL };
 static const char *const BROKEN[] = { "Show", "Soften", "Hide", "Soften + hide", "Hide rows", "Hide (cells)", NULL };
+static const char *const IQ_FORMAT[] = {
+    "Wide 27 MS/s (IQ66 4-Ant MRC)",
+    "Wide 27 MS/s (IQ66 Single Ant)",
+    "Narrow 20.48 MS/s (IQ44)",
+    "Wide 30.72 MS/s (IQ44)",
+    "4-Ant 15.36 MS/s (IQ8x4 Snap)",
+    NULL
+};
 
 #define CONF_MAX 8192
 static int read_text(const char *path, char *buf, size_t n) {
@@ -117,6 +125,9 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     s->lo_offset = OFDM_LO_OFFSET_4ANT;
     s->steady = 0;
     s->follow_fix = 0;
+    s->iq_format = 0;
+    s->iq_fast_gain = 1;
+    s->iq_port = 47820;
     s->testmode = 0;
     s->iq_rec = 0;
     s->iq_ant = -1;
@@ -167,6 +178,12 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
         if (k >= -500 && k <= 500) s->lo_offset = k;
     }
     FLAG("testmode", testmode);
+    PICK("iq_format", iq_format, IQ_FORMAT);
+    FLAG("iq_fast_gain", iq_fast_gain);
+    if (get(&c, "iq_port", v, sizeof v)) {
+        const int p = atoi(v);
+        if (p > 1024 && p < 65535) s->iq_port = p;
+    }
     if (get(&c, "aspect", v, sizeof v))
         s->aspect = !strcmp(v, "Camera shape") ? 2 : choice(v, ASPECT, s->aspect);  /* accept the previous label */
 

@@ -60,7 +60,7 @@ static const char *const PAGE[2][3][4] = {
     { { "L1", "L2", "L3", "L4" }, { "L5", "L6", "L7", "L8" }, { NULL, NULL, NULL, NULL } },
 };
 static const int PAGE_COLS[2] = { 3, 2 };
-static const char *const SIDE[3] = { "Scan Now", "Raceband", "Lowband" };
+static const char *const SIDE[4] = { "Scan Now", "Raceband", "Lowband", "IQ Capture" };
 
 static int ch_of_label(const char *l) {
     if (!l) return -1;
@@ -139,6 +139,7 @@ typedef struct {
     int saved_freq, gain;
     const char *band;       /* "narrow" / "wide" */
     int open_found;         /* setting: a single transmitter found is opened */
+    int iq_mode;            /* 1 = launch Pure IQ Capture & phone stream instead of video decoder */
     int scanning, done, total;
     char status[80];
 } view_t;
@@ -233,10 +234,13 @@ static void draw(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH]) {
     {
         const int ty = OY + (BAR_H - tg_ui_line_height(ui, TG_FONT_BODY)) / 2;
         int x = OX + 40;
-        x += tg_ui_text(ui, TG_FONT_TITLE, x, OY + (BAR_H - tg_ui_line_height(ui, TG_FONT_TITLE)) / 2, "OPENOFDM", C_WHITE) + 40;
+        x += tg_ui_text(ui, TG_FONT_TITLE, x, OY + (BAR_H - tg_ui_line_height(ui, TG_FONT_TITLE)) / 2,
+                        v->iq_mode ? "OPENOFDM · IQ" : "OPENOFDM", v->iq_mode ? C_AMBER : C_WHITE) + 40;
         snprintf(s, sizeof s, "%s", ofdm_ch_label(v->saved_freq));
         x += tg_ui_text(ui, TG_FONT_BODY, x, ty, s, C_WHITE) + 40;
-        x += tg_ui_text(ui, TG_FONT_BODY, x, ty, strcmp(v->band, "wide") == 0 ? "Wide" : strcmp(v->band, "narrow") == 0 ? "540p60 Narrow" : "Auto", C_WHITE) + 40;
+        x += tg_ui_text(ui, TG_FONT_BODY, x, ty, v->iq_mode ? "Pure IQ Stream" :
+                        strcmp(v->band, "wide") == 0 ? "Wide" : strcmp(v->band, "narrow") == 0 ? "540p60 Narrow" : "Auto",
+                        v->iq_mode ? C_AMBER : C_WHITE) + 40;
         snprintf(s, sizeof s, "Gain %d dB", v->gain);
         tg_ui_text(ui, TG_FONT_BODY, x, ty, s, C_WHITE);
     }
@@ -245,16 +249,18 @@ static void draw(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH]) {
 
     /* status bar */
     tg_ui_rect(ui, 0, 0, TG_UI_W, BAR_H, 0, C_BAR);
-    tg_ui_text(ui, TG_FONT_TITLE, 40, (BAR_H - tg_ui_line_height(ui, TG_FONT_TITLE)) / 2, "OPENOFDM", C_WHITE);
+    tg_ui_text(ui, TG_FONT_TITLE, 40, (BAR_H - tg_ui_line_height(ui, TG_FONT_TITLE)) / 2,
+               v->iq_mode ? "OPENOFDM · IQ" : "OPENOFDM", v->iq_mode ? C_AMBER : C_WHITE);
     const int ty = (BAR_H - tg_ui_line_height(ui, TG_FONT_BODY)) / 2;
     snprintf(s, sizeof s, "RF: OpenOFDM %s", ofdm_ch_label(v->saved_freq));
-    tg_ui_text(ui, TG_FONT_BODY, 420, ty, s, C_WHITE);
+    tg_ui_text(ui, TG_FONT_BODY, 460, ty, s, C_WHITE);
     snprintf(s, sizeof s, "Mode: %s",
+             v->iq_mode ? "Pure IQ Capture" :
              strcmp(v->band, "wide") == 0 ? "Wide 27M" :
              strcmp(v->band, "narrow") == 0 ? "540p60 Narrow" : "Auto");
-    tg_ui_text(ui, TG_FONT_BODY, 860, ty, s, C_WHITE);
+    tg_ui_text(ui, TG_FONT_BODY, 880, ty, s, v->iq_mode ? C_AMBER : C_WHITE);
     snprintf(s, sizeof s, "Gain: %d dB", v->gain);
-    tg_ui_text(ui, TG_FONT_BODY, 1340, ty, s, C_WHITE);
+    tg_ui_text(ui, TG_FONT_BODY, 1400, ty, s, C_WHITE);
 
     /* the menu: dark panel with cyan accent rules left and right */
     tg_ui_rect(ui, PAN_X, BAR_H, PAN_W, TG_UI_H - BAR_H, 0, C_PANEL);
@@ -264,15 +270,25 @@ static void draw(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH]) {
 #endif
 
     /* sidebar: the page in view is marked, the focused row filled */
-    for (int k = 0; k < 3; k++) {
+    for (int k = 0; k < 4; k++) {
         const int y = OY + BAR_H + 40 + k * 96;
-        const int shown = (k == 0 && v->scanning) || (k > 0 && v->page == k - 1);
+        const int is_iq = (k == 3);
+        const int shown = (k == 0 && v->scanning) || ((k == 1 || k == 2) && v->page == k - 1);
         if (v->focus == 0 && v->side == k) tg_ui_rect(ui, PAN_X + 2, y, SIDE_W - 2, 84, 0, C_SEL);
         if (shown) tg_ui_rect(ui, PAN_X + 2, y, 8, 84, 0, C_WHITE);
+        else if (is_iq && v->iq_mode) tg_ui_rect(ui, PAN_X + 2, y, 8, 84, 0, C_AMBER);
         tg_ui_text(ui, TG_FONT_STRONG, PAN_X + SIDE_PAD, y + (84 - tg_ui_line_height(ui, TG_FONT_STRONG)) / 2, SIDE[k],
-                   v->focus == 0 && v->side == k ? C_WHITE : C_GREY);
-        if (k > 0) tg_ui_text(ui, TG_FONT_STRONG, PAN_X + SIDE_W - SIDE_PAD, y + (84 - tg_ui_line_height(ui, TG_FONT_STRONG)) / 2,
-                              ">", C_GREY);
+                   (is_iq && v->iq_mode) ? C_AMBER : (v->focus == 0 && v->side == k ? C_WHITE : C_GREY));
+        if (k == 1 || k == 2) {
+            tg_ui_text(ui, TG_FONT_STRONG, PAN_X + SIDE_W - SIDE_PAD,
+                       y + (84 - tg_ui_line_height(ui, TG_FONT_STRONG)) / 2, ">", C_GREY);
+        } else if (is_iq) {
+            const char *tag = v->iq_mode ? "ON" : "OFF";
+            const int tw = tg_ui_text_width(ui, TG_FONT_SMALL, tag);
+            tg_ui_text(ui, TG_FONT_SMALL, PAN_X + SIDE_W - SIDE_PAD + 12 - tw,
+                       y + (84 - tg_ui_line_height(ui, TG_FONT_SMALL)) / 2, tag,
+                       v->iq_mode ? C_AMBER : C_DIM);
+        }
     }
 
     /* the page: progress bar and its line, then the grid */
@@ -287,8 +303,10 @@ static void draw(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH]) {
         for (int r = 0; r < 4; r++) draw_cell(ui, v, rows, c, r);
 
     tg_ui_text(ui, TG_FONT_SMALL, PAGE_X, OY + OH - 70,
-               v->scanning ? "Scanning...   BACK  stop" : v->focus ? "OK  watch     BACK  menu" : "OK  select     BACK  close",
-               C_GREY);
+               v->scanning ? "Scanning...   BACK  stop" :
+               v->focus ? (v->iq_mode ? "OK  stream raw IQ to phone     BACK  menu" : "OK  watch     BACK  menu") :
+               (v->side == 3 ? "OK  toggle IQ capture     BACK  close" : "OK  select     BACK  close"),
+               v->iq_mode && v->focus ? C_AMBER : C_GREY);
     tg_ui_present(ui);
 }
 
@@ -713,8 +731,13 @@ static int tp_step(const char *data_dir, const char *run_dir, int restart) {
 }
 
 int main(int argc, char **argv) {
-    int straight = argc > 1 && !strcmp(argv[1], "--last");     /* the last channel, without the list */
-    const int next_test = argc > 1 && !strcmp(argv[1], "--next-test"), restart_tests = argc > 1 && !strcmp(argv[1], "--restart-tests");
+    int straight = 0, iq_arg = 0, next_test = 0, restart_tests = 0;
+    for (int a = 1; a < argc; a++) {
+        if (!strcmp(argv[a], "--last")) straight = 1;
+        else if (!strcmp(argv[a], "--iq-capture")) iq_arg = 1;
+        else if (!strcmp(argv[a], "--next-test")) next_test = 1;
+        else if (!strcmp(argv[a], "--restart-tests")) restart_tests = 1;
+    }
     char analog_dir[TGC_PATH_MAX];
     tgc_path(analog_dir, sizeof analog_dir, TG_PATH_ANALOG_DIR);
     if (!switch_from_analog(analog_dir, !straight && !next_test && !restart_tests)) return 0;
@@ -741,10 +764,12 @@ int main(int argc, char **argv) {
         if (tgc_read(dev_p, dev_t, sizeof dev_t) >= 0 && ofdm_conf_value(dev_t, "gain", g, sizeof g)) gain = atoi(g);
     }
     view_t v = { .saved_freq = conf_path[0] ? read_saved_freq(conf_path) : TG_OPEN_OFDM_DEFAULT_FREQ,
-                 .gain = gain, .band = band, .total = NUM_CH, .open_found = open_found };
+                 .gain = gain, .band = band, .total = NUM_CH, .open_found = open_found, .iq_mode = iq_arg };
     ch_row_t rows[NUM_CH];
     v.done = load_rows(rows, scan_path);
-    snprintf(v.status, sizeof v.status, v.done ? "Last scan" : "Scan Ready");
+    snprintf(v.status, sizeof v.status,
+             v.iq_mode ? "IQ Capture ON: pick a channel to stream raw IQ to phone"
+                       : (v.done ? "Last scan" : "Scan Ready"));
 
     /* start on the last channel's page, in the grid */
     const int last = ofdm_ch_index(v.saved_freq);
@@ -765,14 +790,24 @@ int main(int argc, char **argv) {
         if (k == TG_UI_EXIT) break;
         if (v.focus == 0) {
             if (k == TG_UI_UP && v.side > 0) v.side--;
-            else if (k == TG_UI_DOWN && v.side < 2) v.side++;
+            else if (k == TG_UI_DOWN && v.side < 3) v.side++;
             else if (k == TG_UI_BACK) break;
             else if (k == TG_UI_OK || k == TG_UI_RIGHT) {
                 if (v.side == 0) {
                     if (k == TG_UI_OK && radio_free(analog_dir, ui)) launch = do_scan(ui, &v, rows, scan_path);
+                } else if (v.side == 3) {
+                    if (k == TG_UI_OK) {
+                        v.iq_mode = !v.iq_mode;
+                        snprintf(v.status, sizeof v.status,
+                                 v.iq_mode ? "IQ Capture ON: pick a channel to stream raw IQ to phone"
+                                           : (v.done ? "Last scan" : "Scan Ready"));
+                        if (v.iq_mode) grid_enter(&v);
+                    } else {
+                        grid_enter(&v);
+                    }
                 } else { v.page = v.side - 1; grid_enter(&v); }
             }
-            if (v.side > 0) v.page = v.side - 1;      /* the band under the cursor is shown */
+            if (v.side == 1 || v.side == 2) v.page = v.side - 1;      /* the band under the cursor is shown */
         } else {
             if (k == TG_UI_UP) grid_step(&v, 0, -1);
             else if (k == TG_UI_DOWN) grid_step(&v, 0, 1);
@@ -797,6 +832,10 @@ int main(int argc, char **argv) {
     snprintf(osd_s, sizeof osd_s, "%d", osd);
 
     char bin[256];
-    execl(ofdm_view_bin(bin, sizeof bin), "open_ofdm_view", "-f", freq_s, "--band", band, "--gain", gain_s, "--osd", osd_s, (char *)NULL);
+    if (v.iq_mode) {
+        execl(ofdm_view_bin(bin, sizeof bin), "open_ofdm_view", "--iq-capture", "-f", freq_s, "--band", band, "--gain", gain_s, "--osd", osd_s, (char *)NULL);
+    } else {
+        execl(ofdm_view_bin(bin, sizeof bin), "open_ofdm_view", "-f", freq_s, "--band", band, "--gain", gain_s, "--osd", osd_s, (char *)NULL);
+    }
     return 1;
 }

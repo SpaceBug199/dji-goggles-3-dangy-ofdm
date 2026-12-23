@@ -259,6 +259,28 @@
       "live": true,
       "help": "The reception HUD's size.",
       "when": { "ui_mode": "Advanced", "hud_side": ["Center", "Right", "Left"] }
+    },
+    "iq_format": {
+      "type": "enum",
+      "label": "IQ capture format",
+      "default": "Wide 27 MS/s (IQ66 4-Ant MRC)",
+      "options": [
+        "Wide 27 MS/s (IQ66 4-Ant MRC)",
+        "Wide 27 MS/s (IQ66 Single Ant)",
+        "Narrow 20.48 MS/s (IQ44)",
+        "Wide 30.72 MS/s (IQ44)",
+        "4-Ant 15.36 MS/s (IQ8x4 Snap)"
+      ],
+      "live": false,
+      "help": "Stream format used by Pure IQ Capture mode (and changeable live from the Android G3 IQ Recorder app)."
+    },
+    "iq_fast_gain": {
+      "type": "bool",
+      "label": "IQ fast hardware AGC",
+      "default": true,
+      "live": false,
+      "help": "Allows the radio hook's fast hardware gain tracking during IQ capture (N3); turn off for fixed manual RF gain.",
+      "when": { "ui_mode": "Advanced" }
     }
   },
   "menu": [
@@ -268,6 +290,14 @@
       "run": "channels",
       "in_settings": "Channels",
       "priority": 210,
+      "icon": "assets/icon.rgba"
+    },
+    {
+      "label": "OpenOFDM IQ Capture",
+      "subtitle": "Stream pure raw 5.8 GHz IQ samples to Android phone",
+      "run": "channels",
+      "args": ["--iq-capture"],
+      "priority": 212,
       "icon": "assets/icon.rgba"
     },
     {

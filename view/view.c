@@ -96,6 +96,7 @@
 #include "scan_pick.h"
 #include "dsp_watch.h"
 #include "hold.h"
+#include "iq_capture.h"
 #include "../hook/dsp_offload.h"
 
 static volatile int g_stop = 0;
@@ -4926,12 +4927,13 @@ int main(int argc, char **argv) {
     s2_radio_get_opts(&s2_opts);
     int use_l1c_lite = 0; /* WIP opt-in: standalone l1c_ofdm.bin instead of stock l1c.img + cp_ofdm.bin */
     const char *replay_path = NULL, *ppm_path = NULL, *best_ppm = NULL, *worst_ppm = NULL;
-    int bench_nv12 = 0, do_qa = 0, do_video0 = 0, save_at = 0;
+    int bench_nv12 = 0, do_qa = 0, do_video0 = 0, save_at = 0, iq_capture = 0;
     uint32_t replay_rate = 40000000u;
     double offset_hz = 0.0;
 
     for (int i = 1; i < argc; i++) {
-        if ((strcmp(argv[i], "-f") == 0 || strcmp(argv[i], "--freq") == 0) && i + 1 < argc) freq_mhz = atoi(argv[++i]);
+        if (strcmp(argv[i], "--iq-capture") == 0 || (i == 1 && strcmp(argv[i], "iq-capture") == 0)) iq_capture = 1;
+        else if ((strcmp(argv[i], "-f") == 0 || strcmp(argv[i], "--freq") == 0) && i + 1 < argc) freq_mhz = atoi(argv[++i]);
         else if (strcmp(argv[i], "--band") == 0 && i + 1 < argc) {
             const char *b = argv[++i];
             band_sel = (strcmp(b, "wide") == 0) ? OFDM_BAND_WIDE : (strcmp(b, "narrow") == 0) ? OFDM_BAND_NARROW : -1;
@@ -4989,6 +4991,7 @@ int main(int argc, char **argv) {
 
     ofdm_settings_t set;
     ofdm_settings_read(TG_PATH_CONFIG "/" OFDM_SETTINGS_FILE, &set);
+    if (iq_capture) return run_iq_capture(freq_mhz, band_sel, gain_db, hook_path, &set, &g_stop);
 #if TG_TUNE_LAYOUT == 2
     const int s2_key = n3_s2_test_keys();
     if (s2_key >= 0 ? s2_key : ofdm_engine_pick(engine, rf_bw != 0, &set) != OFDM_ENGINE_E3T)
