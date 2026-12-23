@@ -145,8 +145,9 @@ static void dl_block(ofdm_datalink_t *dl) {
     }
     /* the marks of the block that starts the eight (all six flipped, one bit wrong at most), where another was
      * expected: the count slipped, take this as the first. Without it the place stayed wrong while every block passed,
-     * and the OSD stood still for up to 16 s in flight. */
-    if (err >= 5 && place != 0) { place = 0; dl->place = 1; err = 6 - err; }
+     * and the OSD stood still for up to 16 s in flight. Five of six only while
+     * the marks are clean: in snow, random bits would pass too often and set the count wrong. */
+    if (place != 0 && (err == 6 || (err == 5 && dl->bad_sync == 0))) { place = 0; dl->place = 1; err = 6 - err; }
     if (err > 1) {
         if (++dl->bad_sync >= 8) dl->synced = 0;
         return;
