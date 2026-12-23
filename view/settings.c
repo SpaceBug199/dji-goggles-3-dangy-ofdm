@@ -175,8 +175,8 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
         s->iq_rec = !strcmp(v, OFDM_ENGINE_MENU_IQ);
         s->engine = !strcmp(v, ENGINE_MENU_DSP) ? OFDM_ENGINE_DSP4 : s->iq_rec ? OFDM_ENGINE_E3T : choice(v, ENGINE, s->engine);
     } else if (c.cfg && ofdm_conf_value(c.cfg, "engine", v, sizeof v)) {
-        s->iq_rec = !strcmp(v, OFDM_ENGINE_MENU_IQ);
-        s->engine = !strcmp(v, "E3T") || s->iq_rec ? OFDM_ENGINE_E3T : OFDM_ENGINE_DSP4;
+        /* the menu has no IQ recorder since v0.2.3: one a 0.2.3-dev menu saved is DSP now (dev.conf can still pick it) */
+        s->engine = !strcmp(v, "E3T") ? OFDM_ENGINE_E3T : OFDM_ENGINE_DSP4;
     }
     /* the IQ recorder: the menu's engine, or dev.conf's switches (which only dev.conf has) */
     FLAG("iq_rec", iq_rec);

@@ -170,10 +170,10 @@ int main(void) {
     s = both("", "lo_offset=-210\n");         CHECK(s.lo_offset == -210);
     s = both("", "lo_offset=-600\n");         CHECK(s.lo_offset == -92);  /* beyond what the L1C takes: the default */
     s = with("lo_offset=-105\n");             CHECK(s.lo_offset == -92);  /* a development switch */
-    /* the IQ recorder: the menu's third engine (E3T's stream, no picture) or dev.conf iq_rec=1; its switches only from dev.conf */
+    /* the IQ recorder: dev.conf only (engine=IQ recorder or iq_rec=1); one a 0.2.3-dev menu saved is DSP now */
     ofdm_settings_read("there/is/no/such.conf", &s);
     CHECK(!s.iq_rec && s.iq_ant == -1 && s.iq_gain == OFDM_IQ_GAIN_AUTO && s.iq_ram_mb == 0 && s.iq_bits == 8);
-    s = with("engine=IQ recorder\n");         CHECK(s.iq_rec && ofdm_engine_pick(-1, 0, &s) == E3T);
+    s = with("engine=IQ recorder\n");         CHECK(!s.iq_rec && s.engine == DSP4);
     s = with("engine=E3T\n");                 CHECK(!s.iq_rec && s.engine == E3T);
     s = both("engine=DSP (recommended)\n", "iq_rec=1\n"); CHECK(s.iq_rec && s.engine == E3T);
     s = both("engine=IQ recorder\n", "iq_rec=0\n");       CHECK(!s.iq_rec);
