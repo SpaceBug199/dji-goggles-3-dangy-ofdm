@@ -1230,7 +1230,7 @@ static void plan(int small) {
     R.urb = small ? IQP_SMALL_URB : four ? RADIO_FRAME_MAX : ofdm30 ? f30 : ofdm27 ? f27 : (raw || ofdm20) ? RADIO_FRAME_2 : (RADIO_FRAME + 1024u);
     R.first = (req_t){ MAGIC, CMD_IQ_STREAM_PACKED, { small ? SMALL_CHUNK : CHUNK, (uint32_t)R.antennas,
         small ? IQP_SMALL_N : four ? (RADIO_FRAME_MAX - 1024u - hdr) / 8u : raw ? (RADIO_FRAME_2 - hdr - IQP_PH8X2_PRELUDE) / 2u :
-        ofdm27 ? (((f27 - hdr) / 3u) * 2u) :
+        ofdm27 ? ((TG_CAPS_WIDE && (flags & IQP_F_IQ88) && (flags & IQP_F_OFDM27_HW)) ? (f27 - hdr) / 2u : ((f27 - hdr) / 3u) * 2u) :
         ofdm30 ? (f30 - hdr) : (ofdm20 ? RADIO_FRAME_2 : RADIO_FRAME) - hdr,
         (small ? R.flags : R.flags & ~IQP_F_CP_OFFLOAD) | IQP_F_KEEP } };
     __atomic_store_n(&R.small, small, __ATOMIC_RELEASE);

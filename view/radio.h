@@ -31,6 +31,9 @@
 #define RADIO_RATE_OFDM27     27000000u
 #define RADIO_FLAGS_OFDM27_CP (IQP_F_CACHED | IQP_F_HOLD | IQP_F_BW(5) | IQP_F_OFDM30 | IQP_F_OFDM27_CP | IQP_F_WIDE_RF | IQP_F_NCO_500K)
 #define RADIO_FLAGS_OFDM27_HW (RADIO_FLAGS_OFDM27_CP | IQP_F_OFDM27_HW)
+/* The IQ recorder (iq_rec.h): one antenna at the radio's own 27 MS/s, 8+8 bits (IQP_FMT_IQ88_27M, 54 MB/s), in frames of
+ * RADIO_FRAME_31K: 15864 samples, 0.59 ms. A hook that cannot sends IQ66 (the frames' fmt) */
+#define RADIO_FLAGS_IQ88      (RADIO_FLAGS_OFDM27_HW | IQP_F_IQ88)
 
 typedef struct {
     uint64_t t_us;                      /* when it had arrived */
