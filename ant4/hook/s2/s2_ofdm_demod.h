@@ -51,7 +51,8 @@ extern "C" {
 #endif
 
 /* S2_AP_LEVEL (the N3's test image): each symbol packet's `reserved` carries one antenna's input level, in turn by sym_idx:
- * bit 31 set, bits 24-25 the antenna, bits 16-23 its gain in dB (signed), bits 0-15 its peak on the 16-bit scale.
+ * bit 31 set, bits 24-25 the antenna, bits 16-23 its gain in dB (signed), bits 0-15 its peak on the 16-bit scale,
+ * bits 26-30 its signal-to-noise ratio in dB (s2_snr.h).
  * Without it the packets are unchanged. Not with S2_RXLOG, which uses the word itself. */
 #ifdef S2_AP_LEVEL
 #ifdef S2_RXLOG

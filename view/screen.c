@@ -4,6 +4,7 @@
 #include "../gen/tg_open_ofdm_contract.h"
 #include "screen.h"
 #include <dlfcn.h>
+#include <sys/system_properties.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
@@ -74,7 +75,7 @@ static struct {
 } H;
 
 enum { FREE, OURS, QUEUED };
-typedef struct { screen_buf_t b; void *fb; int state; uint32_t seq; uint64_t t_push; } buf_t;
+typedef struct { screen_buf_t b; void *fb; int state; uint32_t seq; uint64_t t_push; int held; } buf_t;
 
 static struct {
     void *ion, *dev, *disp;
@@ -98,6 +99,12 @@ static struct {
 } S = { .mu = PTHREAD_MUTEX_INITIALIZER, .lease = -1, .plane = -1, .hw = PTHREAD_RWLOCK_INITIALIZER,
         .panel_mu = PTHREAD_MUTEX_INITIALIZER };
 static int g_hal_init = 0;
+
+int screen_jpeg(void) {
+    char device[PROP_VALUE_MAX] = "";
+    __system_property_get("ro.product.device", device);
+    return strstr(device, "zv300") != NULL;
+}
 
 static int load(void) {
     void *h = dlopen("libduml_hal.so", RTLD_NOW | RTLD_GLOBAL);
@@ -124,10 +131,14 @@ static int load(void) {
     L(mode_get, "duss_hal_display_timing_get")
     L(mode_set, "duss_hal_display_timing_set")
 #undef L
-    static hal_dev_t devs[3];
+    static hal_dev_t devs[4];
     devs[0] = (hal_dev_t){ "/dev/ion0", dlsym(h, "duss_hal_attach_ion_mem"), dlsym(h, "duss_hal_detach_ion_mem"), NULL };
     devs[1] = (hal_dev_t){ "/dev/dji_display", dlsym(h, "duss_hal_attach_disp"), dlsym(h, "duss_hal_detach_disp"), NULL };
     if (!devs[0].attach || !devs[1].attach) { fprintf(stderr, "screen: HAL devices missing\n"); return -1; }
+    /* the JPEG encoder of the AVI recording (avi_rec.c): only made known here, opened when that records */
+    void *vc = !screen_jpeg() ? NULL : dlopen("libduml_vcodec.so", RTLD_NOW | RTLD_GLOBAL);
+    void *ea = vc ? dlsym(vc, "duss_hal_attach_verislcon_ienc") : NULL, *ed = vc ? dlsym(vc, "duss_hal_detach_verislcon_ienc") : NULL;
+    if (ea && ed) devs[2] = (hal_dev_t){ "/dev/ienc", ea, ed, NULL };
     if (g_hal_init) return 0;
     int r = H.initialize(devs);
     if (r) fprintf(stderr, "screen: HAL: %d\n", r);
@@ -460,9 +471,21 @@ screen_buf_t *screen_get(void) {
     screen_buf_t *b = NULL;
     pthread_mutex_lock(&S.mu);
     for (int i = 0; i < BUFS && !b; i++)
-        if (S.buf[i].state == FREE) { S.buf[i].state = OURS; b = &S.buf[i].b; }
+        if (S.buf[i].state == FREE && !S.buf[i].held) { S.buf[i].state = OURS; b = &S.buf[i].b; }
     pthread_mutex_unlock(&S.mu);
     return b;
+}
+
+void screen_hold(screen_buf_t *b) {
+    pthread_mutex_lock(&S.mu);
+    ((buf_t *)b)->held = 1;
+    pthread_mutex_unlock(&S.mu);
+}
+
+void screen_release(screen_buf_t *b) {
+    pthread_mutex_lock(&S.mu);
+    ((buf_t *)b)->held = 0;
+    pthread_mutex_unlock(&S.mu);
 }
 
 void screen_put_back(screen_buf_t *b) {

@@ -143,12 +143,12 @@ int cells_card_on_usb(void) { return card_on_usb(); }
 
 static int card_wait(void) { return cells_card_wait(&C.want, C.any_disk, "lossless recording"); }
 
-static int room_left(const char *dir) {
+int cells_room_left(const char *dir) {
     struct statvfs v;
     return statvfs(dir, &v) == 0 && (uint64_t)v.f_bavail * v.f_frsize > FREE_MIN;
 }
 
-static int next_number(const char *dir) {
+int cells_next_number(const char *dir) {
     int max = 0, k;
     DIR *d = opendir(dir);
     struct dirent *e;
@@ -167,7 +167,7 @@ static int open_part(int number, int part) {
     return fd;
 }
 
-static int write_all(int fd, const uint8_t *p, size_t n) {
+int cells_write_all(int fd, const uint8_t *p, size_t n) {
     while (n) {
         const ssize_t r = write(fd, p, n);
         if (r < 0 && errno == EINTR) continue;
@@ -238,13 +238,13 @@ static void *writer_fn(void *arg) {
         __atomic_store_n(&C.no_card_at, clock_us(CLOCK_MONOTONIC), __ATOMIC_RELEASE);
     }
     if (!why && mkdir(C.dir, 0755) < 0 && errno != EEXIST) why = strerror(errno);
-    if (!why && !room_left(C.dir)) why = "the card is full";
+    if (!why && !cells_room_left(C.dir)) why = "the card is full";
     if (!why && !C.ring) {
         uint8_t *r = mmap(NULL, RING, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         if (r == MAP_FAILED) why = "no memory";
         else { memset(r, 1, RING); C.ring = r; }               /* its pages are here before the decoder needs them */
     }
-    if (!why && (fd = open_part(number = next_number(C.dir), part)) < 0) why = "no file";
+    if (!why && (fd = open_part(number = cells_next_number(C.dir), part)) < 0) why = "no file";
     if (!why) {
         C.tail = C.head;
         synced = clock_us(CLOCK_MONOTONIC);
@@ -268,7 +268,7 @@ static void *writer_fn(void *arg) {
                 if ((fd = open_part(number, ++part)) < 0) { why = "no next file"; break; }
             }
             const uint64_t t = clock_us(CLOCK_MONOTONIC);
-            if (write_all(fd, p, n) < 0) { why = strerror(errno); break; }
+            if (cells_write_all(fd, p, n) < 0) { why = strerror(errno); break; }
             const uint32_t took = (uint32_t)(clock_us(CLOCK_MONOTONIC) - t);
             if (took > C.write_max) __atomic_store_n(&C.write_max, took, __ATOMIC_RELAXED);
             in_part += n;
@@ -282,7 +282,7 @@ static void *writer_fn(void *arg) {
 #if defined(__linux__)
             posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);      /* where O_DIRECT went through the cache: memory is short */
 #endif
-            if (!room_left(C.dir)) why = "the card is full";
+            if (!cells_room_left(C.dir)) why = "the card is full";
             __atomic_store_n(&C.cpu_us, clock_us(CLOCK_THREAD_CPUTIME_ID) - c0, __ATOMIC_RELAXED);
         }
         if (!last && n < CHUNK / 2) usleep(50000);
@@ -341,6 +341,8 @@ void cells_rec_stop(void) {
     cells_rec_end();
     for (int i = 0; i < 300 && __atomic_load_n(&C.busy, __ATOMIC_ACQUIRE); i++) usleep(10000);
 }
+
+void cells_rec_no_card_now(void) { __atomic_store_n(&C.no_card_at, clock_us(CLOCK_MONOTONIC), __ATOMIC_RELEASE); }
 
 int cells_rec_no_card(uint64_t now_us) {
     const uint64_t at = __atomic_load_n(&C.no_card_at, __ATOMIC_ACQUIRE);

@@ -25,6 +25,12 @@ enum s2_amt_lite_command {
     S2_AMT_LITE_SET_RX_TRIM = 9,     /* args: packed 4 x int8 Band 4 LUT step trims (A0..A3), 0, 0 */
     S2_AMT_LITE_N3_DC_DIAG = 20,     /* N3 builds only. args: 0 = measure (RUNNING), 1 = put word a1 in reserved_ext */
     S2_AMT_LITE_N3_RF_PINS = 21,     /* N3 builds only. args: 0 = FEM's pads to the RF GPIO, 1 = as found; reserved_ext = as found */
+    S2_AMT_LITE_N3_ADC = 22,         /* N3 builds only. args: 1 = ADC lane reg 0x10 = 2 (DJI's), 0 = as found */
+    /* N3 builds only: the external receive amplifiers. a0 = 0: DJI's values (amplifiers on, bypassed for a strong signal),
+     * 1: as before (all bypassed), 2: DJI's with the switches as before; a1 = the factory gain trims for a bypassed
+     * amplifier, four int8 in gain steps. Taken at the next START. a0 = 3: only asks. reserved_ext = bypassed antennas in
+     * bits 0..3, and in bits 8.., 14.., 20.., 26.. how often each antenna changed over since START (at most 63) */
+    S2_AMT_LITE_N3_LNA = 23,
     S2_AMT_LITE_CAL_DCOC = 10,       /* args: ant_mask (0=active), mode (0=cal, 1=reset 0x08), 0 */
 };
 

@@ -226,6 +226,17 @@ static uint32_t dispatch(uint32_t op, uint32_t a0, uint32_t a1, uint32_t a2)
         rf_pins_apply();
         mailbox.reserved_ext = g_rf_pins_old[0];
         return S2_AMT_LITE_OK;
+    case S2_AMT_LITE_N3_ADC:        /* taken at the next START */
+        g_adc_dji = a0 ? 1u : 0u;
+        return S2_AMT_LITE_OK;
+    case S2_AMT_LITE_N3_LNA:
+        if (a0 > 3u) return S2_AMT_LITE_BAD_ARGUMENT;
+        if (a0 < 3u) {                  /* taken at the next START */
+            if (mailbox.state == S2_AMT_LITE_RUNNING) return S2_AMT_LITE_NOT_PREPARED;
+            s2_amt_lite_n3_lna_set(a0, a1);
+        }
+        mailbox.reserved_ext = s2_amt_lite_n3_lna_state();
+        return S2_AMT_LITE_OK;
 #endif
     case S2_AMT_LITE_CONFIGURE:
         if (mailbox.state == S2_AMT_LITE_RUNNING) {

@@ -13,6 +13,11 @@ int  screen_open(int w, int h, int (*wait)(void));
 int  screen_resize(int w, int h);
 screen_buf_t *screen_get(void);         /* a buffer to draw into, NULL while the display has all */
 void screen_put_back(screen_buf_t *b);  /* not shown after all */
+/* A buffer that is still being read (the JPEG encoder's, avi_rec.h) is not given out again until released */
+void screen_hold(screen_buf_t *b);
+/* 1: these goggles have the JPEG encoder path of the AVI recording: the N3 only, not tried on the Goggles 3 */
+int screen_jpeg(void);
+void screen_release(screen_buf_t *b);
 int  screen_push(screen_buf_t *b);
 int  screen_push_rows(screen_buf_t *b, int rows_ready);
 void screen_beam(beam_t *b);             /* the panel's rhythm so far */

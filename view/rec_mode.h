@@ -12,10 +12,10 @@
 #include <string.h>
 #include "dev_conf.h"
 
-enum { OFDM_REC_OFF, OFDM_REC_DJI, OFDM_REC_LOSSLESS, OFDM_REC_BOTH };
+enum { OFDM_REC_OFF, OFDM_REC_DJI, OFDM_REC_LOSSLESS, OFDM_REC_BOTH, OFDM_REC_AVI };
 enum { OFDM_REC_START_SWITCH, OFDM_REC_START_PICTURE };
 
-static const char *const OFDM_REC_MODES[] = { "Off", "DJI (30 fps)", "Lossless (60 fps)", "Both", NULL };
+static const char *const OFDM_REC_MODES[] = { "Off", "DJI (30 fps)", "Lossless (60 fps)", "Both", "AVI (30 fps)", NULL };
 static const char *const OFDM_REC_STARTS[] = { "Switch or button", "Automatic", NULL };
 
 /* OFDM_REC_* of a value of "recording" (have_rec) or else of the old "cells" (have_cells); -1 neither tells */
@@ -53,7 +53,7 @@ static inline int ofdm_rec_start(const char *text) {
 
 /* The lossless part, as cells_rec.h counts it: 0 none, 1 next to DJI's, 2 instead of it */
 static inline int ofdm_rec_cells(int mode) {
-    return mode == OFDM_REC_BOTH ? 1 : mode == OFDM_REC_LOSSLESS ? 2 : 0;
+    return mode == OFDM_REC_BOTH ? 1 : mode == OFDM_REC_LOSSLESS || mode == OFDM_REC_AVI ? 2 : 0;    /* AVI: ours alone too */
 }
 
 #endif /* OFDM_REC_MODE_H */

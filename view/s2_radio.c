@@ -519,6 +519,81 @@ static int g_n3_rf_pins = 1;                     /* test.txt rf_pins = 0: the pi
 
 void s2_radio_set_rf_pins(int on) { g_n3_rf_pins = !!on; }
 
+#define S2_AMT_LITE_N3_ADC 22                    /* as ant4u/hook/s2/s2_l1c_amt_lite.h */
+static int g_n3_adc_dji;                         /* test.txt adc_dji = 1: ADC lane reg 0x10 as DJI has it */
+
+void s2_radio_set_adc_dji(int on) { g_n3_adc_dji = !!on; }
+
+/* Before START, which sets the ADC lanes up */
+static void s2_n3_adc_set(void) {
+    struct s2_usb_rsp r;
+    if (s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_N3_ADC, (uint32_t)g_n3_adc_dji, 0u, 0u, &r, NULL, 0u) != 0 ||
+        r.status != 0u)
+        fprintf(stderr, "s2_radio: ADC setting: no answer\n");
+}
+
+/* After START: what the four ADC lanes hold, at the registers where DJI's firmware and ours were seen to differ */
+static void s2_n3_adc_log(void) {
+    static const uint32_t at[4] = { 0x10u, 0x20u, 0x50u, 0x5cu };
+    for (uint32_t lane = 0u; lane < 4u; lane++) {
+        uint32_t v[4] = { 0u, 0u, 0u, 0u };
+        struct s2_usb_rsp r;
+        for (unsigned i = 0; i < 4u; i++) {
+            if (s2_rpc(g_s2.fd, S2_USB_OP_READ32, 0x48059000u + lane * 0x100u + at[i], 0u, 0u, 0u, &r, NULL, 0u) != 0 ||
+                r.status != 0u) {
+                fprintf(stderr, "s2_radio: ADC lane %u unread\n", lane);
+                return;
+            }
+            v[i] = r.v0;
+        }
+        fprintf(stderr, "s2_radio: ADC lane %u (adc_dji = %d): 0x10=%u 0x20=%u 0x50=%u 0x5c=%u (DJI: 2 3 1 0)\n", lane,
+                g_n3_adc_dji, v[0], v[1], v[2], v[3]);
+    }
+}
+
+#define S2_AMT_LITE_N3_LNA 23                    /* as ant4u/hook/s2/s2_l1c_amt_lite.h */
+static int g_n3_lna = 1;                         /* test.txt lna: 1 DJI's values, 0 as before, 2 DJI's with the old switches */
+
+void s2_radio_set_lna(int v) { g_n3_lna = v == 0 || v == 2 ? v : 1; }
+
+/* Before START: the external receive amplifiers, with the factory trims for while one is bypassed */
+static void s2_n3_lna_set(int freq_mhz) {
+    const char *path = getenv("OFDM_AMT_BIN");
+    if (!path || !path[0]) path = "/cali/sdr/nvram/amt.bin";
+    uint8_t buf[AMT_TRIM_FILE_MIN];
+    size_t got = 0;
+    FILE *f = fopen(path, "rb");
+    if (f) {
+        got = fread(buf, 1, sizeof buf, f);
+        fclose(f);
+    }
+    int8_t byp[4];
+    const int known = amt_trim_parse_lna(f ? buf : NULL, got, freq_mhz, 1, byp);
+    if (!known)
+        for (int a = 0; a < 4; a++) byp[a] = -4;     /* one N3 had -3 to -6 */
+    struct s2_usb_rsp r;
+    const int ok = s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_N3_LNA, g_n3_lna == 1 ? 0u : g_n3_lna == 0 ? 1u : 2u,
+                          amt_trim_pack(byp), 0u, &r, NULL, 0u) == 0 && r.status == 0u;
+    fprintf(stderr, "s2_radio: receive amplifiers: lna = %d (%s)%s, bypass trims%s [%+d %+d %+d %+d] steps%s\n", g_n3_lna,
+            g_n3_lna == 0 ? "as before, bypassed" : g_n3_lna == 2 ? "on, old switches" : "on, as DJI", ok ? "" : " NO ANSWER",
+            known ? "" : " (not read, assumed)", byp[0], byp[1], byp[2], byp[3], g_n3_lna ? ", gain at most 39 dB" : "");
+}
+
+/* While the receiver runs: the pins as they are now, and how often the L1C changed an amplifier over */
+static void s2_n3_lna_log(const char *when) {
+    struct s2_usb_rsp amp, sw, r;
+    if (s2_rpc(g_s2.fd, S2_USB_OP_READ32, 0x5200c814u, 0u, 0u, 0u, &amp, NULL, 0u) != 0 || amp.status != 0u ||
+        s2_rpc(g_s2.fd, S2_USB_OP_READ32, 0x5200c818u, 0u, 0u, 0u, &sw, NULL, 0u) != 0 || sw.status != 0u ||
+        s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_N3_LNA, 3u, 0u, 0u, &r, NULL, 0u) != 0 || r.status != 0u ||
+        s2_rpc(g_s2.fd, S2_USB_OP_READ32, S2_AMT_LITE_MAILBOX_GLOBAL + 0xccu, 0u, 0u, 0u, &r, NULL, 0u) != 0 ||
+        r.status != 0u) {
+        fprintf(stderr, "s2_radio: receive amplifiers %s: unread\n", when);
+        return;
+    }
+    fprintf(stderr, "s2_radio: receive amplifiers %s (lna = %d): 5200c814=%02x 5200c818=%02x, bypassed 0x%x, changed over A0 %u A1 %u A2 %u A3 %u\n",
+            when, g_n3_lna, amp.v0, sw.v0, r.v0 & 0xfu, (r.v0 >> 8) & 63u, (r.v0 >> 14) & 63u, (r.v0 >> 20) & 63u, r.v0 >> 26);
+}
+
 /* The pin outputs, after START, which writes the amplifier enables (...814) and antenna switches (...818) */
 static void s2_n3_pin_outputs(void) {
     struct s2_usb_rsp r;
@@ -652,6 +727,8 @@ int s2_radio_tune(int freq_mhz, int band_narrow, int two_ant, int gain_db, int u
         }
 #if TG_TUNE_LAYOUT == 2
         s2_n3_rf_pins();                    /* before START: the front end's pins reach the amplifiers */
+        s2_n3_adc_set();
+        s2_n3_lna_set(freq_mhz);
 #endif
         if (s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_START, 0u, 0u, 0u, &rsp, NULL, 0u) != 0 ||
             rsp.status != 0u) {
@@ -660,6 +737,8 @@ int s2_radio_tune(int freq_mhz, int band_narrow, int two_ant, int gain_db, int u
         }
 #if TG_TUNE_LAYOUT == 2
         s2_n3_pin_outputs();
+        s2_n3_adc_log();
+        s2_n3_lna_log("at start");
 #endif
         if (!use_nco) {
             (void)s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_SET_NCO, 0u, 0u, 0u, &rsp, NULL, 0u);
@@ -911,9 +990,15 @@ int s2_radio_start(int two_ant, int auto_fe) {
     uint32_t a3 = (24u << 16) | 1056u;
     if (do_hold) {
         a3 |= ((uint32_t)(uint8_t)(int8_t)g_s2_opts.gain_hold_db) << S2_DEMOD_HOLD_SHIFT;
-    } else if (g_s2_opts.agc_max_db > 0 && g_s2_opts.agc_max_db < 45) {
+    } else {
+        int top = g_s2_opts.agc_max_db > 0 && g_s2_opts.agc_max_db < 45 ? g_s2_opts.agc_max_db : 0;
+#if TG_TUNE_LAYOUT == 2
+        /* With the amplifiers on the noise alone is strong. From 40 dB up the AP takes that for an overload
+         * (S2_AGC_OVER_DB) and cuts the gain by 12 dB; the amplifiers give far more than these 6 dB */
+        if (g_n3_lna != 0 && (top == 0 || top > 39)) top = 39;
+#endif
         /* the same bits without S2_DEMOD_GAIN_HOLD: the AGC's top (ant4/ images; the others never read them then) */
-        a3 |= ((uint32_t)(uint8_t)(int8_t)g_s2_opts.agc_max_db) << S2_DEMOD_HOLD_SHIFT;
+        if (top) a3 |= ((uint32_t)(uint8_t)(int8_t)top) << S2_DEMOD_HOLD_SHIFT;
     }
     struct s2_usb_rsp rsp;
     if (s2_rpc(g_s2.fd, S2_USB_OP_DEMOD_STREAM, a0, 1u, 0xfffffffeu, a3, &rsp, NULL, 0u) != 0 ||
@@ -1061,6 +1146,9 @@ void s2_radio_stop(void) {
             g_s2.telem = tm;
             g_s2.have_telem = 1;
         }
+#if TG_TUNE_LAYOUT == 2
+        if (g_s2.amt_lite) s2_n3_lna_log("at the end");
+#endif
     }
 }
 

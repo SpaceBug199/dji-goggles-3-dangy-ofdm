@@ -319,6 +319,7 @@ static int32_t                 g_ap_csi_gain_db[4];
 static uint32_t                g_ap_csi_rms[4];
 static uint32_t                g_ap_share_q8;
 #ifdef S2_AP_LEVEL
+#include "s2/s2_snr.h"
 /* for S2_LEVEL_PUT(): the front end's last reading of each antenna */
 static inline void s2_level_note(const struct s2_auto_fe *fe)
 {
@@ -327,7 +328,11 @@ static inline void s2_level_note(const struct s2_auto_fe *fe)
     for (uint32_t a = 0u; a < 4u; a++) {
         uint32_t p = fe->fmt_4x8b ? g_s2_level_rms16[a] : rms[a];
         if (p > 0xffffu) p = 0xffffu;
-        g_s2_level_w[a] = 0x80000000u | (a << 24) | (((uint32_t)g[a] & 0xffu) << 16) | p;
+        float sig = 0.0f;
+        for (int i = 0; i < 24; i++)
+            sig += g_ofdm_dem.pref_re[a][i] * g_ofdm_dem.pref_re[a][i] + g_ofdm_dem.pref_im[a][i] * g_ofdm_dem.pref_im[a][i];
+        const uint32_t snr = s2_snr_db(sig * (1.0f / 24.0f), g_ofdm_dem.noise[a]);
+        g_s2_level_w[a] = 0x80000000u | (snr << 26) | (a << 24) | (((uint32_t)g[a] & 0xffu) << 16) | p;
     }
 }
 #endif

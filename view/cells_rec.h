@@ -30,4 +30,9 @@ void cells_rec_stats(cells_rec_stats_t *s);
  * cleared meanwhile. who names the recorder in the log. Also the IQ recorder's (iq_rec.c) */
 int  cells_card_wait(const int *want, int any_disk, const char *who);
 int  cells_card_on_usb(void);           /* the card is lent to a computer over USB (a hint for the log) */
+/* Also the AVI recorder's (avi_rec.c) */
+void cells_rec_no_card_now(void);       /* a recording ended for want of a card (cells_rec_no_card) */
+int  cells_room_left(const char *dir);
+int  cells_next_number(const char *dir);   /* of the next OFDM_nnnn file there */
+int  cells_write_all(int fd, const uint8_t *p, size_t n);
 #endif

@@ -62,6 +62,13 @@ static uint32_t *mock32(uint32_t addr)
 #include "../ant4u/hook/l1c/rxdfe.h"
 #include "../ant4u/hook/l1c/rfic.c"
 
+/* The receive lanes' driver, for the pin commands of its start; its DC functions are replaced below */
+#define s2_amt_lite_rxdfe_set_dcoc_bypass real_set_dcoc_bypass
+#define s2_amt_lite_rxdfe_measure_dc      real_measure_dc
+#include "../ant4u/hook/l1c/rxdfe.c"
+#undef s2_amt_lite_rxdfe_set_dcoc_bypass
+#undef s2_amt_lite_rxdfe_measure_dc
+
 void s2_amt_lite_rxdfe_set_dcoc_bypass(int b) { (void)b; }
 int s2_amt_lite_rxdfe_measure_dc(uint32_t m, int32_t i[4], int32_t q[4])
 {
@@ -139,6 +146,86 @@ static void check_dc_diag(void)
                       (unsigned)port, bank, reg, (unsigned)last(port, bank, reg));
     check_no_tx();
 }
+
+#define AMPS 0x5200c814u
+#define SW   0x5200c818u
+
+static void check_seq(uint32_t mask, uint32_t c0, uint32_t c1, uint32_t c2)
+{
+    fire_rxdfe_sequencer(mask);
+    const uint32_t *w[3] = { slot(MDM_SEQ0_RAM + 4u), slot(MDM_SEQ0_RAM + 8u), slot(MDM_SEQ0_RAM + 12u) };
+    CHECK(*slot(MDM_SEQ0_RAM + 4u) == c0 && *slot(MDM_SEQ0_RAM + 8u) == c1 && *slot(MDM_SEQ0_RAM + 12u) == c2,
+          "sequence %08x %08x %08x", (unsigned)*w[0], (unsigned)*w[1], (unsigned)*w[2]);
+}
+
+/* The external amplifiers: DJI's pins, when they change over, and the gain that makes up for it. */
+static void check_lna(void)
+{
+    static const uint8_t on[4] = { 0x08, 0x40, 0x01, 0x02 }, byp[4] = { 0x18, 0xc0, 0x00, 0x00 };
+    const uint32_t trims = 0xfbfafdfdu;         /* -3 -3 -6 -5 */
+    s2_amt_lite_n3_lna_set(0, trims);
+
+    reset();
+    start(0x0f, 5880);
+    CHECK(*slot(AMPS) == 0x4b && *slot(SW) == 0x02, "on: %02x %02x", (unsigned)*slot(AMPS), (unsigned)*slot(SW));
+    check_seq(0x0f, 0x21000001u, 0x21030001u, 0x294b0001u);
+    for (uint32_t a = 0; a < 4; a++) {
+        reset();
+        start(1u << a, 5880);
+        CHECK(*slot(AMPS) == on[a] && *slot(SW) == 0x02, "antenna %u on: %02x", (unsigned)a, (unsigned)*slot(AMPS));
+    }
+
+    /* -1 bypasses, 9 turns on; between them nothing changes */
+    reset();
+    start(0x0f, 5880);
+    s2_amt_lite_rf_set_gain(0x0f, 0, 0);
+    CHECK(*slot(AMPS) == 0x4b, "0 dB: %02x", (unsigned)*slot(AMPS));
+    s2_amt_lite_rf_set_gain(0x0f, -1, -1);
+    CHECK(*slot(AMPS) == 0xd8 && *slot(SW) == 0x02, "-1 dB: %02x", (unsigned)*slot(AMPS));
+    CHECK(s2_amt_lite_n3_lna_state() == (0xfu | 1u << 8 | 1u << 14 | 1u << 20 | 1u << 26), "state %08x",
+          (unsigned)s2_amt_lite_n3_lna_state());
+    for (uint32_t a = 0; a < 4; a++) {
+        const uint8_t want = gain_db_to_rfic_idx(-1 + 18, (int8_t)(trims >> (8u * a)));
+        CHECK(last(PHYS(a >> 1), 0, (a & 1u) ? 0x2d : 0x25) == want, "antenna %u bypassed gain", (unsigned)a);
+    }
+    s2_amt_lite_rf_set_gain(0x0f, 8, 8);
+    CHECK(*slot(AMPS) == 0xd8, "8 dB: %02x", (unsigned)*slot(AMPS));
+    s2_amt_lite_rf_set_gain(0x0f, 9, 9);
+    CHECK(*slot(AMPS) == 0x4b, "9 dB: %02x", (unsigned)*slot(AMPS));
+    for (uint32_t a = 0; a < 4; a++)
+        CHECK(last(PHYS(a >> 1), 0, (a & 1u) ? 0x2d : 0x25) == gain_db_to_rfic_idx(9, 0), "antenna %u gain", (unsigned)a);
+
+    /* Each antenna by itself, and one going off in the call that turns another on */
+    for (uint32_t a = 0; a < 4; a++) {
+        reset();
+        start(0x0f, 5880);
+        s2_amt_lite_rf_set_gain(1u << a, -5, -5);
+        CHECK(*slot(AMPS) == ((0x4bu & ~(uint32_t)on[a]) | byp[a]), "only %u bypassed: %02x", (unsigned)a, (unsigned)*slot(AMPS));
+    }
+    reset();
+    start(0x0f, 5880);
+    s2_amt_lite_rf_set_gain(0x03, -5, 20);
+    s2_amt_lite_rf_set_gain(0x03, 20, -5);
+    CHECK(*slot(AMPS) == (0x08u | 0xc0u | 0x03u), "changed over: %02x", (unsigned)*slot(AMPS));
+    check_seq(0x0f, 0x21000001u, 0x21030001u, 0x29cb0001u);
+    start(0x0f, 5880);
+    CHECK(s2_amt_lite_n3_lna_state() == 0u && *slot(AMPS) == 0x4b, "a new start forgets");
+
+    /* 1: as before, at any gain; 2: only the switches as before */
+    s2_amt_lite_n3_lna_set(1, trims);
+    reset();
+    start(0x0f, 5880);
+    s2_amt_lite_rf_set_gain(0x0f, -10, -10);
+    CHECK(*slot(AMPS) == 0xd8 && *slot(SW) == 0x03, "old: %02x %02x", (unsigned)*slot(AMPS), (unsigned)*slot(SW));
+    CHECK(last(0, 0, 0x25) == gain_db_to_rfic_idx(-10, 0), "old gain");
+    check_seq(0x0f, 0x21030001u, 0x21030001u, 0x29d80001u);
+    s2_amt_lite_n3_lna_set(2, trims);
+    reset();
+    start(0x0f, 5880);
+    CHECK(*slot(AMPS) == 0x4b && *slot(SW) == 0x03, "2: %02x %02x", (unsigned)*slot(AMPS), (unsigned)*slot(SW));
+    s2_amt_lite_n3_lna_set(0, 0);
+    check_no_tx();
+}
 #endif
 
 int main(void)
@@ -206,6 +293,14 @@ int main(void)
 
 #ifdef S2_BOARD_N3
     check_dc_diag();
+    check_lna();
+#else
+    CHECK(*slot(0x5200c814u) == 0u, "amplifiers off after the stop");
+    reset();
+    start(0x0fu, 5880);
+    CHECK(*slot(0x5200c814u) == 0xd8u && *slot(0x5200c818u) == 0x03u, "Goggles 3 pins");
+    fire_rxdfe_sequencer(0x0fu);
+    CHECK(*slot(MDM_SEQ0_RAM + 4u) == 0x21030001u && *slot(MDM_SEQ0_RAM + 12u) == 0x29d80001u, "Goggles 3 sequence");
 #endif
     printf("%s: %s\n", BOARD, fails ? "FAILED" : "ok");
     return fails != 0;

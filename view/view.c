@@ -57,6 +57,8 @@
 #include "block_late.h"
 #include "doubt_guard.h"
 #include "cells_rec.h"
+#include "avi_rec.h"
+#include "rec_mode.h"
 #include "iq_rec.h"
 #include "ofdm_blocks.h"
 #include "ofdm_channels.h"
@@ -81,6 +83,7 @@
 #include "radio.h"
 #include "revive.h"
 #include "reacq.h"
+#include "n3_snr.h"
 #include "s2_radio.h"
 #include "screen.h"
 #include "upscale.h"
@@ -420,6 +423,7 @@ static int g_n3_s2_level = 1;    /* the AP images that send each antenna's level
 #endif
 static uint32_t g_hud_ant_pwr[4];
 static int g_hud_ant_dbm[4];       /* each antenna's signal, for its own bars; 0: not sent */
+static int g_hud_ant_snr;          /* 1: those are N3_NOISE_DBM plus each antenna's signal-to-noise ratio */
 static unsigned g_hud_ants;       /* several antennas at once, a bit each (DSP engine); 0: the one in g_hud_word */
 static int g_hud_combined;      /* four antennas combined: all of them in use */
 static int      g_show_osd = 1;
@@ -512,6 +516,7 @@ static int      g_early = 1;       /* hand pictures to the display before their 
 static int      g_lost = 0;        /* after a lost signal only a whole picture is shown (SIGNAL LOST itself: hud_warn.h) */
 static int      g_ground = -1;     /* the craft's OSD: 1 disarmed, 0 not (any more), -1 it never said (genlock.h) */
 static int      g_cells = 0;       /* the lossless recording may run (cells_rec.h) */
+static int      g_avi = 0;         /* and it is the AVI one (avi_rec.h) */
 static int      g_c2d = 0;         /* strips for the 2D unit (c2d.h), 0: upscale.c */
 static int      g_hide = 0;        /* draw blocks received badly softer (ofdm_blocks.h soft) */
 static int      g_conceal = 0;     /* replace single broken blocks (ofdm_conceal.h) */
@@ -626,6 +631,7 @@ static void hud_sample(hud_in_t *in) {
     in->ants = ants ? ants : __atomic_load_n(&g_hud_combined, __ATOMIC_RELAXED) ? 0x0fu : 1u << ant;
     for (int a = 0; a < 4; a++) in->ant_pwr[a] = __atomic_load_n(&g_hud_ant_pwr[a], __ATOMIC_RELAXED);
     for (int a = 0; a < 4; a++) in->ant_dbm[a] = __atomic_load_n(&g_hud_ant_dbm[a], __ATOMIC_RELAXED);
+    in->ant_snr = __atomic_load_n(&g_hud_ant_snr, __ATOMIC_RELAXED);
     in->locked = locked;
     in->video = locked;
     in->signal_db = peak ? est_dbm(peak, gain) : HUD_DB_NONE;
@@ -674,6 +680,7 @@ static void on_hud_settings(const ofdm_settings_t *set) {
     __atomic_store_n(&g_c2d, set->c2d, __ATOMIC_RELAXED);
     __atomic_store_n(&g_rec_by_osd, set->rec_switch, __ATOMIC_RELAXED);
     __atomic_store_n(&g_cells, set->cells, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_avi, set->recording == OFDM_REC_AVI && screen_jpeg(), __ATOMIC_RELAXED);
     if (old != set->diversity) __atomic_store_n(&g_div_changed, 1, __ATOMIC_RELAXED);
     if (set->read) __atomic_store_n(&g_rx_want, rx_wanted(set), __ATOMIC_RELAXED);  /* (a file not read is no wish to change) */
 }
@@ -1534,6 +1541,7 @@ static void *pic_worker_fn(void *arg) {
                 __atomic_store_n(&w->lctx->last_frame_us, now_us(), __ATOMIC_RELEASE);
                 __atomic_store_n(&g_pic_on_panel, 1, __ATOMIC_RELAXED);
             }
+            if (!early.hidden) avi_rec_picture(cur, shown_mode.w, shown_mode.h);     /* complete, the craft's OSD in it */
             /* a complete picture (hold.h, SIGNAL LOST): only these, never single rows, say the signal is there */
             if (!early.hidden) __atomic_store_n(&w->lctx->pic_us, now_us(), __ATOMIC_RELEASE);
             const uint64_t t = now_us();
@@ -2651,6 +2659,8 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
     __atomic_store_n(&g_c2d, set.c2d, __ATOMIC_RELAXED);
     __atomic_store_n(&g_rec_by_osd, set.rec_switch, __ATOMIC_RELAXED);
     __atomic_store_n(&g_cells, set.cells, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_avi, set.recording == OFDM_REC_AVI && screen_jpeg(), __ATOMIC_RELAXED);
+    if (set.recording == OFDM_REC_AVI && !screen_jpeg()) fprintf(stderr, "open_ofdm: AVI recording is for the N3 only: recording lossless\n");
     __atomic_store_n(&g_rx_want, rx_wanted(&set), __ATOMIC_RELAXED);
     __atomic_store_n(&g_rx_shown, rx_wanted(&set), __ATOMIC_RELAXED);
 
@@ -3479,7 +3489,9 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
             if (now - last_hud >= 150000u) {
                 last_hud = now;
                 cells_rec_meta(doubt_mode() ? conceal_marks() : -1, -2, NULL);
-                cells_rec_poll(cells_wish, __atomic_load_n(&g_cells, __ATOMIC_RELAXED));
+                const int cells_on = __atomic_load_n(&g_cells, __ATOMIC_RELAXED), avi_on = __atomic_load_n(&g_avi, __ATOMIC_RELAXED);
+                cells_rec_poll(cells_wish, cells_on && !avi_on);
+                avi_rec_poll(cells_wish, cells_on && avi_on);
                 g_rx->set_doubt(fe, doubt_mode());
                 g_rx->status(fe, &ast);
                 have_ast = 1;
@@ -3937,7 +3949,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
     }
 
 live_done:
-    cells_rec_end();                                           /* the file is closed while the radio is restored */
+    cells_rec_end(); avi_rec_end();                                           /* the file is closed while the radio is restored */
     radio_close();
     if (loaded_here) {
         draw_status_screen(&lctx, "STOPPING", HUD_WHITE, "Giving the radio back to the goggles...", NULL);
@@ -3946,7 +3958,7 @@ live_done:
     }
 
 out_screen:
-    cells_rec_stop();
+    cells_rec_stop(); avi_rec_stop();
     if (set.iq_rec && iq_rec_wait(8000) < 0) fprintf(stderr, "open_ofdm: iq recorder: still writing at the end, the rest is lost\n");
     hud_stop();
     __atomic_store_n(&g_live, NULL, __ATOMIC_RELEASE);
@@ -4121,6 +4133,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
         __atomic_store_n(&g_div_changed, 0, __ATOMIC_RELAXED);
         __atomic_store_n(&g_hud_ants, ant_mode == 4 ? 0x0fu : ant_mode ? 0x0cu : 0x04u, __ATOMIC_RELAXED);
         for (int a = 0; a < 4; a++) __atomic_store_n(&g_hud_ant_dbm[a], 0, __ATOMIC_RELAXED);    /* nothing of the stream before */
+        __atomic_store_n(&g_hud_ant_snr, 0, __ATOMIC_RELAXED);
         if (armed.freq != freq_mhz) __atomic_store_n(&g_armed, -1, __ATOMIC_RELAXED);      /* another quad */
         hud_update_state(0u, gain_db, 2, 0, NULL, 0.0, ch_idx);
         snprintf(detail, sizeof detail, "%s %d MHz (%s %s)", ofdm_ch_label(freq_mhz), freq_mhz, ofdm_band_name(band), eng);
@@ -4173,9 +4186,8 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
             uint32_t lv[4] = { 0u, 0u, 0u, 0u };    /* per antenna, the level word of the AP test image (s2_level) */
             /* Each word is one average power of 256 samples: averaged again here, or the HUD jumps about. */
             double lv_sum[4] = { 0 }, lv_dbm[4] = { 0 };       /* lv_dbm: the average shown; 0: none yet */
-            unsigned lv_n[4] = { 0 };
-            int lv_gain[4] = { 0 };
-            uint64_t lv_hold[4] = { 0u };
+            double lv_snr[4] = { 0 };                           /* dB, smoothed */
+            unsigned lv_n[4] = { 0 }, lv_seen[4] = { 0 };
 #endif
             double bpwr_sum = 0.0;
             uint32_t not_good = 0;
@@ -4301,11 +4313,8 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                 uint32_t hud_level = 0u;
                 int hud_gain = gain_db, hud_best = -1000;
                 for (int a = 0; a < 4; a++) {
-                    const uint32_t pk = lv[a] & 0xffffu;
                     const int g = (int8_t)(lv[a] >> 16);
-                    /* after a gain step the word has the new gain with the old peak: wait for the radio to settle */
-                    if (g != lv_gain[a]) { lv_gain[a] = g; lv_hold[a] = now + 50000u; }
-                    if (pk > 1u && now >= lv_hold[a]) { lv_sum[a] += (double)pk * (double)pk * pow(10.0, -(double)g / 10.0); lv_n[a]++; }
+                    if (lv[a] & 0x80000000u) { lv_sum[a] += (double)((lv[a] >> 26) & 31u); lv_n[a]++; }   /* its SNR */
                     if (lv_dbm[a] != 0.0 && (int)lrint(lv_dbm[a]) > hud_best) {
                         hud_best = (int)lrint(lv_dbm[a]);
                         hud_gain = g;                   /* the "peak" that gives this figure at this gain, for est_dbm() */
@@ -4323,19 +4332,23 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                     ofdm_dsp_set_doubt(fe, doubt_mode());
                     cells_rec_meta(doubt_mode() ? conceal_marks() : -1, -2, NULL);
                     ofdm_dsp_set_mode(fe, __atomic_load_n(&g_video_mode, __ATOMIC_RELAXED));
-                    cells_rec_poll(cells_wish, __atomic_load_n(&g_cells, __ATOMIC_RELAXED));
+                    const int cells_on = __atomic_load_n(&g_cells, __ATOMIC_RELAXED), avi_on = __atomic_load_n(&g_avi, __ATOMIC_RELAXED);
+                    cells_rec_poll(cells_wish, cells_on && !avi_on);
+                    avi_rec_poll(cells_wish, cells_on && avi_on);
                     ofdm_dsp_status(fe, &st);
 #if TG_TUNE_LAYOUT == 2
                     for (int a = 0; a < 4; a++) {
                         if (lv_n[a]) {                  /* about half a second of averaging, in 150 ms steps */
-                            /* an OFDM signal's average is about 7 dB under its peak: -88 keeps est_dbm()'s scale, which is -95 on a peak */
-                            const double d = -88.0 + 10.0 * log10(lv_sum[a] / (double)lv_n[a]);
-                            lv_dbm[a] = lv_dbm[a] == 0.0 ? d : lv_dbm[a] + 0.25 * (d - lv_dbm[a]);
+                            const double x = lv_sum[a] / (double)lv_n[a];
+                            lv_snr[a] = lv_seen[a] ? lv_snr[a] + 0.25 * (x - lv_snr[a]) : x;
+                            lv_seen[a] = 1u;
                             lv_sum[a] = 0.0;
                             lv_n[a] = 0u;
                         }
+                        if (lv_seen[a]) lv_dbm[a] = N3_NOISE_DBM + lv_snr[a];
                         __atomic_store_n(&g_hud_ant_dbm[a], (int)lrint(lv_dbm[a]), __ATOMIC_RELAXED);
                     }
+                    __atomic_store_n(&g_hud_ant_snr, 1, __ATOMIC_RELAXED);
 #endif
                     hud_update_state(hud_level, hud_gain, 2, st.locked, st.mode, st.evm_db, ch_idx);
                     if (st.locked && st.frames) {
@@ -4374,9 +4387,10 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                 if (now - last_log >= 2000000u) {
 #if TG_TUNE_LAYOUT == 2
                     if (g_n3_s2_level)
-                        fprintf(stderr, "open_ofdm (s2): level rms/gain A0 %u/%+d A1 %u/%+d A2 %u/%+d A3 %u/%+d, shown %d dBm, avg %d %d %d %d\n",
+                        fprintf(stderr, "open_ofdm (s2): level rms/gain A0 %u/%+d A1 %u/%+d A2 %u/%+d A3 %u/%+d, snr %u %u %u %u, shown %d dBm, avg %d %d %d %d\n",
                                 lv[0] & 0xffffu, (int8_t)(lv[0] >> 16), lv[1] & 0xffffu, (int8_t)(lv[1] >> 16), lv[2] & 0xffffu,
-                                (int8_t)(lv[2] >> 16), lv[3] & 0xffffu, (int8_t)(lv[3] >> 16), hud_level ? hud_best : 0,
+                                (int8_t)(lv[2] >> 16), lv[3] & 0xffffu, (int8_t)(lv[3] >> 16),
+                                (lv[0] >> 26) & 31u, (lv[1] >> 26) & 31u, (lv[2] >> 26) & 31u, (lv[3] >> 26) & 31u, hud_level ? hud_best : 0,
                                 (int)lrint(lv_dbm[0]), (int)lrint(lv_dbm[1]), (int)lrint(lv_dbm[2]), (int)lrint(lv_dbm[3]));
 #endif
                     ofdm_dsp_status(fe, &st);
@@ -4497,7 +4511,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                     tm.cp_coh_q10, tm.slip_total, tm.slip_count, tm.slip_rev, tm.agc_updates, tm.overruns);
         if (lctx.freq_mhz == freq_mhz && !div_restart) break;
     }
-    cells_rec_end();
+    cells_rec_end(); avi_rec_end();
     s2_radio_close();               /* nothing to do after s2_radio_drop() */
 
 out_radio:
@@ -4508,7 +4522,7 @@ out_radio:
     fprintf(stderr, "open_ofdm: stock O4 radio firmware %s\n", back == 0 ? "is back" : "did NOT come back: switch the goggles off and on");
 
 out_screen:
-    cells_rec_stop();
+    cells_rec_stop(); avi_rec_stop();
     hud_stop();
     __atomic_store_n(&g_live, NULL, __ATOMIC_RELEASE);
     cam_stop();
@@ -4726,6 +4740,8 @@ static int n3_s2_test_keys(void) {
         else if (sscanf(ln, " s2_plain = %d", &v) == 1) g_n3_s2_plain = !!v;
         else if (sscanf(ln, " s2_level = %d", &v) == 1) g_n3_s2_level = !!v;
         else if (sscanf(ln, " rf_pins = %d", &v) == 1) s2_radio_set_rf_pins(v);
+        else if (sscanf(ln, " adc_dji = %d", &v) == 1) s2_radio_set_adc_dji(v);
+        else if (sscanf(ln, " lna = %d", &v) == 1) s2_radio_set_lna(v);
         else if (sscanf(ln, " amt_copy = %d", &v) == 1) amt = !!v;
     }
     fclose(f);

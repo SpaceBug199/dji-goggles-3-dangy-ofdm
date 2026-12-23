@@ -39,7 +39,8 @@ band, the HUD bars per antenna) are not taken: the engine receives the wide band
 
 **N3 build.** `l1c_ofdm4n.bin` is `hook/l1c_ofdm.c` built with `-DS2_BOARD_N3`, a second change to the upstream files:
 `hook/l1c/rfic.c` swaps the two RF chips, takes the frequency-dependent values from `hook/l1c/rfic_n3.h` (table from
-upstream `7d250a6`) and writes the N3's channel enable and bank 5/7 values (`../docs/N3-L1C-MAP.md`). Without the define
+upstream `7d250a6`) and writes the N3's channel enable and bank 5/7 values (`../docs/N3-L1C-MAP.md`). It also
+routes the front end's pins and drives the external receive amplifiers as DJI's N3 firmware does. Without the define
 the image is byte for byte the same as before. `../test/n3_l1c_test.c` runs the driver for both. On the N3 it is loaded only
 by the test key `s2_live=1` (and the `s2_*` load tests).
 

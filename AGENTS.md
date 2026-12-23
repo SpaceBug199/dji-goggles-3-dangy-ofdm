@@ -35,7 +35,7 @@ pnpm install && ./tg doctor
 - tinkerglass 0.4.0 cannot install a lone `tinkerglass-mod.zip`. A ready-made download is a full tinkerglass 0.4.0 bundle with OpenOFDM (`node serve.mjs`, browser at `localhost:5199/app/`, Developer mode on to see alpha mods).
 - Needs Node 24+, pnpm, adb, Android NDK r25+ (`ANDROID_NDK_HOME`). Windows: WinUSB on *BULK Interface (Interface 4)* via Zadig.
 
-For the N3 follow [docs/BUILD-N3.md](docs/BUILD-N3.md) instead.
+For the N3 follow [docs/BUILD-N3.md](docs/BUILD-N3.md) instead. Before working on an N3 over USB read [docs/N3-DEBUG-ACCESS.md](docs/N3-DEBUG-ACCESS.md).
 
 ## Repository map
 

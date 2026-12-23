@@ -13,7 +13,6 @@ When written, none of it had run with our L1C. Since 2026-12-22 our L1C runs on 
 - RF synthesizer: the formula in `ant4u/hook/l1c_ofdm.c` reproduces DJI's words for 5746 and 5812 MHz exactly.
 - Register blocks: RF SPI, sequencer, RXDFE, dump DMA, RF GPIO, DSP control.
 - Receive gain table (44 steps of 2 dB), RX bias table, filter calibration method.
-- Four-antenna front-end pin state.
 - RF chip reset: GPIO pins 37 and 38, low 5, high 5.
 
 ## Different on the N3
@@ -38,16 +37,33 @@ Checked against events in the N3's memory: 5633, 5746, 5812 and 5880 MHz.
 
 | Pins | Use | Value for reception on four antennas |
 |---|---|---|
-| 11, 12, 14, 15 (`0x5200c814`) | receive amplifier enables | all high (`0xd8`) |
-| 16, 17 (`0x5200c818` bits 0, 1) | antenna switches | both high (`0x03`) |
+| 8, 9, 11, 12, 14, 15 (`0x5200c814`) | receive amplifiers | on `0x4b`, bypassed `0xd8` |
+| 16, 17 (`0x5200c818` bits 0, 1) | antenna switches | 16 low, 17 high (`0x02`) |
 | 18 to 20 (same register) | not used in reception | low |
 
-The driver writes both registers whole, so it needs no change here. At power-on DJI's firmware also sets pins 32 and 36
+Corrected 2026-12-23; before, this said `0xd8` and `0x03`. DJI's receive code takes one of two patterns per antenna:
+
+| Antenna | Amplifier on | Bypassed |
+|---|---|---|
+| 0 | `0x08` (pin 11) | `0x18` (pins 11, 12) |
+| 1 | `0x40` (pin 14) | `0xc0` (pins 14, 15) |
+| 2 | `0x01` (pin 8) | none |
+| 3 | `0x02` (pin 9) | none |
+
+It bypasses an antenna's amplifier when the wanted gain falls to -1 dB, and turns it on again from 9 dB. While bypassed, the
+RF chip's gain is 18 dB higher and the second factory trim of `amt.bin` counts (-3 to -6 steps of 2 dB on one N3), so the
+amplifier is worth about 24 to 30 dB. The survey below read `0x4b` and `0x02` on all three channels. As sequencer commands
+`0x2100` is "pin 16 low" and `0x2103` "pin 17 high", not "both high".
+
+The N3 build of `ant4u/` does this since 2026-12-23 (`test.txt lna = 0`: as before). Tried at one weak spot on one N3
+(5880 MHz): a picture with it, mostly none without. The Goggles 3
+driver also sends `0xd8` and `0x03` on four antennas; whether that is bypassed there too is not known.
+
+At power-on DJI's firmware also sets pins 32 and 36
 high and 22 and 23 low, as the driver does.
 
 ## Not identified, and not used
 
-- Front-end bank 1 bits 0 and 1 (DJI's two-antenna word differs from the Goggles 3's there). We send the four-antenna word.
 - A device at DJI code `0x73019e24` that receives two long tables at power-on. The Goggles 3 driver has no counterpart.
 
 ## Open until a goggles run
@@ -127,4 +143,4 @@ Next, `s2_dcoc = 1`: the same with the analog DC calibration. The log line gives
 `amt.bin` of one N3 was read at the G3 offsets (`view/amt_trim.h`): header `SDRH`, steps 20 MHz, four tables that differ per
 antenna and hold small values. So the layout appears to match (not checked against DJI's own reader). The LNA-on values are 0
 except -1 on two antennas at the bottom of the band, so at 5880 MHz all four trims are really 0. The LNA-bypassed values
-are -3 to -6, and the engine does not use them.
+are -3 to -6; the N3 build uses them while an amplifier is bypassed.
