@@ -8,6 +8,9 @@
  *    (/blackbox/flightNNNN), Tinkerglass and open_ofdm logs, crash logs, and generated snapshots (logcat,
  *    dmesg, system state) as FILE_BEGIN / FILE_DATA / FILE_END packets.
  */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE /* pipe2 */
+#endif
 #include "iq_capture.h"
 
 #include <dirent.h>
@@ -19,6 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -401,25 +405,57 @@ iq_pull_t *iq_pull_begin(uint32_t flags) {
     return p;
 }
 
+/* Output (stdout + stderr) of /system/bin/sh -c cmd, at most 16 MB. Never empty: when the command prints
+ * nothing the buffer says how it ended, so a pulled file always explains itself. */
 static char *run_cmd(const char *cmd, size_t *len) {
     size_t cap = 1 << 20, n = 0;
     char *b = (char *)malloc(cap);
     if (!b) return NULL;
-    FILE *f = popen(cmd, "r");
-    if (!f) { free(b); return NULL; }
+    int pfd[2];
+    if (pipe2(pfd, O_CLOEXEC) < 0) {
+        n = (size_t)snprintf(b, cap, "pipe failed: %s\n", strerror(errno));
+        *len = n;
+        return b;
+    }
+    const pid_t pid = fork();
+    if (pid == 0) {
+        dup2(pfd[1], STDOUT_FILENO); /* dup2 clears CLOEXEC on the copies */
+        dup2(pfd[1], STDERR_FILENO);
+        const int nul = open("/dev/null", O_RDONLY);
+        if (nul >= 0) dup2(nul, STDIN_FILENO);
+        execl("/system/bin/sh", "sh", "-c", cmd, (char *)NULL);
+        _exit(127);
+    }
+    close(pfd[1]);
+    if (pid < 0) {
+        close(pfd[0]);
+        n = (size_t)snprintf(b, cap, "fork failed: %s\n", strerror(errno));
+        *len = n;
+        return b;
+    }
     for (;;) {
         if (n == cap) {
-            if (cap >= (16u << 20)) break; /* 16 MB is plenty */
+            if (cap >= (16u << 20)) break; /* 16 MB is plenty; the rest is drained below */
             char *nb = (char *)realloc(b, cap * 2);
             if (!nb) break;
             b = nb;
             cap *= 2;
         }
-        size_t r = fread(b + n, 1, cap - n, f);
-        if (r == 0) break;
-        n += r;
+        ssize_t r = read(pfd[0], b + n, cap - n);
+        if (r < 0 && errno == EINTR) continue;
+        if (r <= 0) break;
+        n += (size_t)r;
     }
-    pclose(f);
+    char sink[4096];
+    while (read(pfd[0], sink, sizeof sink) > 0) {}
+    close(pfd[0]);
+    int st = 0;
+    pid_t w;
+    do { w = waitpid(pid, &st, 0); } while (w < 0 && errno == EINTR);
+    if (n == 0) {
+        n = (size_t)snprintf(b, cap, "no output from: %s\nwaitpid=%d status=0x%x errno=%s\n", cmd, (int)w, st,
+                             w < 0 ? strerror(errno) : "-");
+    }
     *len = n;
     return b;
 }
