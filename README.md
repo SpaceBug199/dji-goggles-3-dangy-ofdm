@@ -12,6 +12,8 @@
 > [!CAUTION]
 > **Experimental. Do not rely on it for flying.** The picture can break up, freeze or disappear at any time. No warranty.
 
+**What's new in v0.2.3:** [CHANGELOG.md](CHANGELOG.md#v023--earlynerds-lna-fix-goggles-n3-extremely-experimental)
+
 ## Supported goggles
 
 | Goggles | Firmware | Platform | State |
