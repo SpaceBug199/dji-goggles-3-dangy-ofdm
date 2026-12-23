@@ -5,6 +5,11 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 
 ## [Unreleased] – v0.2.3 (draft)
 
+- **IQ recorder** (Goggles 3, test): Engine → `IQ recorder` (or `dev.conf iq_rec=1`) shows no picture and writes the
+  radio's raw samples to the SD card: one antenna, the radio's own 27.000 MS/s, 8+8-bit I/Q, 54 MB/s, through a RAM
+  queue and 8 MiB writes (`OpenOFDM/IQ_NNNN.iqp` + `.json` with frequency, antenna, gain changes, start time). The
+  radio's hook packs the new 8+8-bit frames (`IQP_F_IQ88`); `tools/iq2cs16.py` makes `demod-batch` input of them.
+  For range work with these goggles beside the pilot. Host-tested only ([TESTING.md](docs/TESTING.md#iq-recorder)).
 - **Goggles N3** (firmware 01.00.0900), by DoTheDIY (#3, #5): the same source builds both goggles. `tg dev pack`
   writes `tinkerglass-mod.zip` for the Goggles 3 and `tinkerglass-mod-zv300.zip` for the N3; each installs only on
   its own goggles ([BUILD-N3.md](docs/BUILD-N3.md)). On the N3: the 4-antenna DSP engine by default, E3T narrowband

@@ -122,21 +122,26 @@ static int card_on_usb(void) {
     return n > 0 && b[0] != '\n';
 }
 
-/* The card, waited for up to CARD_WAIT_MS while the recording is still wanted: 1 there, 0 not, -1 no longer wanted */
-static int card_wait(void) {
-    if (C.any_disk || g_card_there(CARD)) return 1;
-    fprintf(stderr, "open_ofdm: lossless recording: no SD card yet, waiting up to %.0f s%s\n", CARD_WAIT_MS / 1000.0,
+/* The card, waited for up to CARD_WAIT_MS while *want stays set: 1 there, 0 not, -1 no longer wanted. who: the log's
+ * name of the recorder that waits (the lossless one, the IQ recorder) */
+int cells_card_wait(const int *want, int any_disk, const char *who) {
+    if (any_disk || g_card_there(CARD)) return 1;
+    fprintf(stderr, "open_ofdm: %s: no SD card yet, waiting up to %.0f s%s\n", who, CARD_WAIT_MS / 1000.0,
             card_on_usb() ? " (it is lent to a computer over USB)" : "");
     for (unsigned waited = 0; waited < CARD_WAIT_MS; waited += CARD_LOOK_MS) {
         usleep(CARD_LOOK_MS * 1000u);
-        if (!__atomic_load_n(&C.want, __ATOMIC_ACQUIRE)) return -1;
+        if (!__atomic_load_n(want, __ATOMIC_ACQUIRE)) return -1;
         if (g_card_there(CARD)) {
-            fprintf(stderr, "open_ofdm: lossless recording: the SD card is there after %.2f s\n", (waited + CARD_LOOK_MS) / 1000.0);
+            fprintf(stderr, "open_ofdm: %s: the SD card is there after %.2f s\n", who, (waited + CARD_LOOK_MS) / 1000.0);
             return 1;
         }
     }
     return 0;
 }
+
+int cells_card_on_usb(void) { return card_on_usb(); }
+
+static int card_wait(void) { return cells_card_wait(&C.want, C.any_disk, "lossless recording"); }
 
 static int room_left(const char *dir) {
     struct statvfs v;

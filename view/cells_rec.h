@@ -26,4 +26,8 @@ void cells_rec_end(void);
 int  cells_rec_no_card(uint64_t now_us);
 typedef struct { uint32_t pictures, lost, write_max_us; uint64_t bytes, pack_us, cpu_us; int on; } cells_rec_stats_t;
 void cells_rec_stats(cells_rec_stats_t *s);
+/* The SD card (/mnt/media_rw/sdcard0), waited for up to 5 s while *want is set: 1 there (or any_disk), 0 not, -1 *want
+ * cleared meanwhile. who names the recorder in the log. Also the IQ recorder's (iq_rec.c) */
+int  cells_card_wait(const int *want, int any_disk, const char *who);
+int  cells_card_on_usb(void);           /* the card is lent to a computer over USB (a hint for the log) */
 #endif

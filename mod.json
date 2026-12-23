@@ -66,9 +66,9 @@
       "type": "enum",
       "label": "Engine",
       "default": "DSP (recommended)",
-      "options": ["DSP (recommended)", "E3T"],
+      "options": ["DSP (recommended)", "E3T", "IQ recorder"],
       "live": true,
-      "help": "DSP: radio chip, 4 antennas, lowest latency. E3T: main processor, about 10 ms more, needed for 540p60. Next channel open."
+      "help": "DSP: radio chip, 4 antennas, lowest latency. E3T: main processor, about 10 ms more, needed for 540p60. IQ recorder: raw samples to SD, no picture. Next channel open."
     },
     "rx": {
       "type": "enum",

@@ -57,6 +57,7 @@
 #include "block_late.h"
 #include "doubt_guard.h"
 #include "cells_rec.h"
+#include "iq_rec.h"
 #include "ofdm_blocks.h"
 #include "ofdm_channels.h"
 #include "rec_switch.h"
@@ -2415,6 +2416,139 @@ static void s2_load_test(live_ctx_t *ctx, const char *hook_path, int freq_mhz) {
 }
 #endif
 
+/* ---- The IQ recorder (iq_rec.h): the radio's samples to the SD card, no picture ----
+ * One antenna (dev.conf iq_ant, or the strongest at the start), the radio's own 27 MS/s, 8+8 bits (iq_bits=6: 6+6). The
+ * gain: fixed (iq_gain) or the E3T AGC, whose every change the sidecar lists with its sample. Ends with BACK, a press of
+ * Record (the UI's recorder word changes), a full card or a radio that stops. The status page every 0.5 s; the writer
+ * logs the card's speed every 2 s */
+static void iq_rec_live(live_ctx_t *lctx, int freq_mhz, int gain_db, int use_nco, const ofdm_settings_t *set) {
+    char rec_file[300], line[160];
+    run_path(rec_file, sizeof rec_file, RECORDER_FILE);
+    const int rec0 = word_read(rec_file);
+    const int fixed = set->iq_gain != OFDM_IQ_GAIN_AUTO;
+    int gain = fixed ? set->iq_gain : gain_db;
+    lctx->band = OFDM_BAND_WIDE;
+    lctx->freq_mhz = freq_mhz;
+    fprintf(stderr, "open_ofdm: iq recorder: %d MHz, %d+%d bits, gain %s %d dB, antenna %s\n", freq_mhz, set->iq_bits,
+            set->iq_bits, fixed ? "fixed" : "auto from", gain, set->iq_ant >= 0 ? "set" : "the strongest");
+    write_home_status("amber", "IQ recorder", "Starting", "IQ", 0);
+    draw_status_screen(lctx, "IQ RECORDER", HUD_WHITE, "Tuning to the channel...", NULL);
+    radio_gain(gain);
+    if (radio_tune(freq_mhz) < 0) {
+        fprintf(stderr, "open_ofdm: iq recorder: radio_tune(%d) failed\n", freq_mhz);
+        draw_status_screen(lctx, "TUNE FAILED", HUD_RED, "The radio did not tune - press BACK and open the channel again", NULL);
+        message_for(2000);
+        return;
+    }
+    int ant = set->iq_ant;
+    if (ant < 0) {
+        ofdm_band_t b = OFDM_BAND_WIDE;
+        draw_status_screen(lctx, "IQ RECORDER", HUD_WHITE, "Finding the strongest antenna...", NULL);
+        probe_channel(freq_mhz, 0, OFDM_BAND_WIDE, &ant, &b);
+    }
+    ant &= 3;
+    char ant_name[16];
+    snprintf(ant_name, sizeof ant_name, "ring %d", ant);
+    uint32_t flags = set->iq_bits == 6 ? RADIO_FLAGS_OFDM27_HW : RADIO_FLAGS_IQ88;
+    if (!use_nco) flags &= ~IQP_F_NCO_500K;
+    const iq_rec_cfg_t cfg = { .ram_mb = (uint32_t)set->iq_ram_mb, .rate_hz = RADIO_RATE_OFDM27, .freq_mhz = freq_mhz, .ant = ant,
+                               .gain_db = gain, .gain_auto = !fixed, .nco_500k = use_nco, .ant_name = ant_name,
+                               .engine = "E3T hook, the radio's own 27 MS/s" };
+    if (iq_rec_begin(&cfg) < 0) {
+        fprintf(stderr, "open_ofdm: iq recorder: the last recording still writes\n");
+        draw_status_screen(lctx, "IQ RECORDER BUSY", HUD_RED, "The last recording still writes - press BACK and try again", NULL);
+        message_for(2000);
+        return;
+    }
+    if (radio_start(1 << ant, flags) < 0) {
+        fprintf(stderr, "open_ofdm: iq recorder: radio_start failed\n");
+        iq_rec_end();
+        (void)iq_rec_wait(5000);
+        draw_status_screen(lctx, "STREAM FAILED", HUD_RED, "The radio sends nothing - press BACK and open the channel again", NULL);
+        message_for(2000);
+        return;
+    }
+    agc_t agc;
+    memset(&agc, 0, sizeof agc);
+    agc_reset(&agc, now_us());
+    uint64_t last_draw = 0, peak_sum = 0, peak_n = 0;
+    int fmt_seen = -1, gains = 0;
+    const char *why = NULL;
+    char why_b[100];
+    while (!g_stop) {
+        radio_frame_t *f = radio_next(200);
+        const uint64_t now = now_us();
+        if (f) {
+            const unsigned fmt = f->u.h.fmt & IQP_FMT_MASK;
+            if ((int)fmt != fmt_seen) {
+                fprintf(stderr, "open_ofdm: iq recorder: the radio sends fmt %u (%s), %u samples a frame%s\n", fmt,
+                        fmt == IQP_FMT_IQ88_27M ? "8+8 bits" : fmt == IQP_FMT_IQ66_27M ? "6+6 bits" : "not 27 MS/s I/Q",
+                        f->u.h.n, set->iq_bits == 8 && fmt != IQP_FMT_IQ88_27M ? ": not the 8+8 bits asked for (a hook of before?)" : "");
+                fmt_seen = (int)fmt;
+            }
+            const size_t len = sizeof f->u.h + iqp_payload_bytes(f->u.h.fmt, f->u.h.n);
+            (void)iq_rec_put(f->u.bytes, len, f->gain);
+            peak_sum += f->u.h.peak;
+            peak_n++;
+            if (!fixed) {
+                const int ng = agc_step(&agc, f->u.h.peak, f->gain_epoch, now, gain, RADIO_GAIN_MIN, 35);
+                if (ng != gain) {
+                    fprintf(stderr, "open_ofdm: iq recorder: gain %d -> %d dB (peak %u)\n", gain, ng, f->u.h.peak);
+                    gain = ng;
+                    radio_gain(gain);
+                    gains++;
+                }
+            }
+            radio_done();
+        } else {
+            radio_stats_t rst;
+            radio_stats(&rst);
+            if (rst.failed) { why = "the radio stopped sending"; break; }
+        }
+        if (now - last_draw < 500000u) continue;
+        last_draw = now;
+        iq_rec_stats_t s;
+        iq_rec_stats(&s);
+        if (s.state == IQ_REC_FAILED || s.state == IQ_REC_OFF) {
+            snprintf(why_b, sizeof why_b, "%s", s.why[0] ? s.why : "the writer ended");
+            why = why_b;
+            break;
+        }
+        if (word_read(rec_file) != rec0) { why = "Record pressed"; break; }
+        const uint32_t pk = peak_n ? (uint32_t)(peak_sum / peak_n) : 0u;
+        peak_sum = peak_n = 0;
+        const unsigned secs = (unsigned)(s.samples / RADIO_RATE_OFDM27);
+        if (s.state == IQ_REC_WAITING) {
+            draw_status_screen(lctx, "WAITING FOR SD CARD", HUD_AMBER, "The IQ recording begins when the card is there", NULL);
+            continue;
+        }
+        snprintf(line, sizeof line, "IQ_%04d  %u:%02u  %.1f GB  %s %d dB  level %u  dropped %llu  -  BACK stops", s.number,
+                 secs / 60u, secs % 60u, s.written * 1e-9, fixed ? "gain" : "AGC", gain, pk,
+                 (unsigned long long)s.dropped_frames);
+        draw_status_screen(lctx, "IQ RECORDING", s.dropped_frames ? HUD_AMBER : HUD_GREEN, line, NULL);
+        snprintf(line, sizeof line, "IQ_%04d %u:%02u", s.number, secs / 60u, secs % 60u);
+        write_home_status("green", "IQ recording", line, "IQ", 0);
+    }
+    if (!why) why = "BACK";
+    fprintf(stderr, "open_ofdm: iq recorder: stops (%s), %d gain changes\n", why, gains);
+    radio_stop();
+    iq_rec_end();
+    draw_status_screen(lctx, "STOPPING", HUD_WHITE, "Writing the rest of the IQ recording to the card...", NULL);
+    /* after BACK whoever asked for the end kills in 3 s, and the radio must be DJI's again by then: the writer goes on
+     * while it is given back, and the end of run_live waits for it as long as it may */
+    if (iq_rec_wait(g_stop ? 500 : 15000) < 0) {
+        fprintf(stderr, "open_ofdm: iq recorder: the card still writes%s\n", g_stop ? ", while the radio is given back" : " after 15 s");
+        if (g_stop) return;
+    }
+    iq_rec_stats_t s;
+    iq_rec_stats(&s);
+    const unsigned secs = (unsigned)(s.samples / RADIO_RATE_OFDM27);
+    snprintf(line, sizeof line, "IQ_%04d: %u:%02u, %.2f GB, dropped %llu frames%s%s", s.number, secs / 60u, secs % 60u,
+             s.written * 1e-9, (unsigned long long)s.dropped_frames, s.why[0] ? " - " : "", s.why);
+    draw_status_screen(lctx, "IQ RECORDING SAVED", s.why[0] ? HUD_AMBER : HUD_GREEN, line, NULL);
+    if (strcmp(why, "BACK")) message_for(3000);
+}
+
 static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain_db, int show_osd, const char *hook_path) {
     const int auto_band = (band_sel < 0);
     ofdm_band_t band = auto_band ? OFDM_BAND_WIDE : (ofdm_band_t)band_sel;
@@ -2594,6 +2728,11 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
     }
 #endif
 
+    if (set.iq_rec && TG_CAPS_WIDE) {
+        iq_rec_live(&lctx, freq_mhz, gain_db, use_nco, &set);
+        goto live_done;
+    }
+    if (set.iq_rec) fprintf(stderr, "open_ofdm: the IQ recorder needs the Goggles 3: the picture instead\n");
     int ch_idx = ofdm_ch_index(freq_mhz);
     if (ch_idx < 0) ch_idx = 0;
     int again = 0, retried_ring = 0;
@@ -3752,6 +3891,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
         if (lctx.freq_mhz == freq_mhz && !again && !div_restart) break; /* exited due to stop or failure, not retune */
     }
 
+live_done:
     cells_rec_end();                                           /* the file is closed while the radio is restored */
     radio_close();
     if (loaded_here) {
@@ -3762,6 +3902,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
 
 out_screen:
     cells_rec_stop();
+    if (set.iq_rec && iq_rec_wait(8000) < 0) fprintf(stderr, "open_ofdm: iq recorder: still writing at the end, the rest is lost\n");
     hud_stop();
     __atomic_store_n(&g_live, NULL, __ATOMIC_RELEASE);
     cam_stop();

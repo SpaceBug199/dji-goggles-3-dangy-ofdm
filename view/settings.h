@@ -13,6 +13,8 @@
  * (s2_demod_comb_skip in ant4/hook/s2/s2_ofdm_demod.h leaves it out now). */
 #define OFDM_LO_OFFSET_4ANT 0            /* -105: spur 4 carriers further out; default once flown */
 
+#define OFDM_IQ_GAIN_AUTO (-1000)
+#define OFDM_ENGINE_MENU_IQ "IQ recorder"   /* the menu's third engine: E3T's radio stream, recorded raw, no picture */
 enum { OFDM_ENGINE_E3T, OFDM_ENGINE_DSP /* 2 antennas */, OFDM_ENGINE_DSP4 /* 4 antennas */,
        OFDM_ENGINE_DSP4U /* 4 antennas, earlynerd's firmware of 67d9f44 unchanged (ant4u/) */ };
 
@@ -63,6 +65,11 @@ typedef struct {
     int carrier_marks; /* dev.conf carrier_marks=0 turns it off: ofdm_dsp_set_carrier_marks (bad_carriers.h) */
     int hide_odd;   /* dev.conf hide_odd=1: Hide raises a row's doubt by its impossibly coded blocks (ofdm_conceal.h odd_rows) */
     int testmode;   /* dev.conf testmode=1: "What do these do?" also offers Next test and Restart tests */
+    int iq_rec;     /* 1 = the IQ recorder (iq_rec.h) instead of a picture: Engine "IQ recorder", or dev.conf iq_rec=1 */
+    int iq_ant;     /* dev.conf iq_ant=0..3: the ring's antenna to record; -1 (default) the strongest at the start */
+    int iq_gain;    /* dev.conf iq_gain=<dB>: fixed receive gain; OFDM_IQ_GAIN_AUTO (default) the E3T AGC, every change logged */
+    int iq_ram_mb;  /* dev.conf iq_ram_mb=32..512: the recorder's queue in RAM (0: its default, 192) */
+    int iq_bits;    /* dev.conf iq_bits=6: 6+6 bits (40.5 MB/s, for a card that is too slow); 8 (default) 8+8 bits, 54 MB/s */
     int dev;        /* 1 = dev.conf was there */
     int read;       /* 1 = the file was there; else all of this is defaults */
 } ofdm_settings_t;

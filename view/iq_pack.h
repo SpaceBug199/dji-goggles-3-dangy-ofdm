@@ -109,6 +109,10 @@ struct iqp_frame_hdr {
 /* Goggles N3, the DSP as the front end (hook/fe27_run.h): IQP_FMT_IQ66_27M, not IQ44_27M. Every bit is taken (0x0040 is
  * IQP_F_COMBINE, below): it shares IQP_F_IQ44's, which the view never sets and the hook reads only without IQP_F_OFDM30 */
 #define IQP_F_FE66      IQP_F_IQ44
+/* Goggles 3, the IQ recorder: with IQP_F_OFDM27_HW (one antenna, the radio's own 27 MS/s), IQP_FMT_IQ88_27M instead of
+ * IQ66 (54 MB/s, 2 bytes a sample). The same bit again: the hook reads IQP_F_IQ44 only without OFDM30, which the 27 MS/s
+ * flags always carry. A hook of before ignores it and sends IQ66: the stream's status says which */
+#define IQP_F_IQ88      IQP_F_IQ44
 #define IQP_F_FOUR      0x0080u   /* with ant mask 0x0f: all four antennas at once (the dump engine's 8-bit I/Q for a mask of
                                      three or four), IQP_FMT_IQ8X4, combined by the goggles */
 #define IQP_F_FAST_GAIN 0x01000000u /* (the analog mod's 0x100000 is IQP_F_OFDM20 here; OpenOFDM never sets it) */
@@ -539,6 +543,38 @@ static inline __attribute__((always_inline)) uint32_t iqp_b66_sat(uint32_t w, ui
     int32_t iv = (int32_t)(int16_t)(w & 0xffffu) >> sh;
     int32_t qv = (int32_t)(int16_t)(w >> 16) >> sh;
     return iqp_sat6(iv) | (iqp_sat6(qv) << 6);
+}
+
+/* Saturating 8+8-bit I/Q pack for native 27.000 MS/s OFDM (IQP_FMT_IQ88_27M: I in the low byte, Q in the high one, so
+ * the payload reads [int8 I, int8 Q] a sample) */
+static inline __attribute__((always_inline)) uint32_t iqp_b88_sat(uint32_t w, uint32_t sh)
+{
+    const int32_t iv = (int32_t)(int16_t)(w & 0xffffu) >> sh;
+    const int32_t qv = (int32_t)w >> (16u + sh);
+    return iqp_sat8(iv) | (iqp_sat8(qv) << 8);
+}
+
+/* n samples of IQP_FMT_IQ88_27M from ring records of two words (the antenna's word first, as the IQ66 packer reads
+ * them) into dst (2-byte aligned). Returns the level: max(|I|, |Q|) of every 16th sample, on the 16-bit scale */
+static inline uint32_t iqp_pack_iq88(const uint32_t *src, uint32_t n, uint32_t shift, uint8_t *dst)
+{
+    if (shift > IQP_SHIFT_MAX_IQ88) shift = IQP_SHIFT_MAX_IQ88;
+    uint16_t *const d = (uint16_t *)(void *)dst;
+    uint32_t pk = 0u, k = 0u;
+    for (; k + 4u <= n; k += 4u) {
+        const uint32_t w0 = src[2u * k], w1 = src[2u * k + 2u], w2 = src[2u * k + 4u], w3 = src[2u * k + 6u];
+        if ((k & 15u) == 0u) IQP_PEAK_UPDATE(pk, w0);
+        d[k]      = (uint16_t)iqp_b88_sat(w0, shift);
+        d[k + 1u] = (uint16_t)iqp_b88_sat(w1, shift);
+        d[k + 2u] = (uint16_t)iqp_b88_sat(w2, shift);
+        d[k + 3u] = (uint16_t)iqp_b88_sat(w3, shift);
+    }
+    for (; k < n; k++) {
+        const uint32_t w = src[2u * k];
+        if ((k & 15u) == 0u) IQP_PEAK_UPDATE(pk, w);
+        d[k] = (uint16_t)iqp_b88_sat(w, shift);
+    }
+    return pk;
 }
 
 #endif /* ODJI_IQ_PACK_H */

@@ -111,6 +111,11 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     s->steady = 0;
     s->follow_fix = 0;
     s->testmode = 0;
+    s->iq_rec = 0;
+    s->iq_ant = -1;
+    s->iq_gain = OFDM_IQ_GAIN_AUTO;
+    s->iq_ram_mb = 0;
+    s->iq_bits = 8;
     char cfg_text[CONF_MAX], dev_text[CONF_MAX];      /* not static: the HUD thread reads them too (hud.c) */
     s->read = read_text(path, cfg_text, sizeof cfg_text);
     s->dev = read_text(ofdm_settings_dev_path, dev_text, sizeof dev_text);
@@ -158,10 +163,23 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     PICK("aspect", aspect, ASPECT);
 
     /* the engine: the menu's two, or one of dev.conf's */
-    if (c.dev && ofdm_conf_value(c.dev, "engine", v, sizeof v))
-        s->engine = !strcmp(v, ENGINE_MENU_DSP) ? OFDM_ENGINE_DSP4 : choice(v, ENGINE, s->engine);
-    else if (c.cfg && ofdm_conf_value(c.cfg, "engine", v, sizeof v))
-        s->engine = !strcmp(v, "E3T") ? OFDM_ENGINE_E3T : OFDM_ENGINE_DSP4;
+    if (c.dev && ofdm_conf_value(c.dev, "engine", v, sizeof v)) {
+        s->iq_rec = !strcmp(v, OFDM_ENGINE_MENU_IQ);
+        s->engine = !strcmp(v, ENGINE_MENU_DSP) ? OFDM_ENGINE_DSP4 : s->iq_rec ? OFDM_ENGINE_E3T : choice(v, ENGINE, s->engine);
+    } else if (c.cfg && ofdm_conf_value(c.cfg, "engine", v, sizeof v)) {
+        s->iq_rec = !strcmp(v, OFDM_ENGINE_MENU_IQ);
+        s->engine = !strcmp(v, "E3T") || s->iq_rec ? OFDM_ENGINE_E3T : OFDM_ENGINE_DSP4;
+    }
+    /* the IQ recorder: the menu's engine, or dev.conf's switches (which only dev.conf has) */
+    FLAG("iq_rec", iq_rec);
+    if (s->iq_rec) s->engine = OFDM_ENGINE_E3T;
+    if (get(&c, "iq_ant", v, sizeof v)) { const int a = atoi(v); s->iq_ant = v[0] >= '0' && v[0] <= '3' && a >= 0 && a <= 3 ? a : -1; }
+    if (get(&c, "iq_gain", v, sizeof v) && strcmp(v, "auto")) {
+        const int g = atoi(v);
+        if ((v[0] == '-' || (v[0] >= '0' && v[0] <= '9')) && g >= -40 && g <= 40) s->iq_gain = g;
+    }
+    if (get(&c, "iq_ram_mb", v, sizeof v)) { const int m = atoi(v); s->iq_ram_mb = m >= 32 && m <= 512 ? m : 0; }
+    if (get(&c, "iq_bits", v, sizeof v)) s->iq_bits = atoi(v) == 6 ? 6 : 8;
 
     /* DSP 4 antennas: weights that follow, faster, unless dev.conf says otherwise */
     int weights = -1;
