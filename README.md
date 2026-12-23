@@ -12,7 +12,17 @@
 > [!CAUTION]
 > **Experimental. Do not rely on it for flying.** The picture can break up, freeze or disappear at any time. No warranty.
 
-**What's new in v0.2.3:** [CHANGELOG.md](CHANGELOG.md#v023--earlynerds-lna-fix-goggles-n3-extremely-experimental)
+## What's new in v0.2.3
+
+- **+15 dB reception on the Goggles 3** (earlynerd): the receive amplifiers are really on now. Flown side by side with an HDZero Goggle 2: at 200 mW about as good as the previous version at 1 W.
+- **Goggles N3 support** (extremely experimental), by DoTheDIY and apoorv.
+- **540p90**: 90 Hz panel and 90 fps recording, new **Video mode** setting.
+- **On signal loss** the last picture stays instead of jumping to the search page.
+- **Cleaner picture**: the diagonal stripes of broken blocks are hidden; new *Hide (cells)* option.
+- **DJI's camera view** (double tap) works while OpenOFDM runs, and the top bar no longer blinks.
+- **Picture** setting in the Simple menu (j4sper).
+
+All changes: [CHANGELOG.md](CHANGELOG.md#v023--earlynerds-lna-fix-goggles-n3-extremely-experimental)
 
 ## Supported goggles
 
