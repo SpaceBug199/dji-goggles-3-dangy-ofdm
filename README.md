@@ -12,6 +12,14 @@
 > [!CAUTION]
 > **Experimental. Do not rely on it for flying.** The picture can break up, freeze or disappear at any time. No warranty.
 
+## New in v0.2.3
+
+- **Goggles 3: receive amplifiers on.** earlynerd found that the 4-antenna engine's radio firmware never switched on the front end's receive amplifiers (about +15 dB). Fixed, with his DC and pilot fixes. In side-by-side flights against an HDZero Goggle 2 at 200 mW, the Goggles 3 did as well as the previous version did at 1 W. HDZero still drops fewer frames.
+- **Goggles N3 (extremely experimental):** receive amplifiers on, per-antenna HUD, both bands, by apoorv and DoTheDIY. Not flown.
+- **Picture** is in the Simple menu (by j4sper). Native turns off Early display and Panel at camera rate.
+
+Details: [CHANGELOG.md](CHANGELOG.md).
+
 ## Supported goggles
 
 | Goggles | Firmware | Platform | State |
