@@ -61,6 +61,7 @@ Step by step: [docs/INSTALL.md](docs/INSTALL.md)
 | **Resume last channel** | On / Off | On |
 | **OSD** | On / Off | On |
 | **HUD** | Position of the reception strip, or Off | Your choice |
+| **Picture** | 16:9 Fullscreen / Native (1:1) / Camera aspect ratio | 16:9 Fullscreen |
 
 - **DSP** decodes on the radio chip with all 4 antennas: lowest latency, cleanest picture in flight tests.
 - **E3T** decodes on the goggles' processor: about 10 ms more latency, needed for 540p60 / narrow band.

@@ -40,7 +40,7 @@ static const char *const OSD_FONT[] = { "Letters only", "With symbols", "Betafli
 static const char *const WARNINGS[] = { "Off", "Signal and battery", "Recording too", NULL };
 static const char *const C2D[] = { "Off", "4 strips", "9 strips", "15 strips", NULL };
 static const int C2D_STRIPS[] = { 0, 4, 9, 15 };
-static const char *const ASPECT[] = { "16:9 Fullscreen", "Native (1:1)", "Camera shape", NULL };
+static const char *const ASPECT[] = { "16:9 Fullscreen", "Native (1:1)", "Camera aspect ratio", NULL };
 static const char *const WEIGHTS[] = { "Off", "On", "Faster", "On + corrected", "Faster + corrected", "Steadier", "Steadier + corrected",
                                         "Steadier (short)", "Steadier (short) + corrected", NULL };
 /* "On signal loss" (hold.h): seconds the last picture stays, -1 always */
@@ -167,7 +167,8 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
         if (k >= -500 && k <= 500) s->lo_offset = k;
     }
     FLAG("testmode", testmode);
-    PICK("aspect", aspect, ASPECT);
+    if (get(&c, "aspect", v, sizeof v))
+        s->aspect = !strcmp(v, "Camera shape") ? 2 : choice(v, ASPECT, s->aspect);  /* accept the previous label */
 
     /* the engine: the menu's two, or one of dev.conf's */
     if (c.dev && ofdm_conf_value(c.dev, "engine", v, sizeof v)) {
