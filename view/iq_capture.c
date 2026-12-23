@@ -121,6 +121,8 @@ typedef struct {
     int             video_mode;
     uint64_t        radio_frames;  /* frames the radio delivered (atomic) */
     uint64_t        log_pos;       /* how much of the log ring this client has been sent */
+    iq_pull_t      *pull;          /* log pull in progress (writer thread only) */
+    uint32_t        req_pull;      /* TGIQ_PULL_* flags | 0x80000000 when requested; under mu */
 } iq_cap_ctx_t;
 
 /* ---- open_ofdm's log, mirrored for the client (iq_log_tee_start) ---- */
@@ -141,6 +143,8 @@ static void iq_log_append(const char *b, size_t n) {
     }
     pthread_mutex_unlock(&g_log_mu);
 }
+
+void iq_log_write(const char *b, size_t n) { iq_log_append(b, n); }
 
 /* where a new client's log starts: the last IQ_LOG_BACKLOG bytes */
 static uint64_t iq_log_backlog_start(void) {
@@ -196,6 +200,7 @@ void iq_log_tee_start(void) {
     static int started;
     if (started) return;
     started = 1;
+    iq_diag_start();
     fflush(stderr);
     int pfd[2];
     const int real = dup(STDERR_FILENO);
@@ -593,6 +598,8 @@ static void close_client_locked(iq_cap_ctx_t *ctx) {
     ctx->client_kind = IQ_CLIENT_NONE;
     ctx->client_desc[0] = 0;
     ctx->tx_mbps = 0.0;
+    ctx->req_pull = 0;
+    iq_diag_set_clients(0);
 }
 
 /* Parse non-blocking incoming control commands from connected phone */
@@ -625,6 +632,12 @@ static int poll_client_commands(iq_cap_ctx_t *ctx, int rfd, int wfd, int is_sock
                 memcpy(&cp, pl, sizeof cp);
                 tgiq_pkt_pong_t pong = { .t_client_us = cp.t_client_us, .t_goggles_us = now_us() };
                 if (send_pkt(wfd, is_sock, TGIQ_PKT_PONG, 0, &pong, sizeof pong, ctx->stop_flag) < 0) return -1;
+            } else if (h.type == TGIQ_CMD_PULL_LOGS && h.len >= sizeof(tgiq_cmd_pull_t)) {
+                tgiq_cmd_pull_t cp;
+                memcpy(&cp, pl, sizeof cp);
+                pthread_mutex_lock(&ctx->mu);
+                ctx->req_pull = 0x80000000u | (cp.flags & 0xffffu);
+                pthread_mutex_unlock(&ctx->mu);
             } else if (ctx->video_mode && (h.type == TGIQ_CMD_TUNE || h.type == TGIQ_CMD_GAIN || h.type == TGIQ_CMD_MODE)) {
                 pthread_mutex_lock(&ctx->mu);
                 ctx->req_send_info = 1;          /* refused: the unchanged INFO (flag TGIQ_INFO_F_VIDEO) says why */
@@ -700,6 +713,7 @@ static void accept_new_clients(iq_cap_ctx_t *ctx) {
             ctx->host_drops = 0;
             ctx->req_send_info = 2; /* send HELLO */
             ctx->log_pos = iq_log_backlog_start();
+            iq_diag_set_clients(1);
             pthread_mutex_unlock(&ctx->mu);
             fprintf(stderr, "open_ofdm_iq: phone connected via USB-C Link stream\n");
             return;
@@ -733,6 +747,7 @@ static void accept_new_clients(iq_cap_ctx_t *ctx) {
                     ctx->host_drops = 0;
                     ctx->req_send_info = 2;
                     ctx->log_pos = iq_log_backlog_start();
+            iq_diag_set_clients(1);
                     pthread_mutex_unlock(&ctx->mu);
                     fprintf(stderr, "open_ofdm_iq: phone connected via USB-C FunctionFS bulk\n");
                     return;
@@ -764,6 +779,7 @@ static void accept_new_clients(iq_cap_ctx_t *ctx) {
             ctx->host_drops = 0;
             ctx->req_send_info = 2; /* send HELLO */
             ctx->log_pos = iq_log_backlog_start();
+            iq_diag_set_clients(1);
             pthread_mutex_unlock(&ctx->mu);
             fprintf(stderr, "open_ofdm_iq: phone connected via TCP from %s:%u\n", ip, ntohs(peer.sin_port));
             return;
@@ -807,8 +823,9 @@ static void *iq_writer_thread(void *arg) {
     uint64_t bw_t0 = last_stat_us;
     uint64_t bw_bytes0 = 0;
     char *logbuf = (char *)malloc(4096);
+    uint8_t *pullbuf = (uint8_t *)malloc(40 * 1024);
     iq_slot_t *local_slot = (iq_slot_t *)malloc(sizeof *local_slot);
-    if (!local_slot || !logbuf) { free(local_slot); free(logbuf); return NULL; }
+    if (!local_slot || !logbuf || !pullbuf) { free(local_slot); free(logbuf); free(pullbuf); return NULL; }
 
     while (!*(ctx->stop_flag)) {
         if (now_us() - last_log_us >= 2000000u) {
@@ -820,6 +837,7 @@ static void *iq_writer_thread(void *arg) {
         pthread_mutex_lock(&ctx->mu);
         if (ctx->client_kind == IQ_CLIENT_NONE) {
             pthread_mutex_unlock(&ctx->mu);
+            if (ctx->pull) { iq_pull_free(ctx->pull); ctx->pull = NULL; }
             rxlen = 0;
             usleep(25000);
             continue;
@@ -835,7 +853,9 @@ static void *iq_writer_thread(void *arg) {
         if (send_info) build_info_pkt(ctx, &info);
 
         /* nothing to send: wait for a frame (or 20 ms, for commands, STAT and the log) */
-        if (!send_info && ctx->rd == __atomic_load_n(&ctx->wr, __ATOMIC_ACQUIRE) && !iq_log_pending(ctx->log_pos)) {
+        uint32_t want_pull = ctx->req_pull;
+        ctx->req_pull = 0;
+        if (!send_info && !ctx->pull && !want_pull && ctx->rd == __atomic_load_n(&ctx->wr, __ATOMIC_ACQUIRE) && !iq_log_pending(ctx->log_pos)) {
             struct timespec ts;
             clock_gettime(CLOCK_REALTIME, &ts);
             ts.tv_nsec += 20000000L;
@@ -929,8 +949,30 @@ static void *iq_writer_thread(void *arg) {
             rxlen = 0;
             continue;
         }
+
+        /* log pull: one file packet per round, between IQ frames */
+        if (want_pull) {
+            if (ctx->pull) iq_pull_free(ctx->pull); /* a new request restarts */
+            ctx->pull = iq_pull_begin(want_pull & 0xffffu);
+        }
+        if (ctx->pull) {
+            uint32_t plen = 0;
+            const int ptype = iq_pull_next(ctx->pull, pullbuf, 40 * 1024, &plen);
+            if (ptype == 0) {
+                iq_pull_free(ctx->pull);
+                ctx->pull = NULL;
+            } else if (send_pkt(wfd, is_sock, (uint16_t)ptype, 0, pullbuf, plen, ctx->stop_flag) < 0) {
+                iq_drop_client(ctx, "write failed (log pull)");
+                iq_pull_free(ctx->pull);
+                ctx->pull = NULL;
+                rxlen = 0;
+                continue;
+            }
+        }
     }
 
+    if (ctx->pull) { iq_pull_free(ctx->pull); ctx->pull = NULL; }
+    free(pullbuf);
     free(local_slot);
     free(logbuf);
     return NULL;

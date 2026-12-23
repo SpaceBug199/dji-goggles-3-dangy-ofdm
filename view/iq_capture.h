@@ -31,9 +31,45 @@ enum {
     TGIQ_CMD_PING     = 8, /* Client -> Server: tgiq_cmd_ping_t (8 B) */
     TGIQ_PKT_PONG     = 9, /* Server -> Client: tgiq_pkt_pong_t (16 B) */
     TGIQ_CMD_BYE      = 10, /* Client -> Server: 0 B graceful disconnect */
-    TGIQ_PKT_LOG      = 11  /* Server -> Client: the next bytes of open_ofdm's log (UTF-8 text, lines as written);
-                             * on connect the last <= 16 KiB first. Old clients skip unknown types. */
+    TGIQ_PKT_LOG      = 11, /* Server -> Client: the next bytes of open_ofdm's log (UTF-8 text, lines as written);
+                             * on connect the last <= 16 KiB first. Old clients skip unknown types.
+                             * Since v025 it also carries, while a client is connected, one "tele:" line a second
+                             * (load, CPU, memory, receiver status) and new lines of the goggles' own logs, each
+                             * prefixed "[source] " (kmsg, sdruart, gfsk, dsp, inter, tinkerglass). */
+    TGIQ_CMD_PULL_LOGS = 12, /* Client -> Server: tgiq_cmd_pull_t; the server answers with FILE_* packets for every
+                              * log of the current power-on session, then PULL_DONE. IQ keeps flowing in between. */
+    TGIQ_PKT_FILE_BEGIN = 13, /* tgiq_file_begin_t + NUL-terminated relative name, e.g. "flight0313/sdrs/SDRUART-0313-01.log" */
+    TGIQ_PKT_FILE_DATA  = 14, /* u32 id + up to 32 KiB of the file, in order */
+    TGIQ_PKT_FILE_END   = 15, /* tgiq_file_end_t */
+    TGIQ_PKT_PULL_DONE  = 16  /* tgiq_pull_done_t */
 };
+
+/* tgiq_cmd_pull_t.flags: without any, text logs only (a few MB) */
+#define TGIQ_PULL_RADIO_BIN 0x0001u /* + DJI diag stream and radio-firmware binaries (~200 MB a session) */
+#define TGIQ_PULL_FLIGHT    0x0002u /* + flight-controller logs (gls_flyctrl, can be ~700 MB) */
+#define TGIQ_PULL_PREV      0x0004u /* + the previous power-on session too */
+
+typedef struct __attribute__((packed)) {
+    uint32_t flags;
+} tgiq_cmd_pull_t;
+
+typedef struct __attribute__((packed)) {
+    uint32_t id;
+    uint32_t reserved;
+    uint64_t size; /* bytes on disk when opened; generated files (logcat...) report 0 */
+} tgiq_file_begin_t;
+
+typedef struct __attribute__((packed)) {
+    uint32_t id;
+    uint32_t status; /* 0 ok, else errno */
+    uint64_t bytes;
+} tgiq_file_end_t;
+
+typedef struct __attribute__((packed)) {
+    uint32_t files;
+    uint32_t errors;
+    uint64_t bytes;
+} tgiq_pull_done_t;
 
 /* tgiq_pkt_hdr_t.flags of HELLO / INFO */
 #define TGIQ_INFO_F_VIDEO 0x0001u /* video mode: the stream is what the video receiver decodes; TUNE, GAIN and
@@ -122,5 +158,19 @@ void iq_tap_stop(void);
 /* Mirror everything written to stderr (open_ofdm's log) into a ring the IQ sender streams as
  * TGIQ_PKT_LOG, still writing it where stderr went. Call after stderr is redirected; once. */
 void iq_log_tee_start(void);
+
+/* ---- iq_diag.c: goggles diagnostics for IQ clients ---- */
+/* Append text to the streamed log ring only (not to open_ofdm.log on the goggles' nearly full /data). */
+void iq_log_write(const char *b, size_t n);
+/* Telemetry thread: while iq_diag_set_clients(n>0), one "tele:" line a second plus new lines of the goggles' logs. */
+void iq_diag_start(void);
+void iq_diag_set_clients(int n);
+
+typedef struct iq_pull iq_pull_t;
+iq_pull_t *iq_pull_begin(uint32_t flags);
+/* Next packet of the pull into buf (cap >= 33 KiB): returns its type (TGIQ_PKT_FILE_*, TGIQ_PKT_PULL_DONE) and
+ * length, or 0 when the pull is over (after PULL_DONE). */
+int  iq_pull_next(iq_pull_t *p, void *buf, uint32_t cap, uint32_t *len);
+void iq_pull_free(iq_pull_t *p);
 
 #endif /* OFDM_IQ_CAPTURE_H */
