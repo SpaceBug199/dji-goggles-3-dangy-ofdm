@@ -30,8 +30,14 @@ enum {
     TGIQ_CMD_MODE     = 7, /* Client -> Server: tgiq_cmd_mode_t (8 B) */
     TGIQ_CMD_PING     = 8, /* Client -> Server: tgiq_cmd_ping_t (8 B) */
     TGIQ_PKT_PONG     = 9, /* Server -> Client: tgiq_pkt_pong_t (16 B) */
-    TGIQ_CMD_BYE      = 10 /* Client -> Server: 0 B graceful disconnect */
+    TGIQ_CMD_BYE      = 10, /* Client -> Server: 0 B graceful disconnect */
+    TGIQ_PKT_LOG      = 11  /* Server -> Client: the next bytes of open_ofdm's log (UTF-8 text, lines as written);
+                             * on connect the last <= 16 KiB first. Old clients skip unknown types. */
 };
+
+/* tgiq_pkt_hdr_t.flags of HELLO / INFO */
+#define TGIQ_INFO_F_VIDEO 0x0001u /* video mode: the stream is what the video receiver decodes; TUNE, GAIN and
+                                   * MODE are refused (answered with an unchanged INFO) */
 
 enum {
     TGIQ_MODE_WIDE_27M_MRC    = 0, /* 27.00 MS/s IQ66 (4-antenna MRC combined, gapless ~40.5 MB/s) */
@@ -104,5 +110,17 @@ _Static_assert(sizeof(tgiq_stat_t) == 64u, "tgiq_stat_t must be 64 bytes");
 
 int run_iq_capture(int freq_mhz, int band_sel, int gain_db, const char *hook_path,
                    const ofdm_settings_t *set, volatile int *stop_flag);
+
+/* Video + IQ: while the E3T receiver shows video, the same raw frames go to a connected client.
+ * iq_tap_start opens the listeners (USB-C link stream, TCP port, UDP discovery) and the sender
+ * thread; iq_tap_frame never blocks: with no client it returns at once, when the client falls
+ * behind the frame is dropped and counted (STAT host_ring_drops). 0 or -1. */
+int  iq_tap_start(int freq_mhz, int gain_db, int tcp_port, volatile int *stop_flag);
+void iq_tap_frame(const void *frame, uint32_t len, int freq_mhz, int gain_db);
+void iq_tap_stop(void);
+
+/* Mirror everything written to stderr (open_ofdm's log) into a ring the IQ sender streams as
+ * TGIQ_PKT_LOG, still writing it where stderr went. Call after stderr is redirected; once. */
+void iq_log_tee_start(void);
 
 #endif /* OFDM_IQ_CAPTURE_H */

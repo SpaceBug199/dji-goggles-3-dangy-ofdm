@@ -128,6 +128,7 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     s->iq_format = 0;
     s->iq_fast_gain = 1;
     s->iq_port = 47820;
+    s->iq_live = 0;
     s->testmode = 0;
     s->iq_rec = 0;
     s->iq_ant = -1;
@@ -180,6 +181,7 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     FLAG("testmode", testmode);
     PICK("iq_format", iq_format, IQ_FORMAT);
     FLAG("iq_fast_gain", iq_fast_gain);
+    FLAG("iq_live", iq_live);
     if (get(&c, "iq_port", v, sizeof v)) {
         const int p = atoi(v);
         if (p > 1024 && p < 65535) s->iq_port = p;
@@ -243,7 +245,8 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
 }
 
 int ofdm_engine_pick(int cli, int raw_bw, const ofdm_settings_t *s) {
-    return cli >= 0 ? cli : raw_bw ? OFDM_ENGINE_E3T : s->engine;
+    /* video + IQ needs the raw IQ on the main processor: only the E3T engine has it (the DSP engines hand over symbols) */
+    return cli >= 0 ? cli : (raw_bw || s->iq_live) ? OFDM_ENGINE_E3T : s->engine;
 }
 
 /* (built without "corrected after combining" and the extra log: ap_ofdm.c S2_AP_DOUBT) */

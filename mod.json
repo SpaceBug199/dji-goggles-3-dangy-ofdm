@@ -274,6 +274,13 @@
       "live": false,
       "help": "Stream format used by Pure IQ Capture mode (and changeable live from the Android G3 IQ Recorder app)."
     },
+    "iq_live": {
+      "type": "bool",
+      "label": "Stream IQ while watching",
+      "default": false,
+      "live": false,
+      "help": "While you watch, the raw IQ the receiver decodes also goes to the G3 IQ Recorder app or a PC (USB-C or Wi-Fi). Uses the E3T engine (the DSP engines never see raw IQ). The phone cannot retune then. Next channel open."
+    },
     "iq_fast_gain": {
       "type": "bool",
       "label": "IQ fast hardware AGC",

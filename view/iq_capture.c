@@ -116,7 +116,106 @@ typedef struct {
     /* Key handling */
     int             ch_delta;
     int             screen_ok;
+
+    /* Video + IQ (iq_tap_*): frames come from the video receiver; the client cannot retune */
+    int             video_mode;
+    uint64_t        radio_frames;  /* frames the radio delivered (atomic) */
+    uint64_t        log_pos;       /* how much of the log ring this client has been sent */
 } iq_cap_ctx_t;
+
+/* ---- open_ofdm's log, mirrored for the client (iq_log_tee_start) ---- */
+#define IQ_LOG_RING    65536u
+#define IQ_LOG_BACKLOG 16384u
+static char            g_log_ring[IQ_LOG_RING];
+static uint64_t        g_log_wr;      /* bytes ever written; under g_log_mu */
+static pthread_mutex_t g_log_mu = PTHREAD_MUTEX_INITIALIZER;
+static int             g_log_fd = -1; /* where stderr went before the tee */
+
+static void iq_log_append(const char *b, size_t n) {
+    pthread_mutex_lock(&g_log_mu);
+    if (n > IQ_LOG_RING) { b += n - IQ_LOG_RING; g_log_wr += n - IQ_LOG_RING; n = IQ_LOG_RING; }
+    while (n) {
+        const size_t at = (size_t)(g_log_wr % IQ_LOG_RING), k = n < IQ_LOG_RING - at ? n : IQ_LOG_RING - at;
+        memcpy(g_log_ring + at, b, k);
+        g_log_wr += k; b += k; n -= k;
+    }
+    pthread_mutex_unlock(&g_log_mu);
+}
+
+/* where a new client's log starts: the last IQ_LOG_BACKLOG bytes */
+static uint64_t iq_log_backlog_start(void) {
+    pthread_mutex_lock(&g_log_mu);
+    const uint64_t w = g_log_wr;
+    pthread_mutex_unlock(&g_log_mu);
+    return w > IQ_LOG_BACKLOG ? w - IQ_LOG_BACKLOG : 0u;
+}
+
+static int iq_log_pending(uint64_t pos) {
+    pthread_mutex_lock(&g_log_mu);
+    const int r = g_log_wr != pos;
+    pthread_mutex_unlock(&g_log_mu);
+    return r;
+}
+
+/* the client's next log bytes (at most cap); advances *pos, skipping what the ring lost */
+static size_t iq_log_take(uint64_t *pos, char *out, size_t cap) {
+    pthread_mutex_lock(&g_log_mu);
+    if (g_log_wr - *pos > IQ_LOG_RING) *pos = g_log_wr - IQ_LOG_RING;
+    size_t n = (size_t)(g_log_wr - *pos), done = 0;
+    if (n > cap) n = cap;
+    while (done < n) {
+        const size_t at = (size_t)((*pos + done) % IQ_LOG_RING), k = n - done < IQ_LOG_RING - at ? n - done : IQ_LOG_RING - at;
+        memcpy(out + done, g_log_ring + at, k);
+        done += k;
+    }
+    *pos += n;
+    pthread_mutex_unlock(&g_log_mu);
+    return n;
+}
+
+static void *iq_log_tee_thread(void *arg) {
+    const int rfd = (int)(intptr_t)arg;
+    pthread_setname_np(pthread_self(), "oo_iq_log");
+    char b[4096];
+    for (;;) {
+        const ssize_t n = read(rfd, b, sizeof b);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        for (ssize_t off = 0; off < n;) {             /* the log file first: it must never miss a line */
+            const ssize_t w = write(g_log_fd, b + off, (size_t)(n - off));
+            if (w < 0 && errno == EINTR) continue;
+            if (w <= 0) break;
+            off += w;
+        }
+        iq_log_append(b, (size_t)n);
+    }
+    return NULL;
+}
+
+void iq_log_tee_start(void) {
+    static int started;
+    if (started) return;
+    started = 1;
+    fflush(stderr);
+    int pfd[2];
+    const int real = dup(STDERR_FILENO);
+    if (real < 0) return;
+    if (pipe2(pfd, O_CLOEXEC) < 0) { close(real); return; }
+    g_log_fd = real;
+    (void)fcntl(real, F_SETFD, FD_CLOEXEC);
+    pthread_t th;
+    pthread_attr_t at;
+    pthread_attr_init(&at);
+    pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
+    if (pthread_create(&th, &at, iq_log_tee_thread, (void *)(intptr_t)pfd[0]) != 0) {
+        close(pfd[0]); close(pfd[1]); close(real); g_log_fd = -1;
+        pthread_attr_destroy(&at);
+        return;
+    }
+    pthread_attr_destroy(&at);
+    dup2(pfd[1], STDERR_FILENO);
+    close(pfd[1]);
+}
 
 static volatile int *g_iq_stop_ptr = NULL;
 
@@ -526,6 +625,10 @@ static int poll_client_commands(iq_cap_ctx_t *ctx, int rfd, int wfd, int is_sock
                 memcpy(&cp, pl, sizeof cp);
                 tgiq_pkt_pong_t pong = { .t_client_us = cp.t_client_us, .t_goggles_us = now_us() };
                 if (send_pkt(wfd, is_sock, TGIQ_PKT_PONG, 0, &pong, sizeof pong, ctx->stop_flag) < 0) return -1;
+            } else if (ctx->video_mode && (h.type == TGIQ_CMD_TUNE || h.type == TGIQ_CMD_GAIN || h.type == TGIQ_CMD_MODE)) {
+                pthread_mutex_lock(&ctx->mu);
+                ctx->req_send_info = 1;          /* refused: the unchanged INFO (flag TGIQ_INFO_F_VIDEO) says why */
+                pthread_mutex_unlock(&ctx->mu);
             } else if (h.type == TGIQ_CMD_TUNE && h.len >= sizeof(tgiq_cmd_tune_t)) {
                 tgiq_cmd_tune_t ct;
                 memcpy(&ct, pl, sizeof ct);
@@ -596,14 +699,19 @@ static void accept_new_clients(iq_cap_ctx_t *ctx) {
             ctx->sent_bytes = 0;
             ctx->host_drops = 0;
             ctx->req_send_info = 2; /* send HELLO */
+            ctx->log_pos = iq_log_backlog_start();
             pthread_mutex_unlock(&ctx->mu);
             fprintf(stderr, "open_ofdm_iq: phone connected via USB-C Link stream\n");
             return;
         }
     }
 
-    /* 2. Check legacy Tinkerglass v0.4.0 FunctionFS raw bulk (/dev/usb-ffs/tgv/ep1 & ep2) */
-    if (access("/dev/usb-ffs/tgv/ep2", F_OK) == 0 && access("/dev/usb-ffs/tgv/ep1", F_OK) == 0) {
+    /* 2. Legacy Tinkerglass v0.4.0 FunctionFS raw bulk (/dev/usb-ffs/tgv/ep1 & ep2): only with OFDM_IQ_FFS=1.
+     * Its probe read blocks for ever once the endpoint is up (FunctionFS ignores O_NONBLOCK there), which
+     * stopped every later accept; the endpoints also belong to the video interface other mods use. */
+    static int ffs_ok = -1;
+    if (ffs_ok < 0) { const char *e = getenv("OFDM_IQ_FFS"); ffs_ok = e && e[0] == '1'; }
+    if (ffs_ok && access("/dev/usb-ffs/tgv/ep2", F_OK) == 0 && access("/dev/usb-ffs/tgv/ep1", F_OK) == 0) {
         int rfd = open("/dev/usb-ffs/tgv/ep1", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
         int wfd = rfd >= 0 ? open("/dev/usb-ffs/tgv/ep2", O_WRONLY | O_NONBLOCK | O_CLOEXEC) : -1;
         if (rfd >= 0 && wfd >= 0) {
@@ -624,6 +732,7 @@ static void accept_new_clients(iq_cap_ctx_t *ctx) {
                     ctx->sent_bytes = 0;
                     ctx->host_drops = 0;
                     ctx->req_send_info = 2;
+                    ctx->log_pos = iq_log_backlog_start();
                     pthread_mutex_unlock(&ctx->mu);
                     fprintf(stderr, "open_ofdm_iq: phone connected via USB-C FunctionFS bulk\n");
                     return;
@@ -654,11 +763,38 @@ static void accept_new_clients(iq_cap_ctx_t *ctx) {
             ctx->sent_bytes = 0;
             ctx->host_drops = 0;
             ctx->req_send_info = 2; /* send HELLO */
+            ctx->log_pos = iq_log_backlog_start();
             pthread_mutex_unlock(&ctx->mu);
             fprintf(stderr, "open_ofdm_iq: phone connected via TCP from %s:%u\n", ip, ntohs(peer.sin_port));
             return;
         }
     }
+}
+
+static void iq_drop_client(iq_cap_ctx_t *ctx, const char *why) {
+    pthread_mutex_lock(&ctx->mu);
+    if (why) fprintf(stderr, "open_ofdm_iq: %s (%s): sent %llu frames, %.1f MB, dropped %llu\n", why, ctx->client_desc,
+                     (unsigned long long)ctx->sent_frames, (double)ctx->sent_bytes / 1e6, (unsigned long long)ctx->host_drops);
+    close_client_locked(ctx);
+    pthread_mutex_unlock(&ctx->mu);
+}
+
+/* every 2 s in the log: what the radio delivers and what reaches the client */
+static void iq_log_stats(iq_cap_ctx_t *ctx, uint64_t *last_frames) {
+    pthread_mutex_lock(&ctx->mu);
+    const uint64_t rf = __atomic_load_n(&ctx->radio_frames, __ATOMIC_RELAXED);
+    const uint32_t queued = __atomic_load_n(&ctx->wr, __ATOMIC_ACQUIRE) - ctx->rd;
+    char desc[64];
+    snprintf(desc, sizeof desc, "%s", ctx->client_kind != IQ_CLIENT_NONE ? ctx->client_desc : "none");
+    const uint64_t sf = ctx->sent_frames, hd = ctx->host_drops, rl = ctx->radio_lost;
+    const double mbps = ctx->tx_mbps;
+    const uint32_t pk = ctx->last_peak;
+    const int fq = ctx->cur_freq_mhz;
+    pthread_mutex_unlock(&ctx->mu);
+    fprintf(stderr, "open_ofdm_iq: %s%d MHz radio %llu frames (+%llu) peak %u lost %llu | client %s: sent %llu frames %.1f MB/s queued %u dropped %llu\n",
+            ctx->video_mode ? "video+IQ " : "", fq, (unsigned long long)rf, (unsigned long long)(rf - *last_frames), pk,
+            (unsigned long long)rl, desc, (unsigned long long)sf, mbps * 1.048576, queued, (unsigned long long)hd);
+    *last_frames = rf;
 }
 
 static void *iq_writer_thread(void *arg) {
@@ -667,13 +803,18 @@ static void *iq_writer_thread(void *arg) {
 
     uint8_t rxbuf[512];
     size_t  rxlen = 0;
-    uint64_t last_stat_us = now_us();
+    uint64_t last_stat_us = now_us(), last_log_us = last_stat_us, last_frames = 0;
     uint64_t bw_t0 = last_stat_us;
     uint64_t bw_bytes0 = 0;
+    char *logbuf = (char *)malloc(4096);
     iq_slot_t *local_slot = (iq_slot_t *)malloc(sizeof *local_slot);
-    if (!local_slot) return NULL;
+    if (!local_slot || !logbuf) { free(local_slot); free(logbuf); return NULL; }
 
     while (!*(ctx->stop_flag)) {
+        if (now_us() - last_log_us >= 2000000u) {
+            last_log_us = now_us();
+            iq_log_stats(ctx, &last_frames);
+        }
         accept_new_clients(ctx);
 
         pthread_mutex_lock(&ctx->mu);
@@ -693,46 +834,41 @@ static void *iq_writer_thread(void *arg) {
         tgiq_info_t info;
         if (send_info) build_info_pkt(ctx, &info);
 
-        while (ctx->rd == ctx->wr && !send_info && !*(ctx->stop_flag)) {
+        /* nothing to send: wait for a frame (or 20 ms, for commands, STAT and the log) */
+        if (!send_info && ctx->rd == __atomic_load_n(&ctx->wr, __ATOMIC_ACQUIRE) && !iq_log_pending(ctx->log_pos)) {
             struct timespec ts;
             clock_gettime(CLOCK_REALTIME, &ts);
             ts.tv_nsec += 20000000L;
             if (ts.tv_nsec >= 1000000000L) { ts.tv_nsec -= 1000000000L; ts.tv_sec++; }
             pthread_cond_timedwait(&ctx->cv, &ctx->mu, &ts);
-            if (ctx->req_send_info) {
+            if (ctx->req_send_info && !send_info) {
                 send_info = ctx->req_send_info;
                 ctx->req_send_info = 0;
                 build_info_pkt(ctx, &info);
-                break;
             }
-            break;
-        }
-
-        int have_frame = 0;
-        if (ctx->rd != ctx->wr) {
-            const iq_slot_t *src = &ctx->ring[ctx->rd % IQ_RING_SLOTS];
-            local_slot->len = src->len;
-            memcpy(local_slot->data, src->data, src->len);
-            ctx->rd++;
-            have_frame = 1;
         }
         pthread_mutex_unlock(&ctx->mu);
 
+        /* single producer / single consumer: the copy runs without the lock, so the radio never waits for it */
+        int have_frame = 0;
+        if (ctx->rd != __atomic_load_n(&ctx->wr, __ATOMIC_ACQUIRE)) {
+            const iq_slot_t *src = &ctx->ring[ctx->rd % IQ_RING_SLOTS];
+            local_slot->len = src->len;
+            memcpy(local_slot->data, src->data, src->len);
+            __atomic_store_n(&ctx->rd, ctx->rd + 1u, __ATOMIC_RELEASE);
+            have_frame = 1;
+        }
+
         if (poll_client_commands(ctx, rfd, wfd, is_sock, rxbuf, &rxlen) < 0) {
-            fprintf(stderr, "open_ofdm_iq: phone client disconnected\n");
-            pthread_mutex_lock(&ctx->mu);
-            close_client_locked(ctx);
-            pthread_mutex_unlock(&ctx->mu);
+            iq_drop_client(ctx, "phone client disconnected");
             rxlen = 0;
             continue;
         }
 
         if (send_info) {
             const uint16_t ptype = (send_info == 2) ? TGIQ_PKT_HELLO : TGIQ_PKT_INFO;
-            if (send_pkt(wfd, is_sock, ptype, 0, &info, sizeof info, ctx->stop_flag) < 0) {
-                pthread_mutex_lock(&ctx->mu);
-                close_client_locked(ctx);
-                pthread_mutex_unlock(&ctx->mu);
+            if (send_pkt(wfd, is_sock, ptype, ctx->video_mode ? TGIQ_INFO_F_VIDEO : 0u, &info, sizeof info, ctx->stop_flag) < 0) {
+                iq_drop_client(ctx, "write failed (info)");
                 rxlen = 0;
                 continue;
             }
@@ -745,10 +881,7 @@ static void *iq_writer_thread(void *arg) {
             const uint16_t n_samp = fh->n;
             if (send_pkt(wfd, is_sock, TGIQ_PKT_IQ_FRAME, 0,
                          local_slot->data, local_slot->len, ctx->stop_flag) < 0) {
-                fprintf(stderr, "open_ofdm_iq: write failed, closing phone client\n");
-                pthread_mutex_lock(&ctx->mu);
-                close_client_locked(ctx);
-                pthread_mutex_unlock(&ctx->mu);
+                iq_drop_client(ctx, "write failed, closing phone client");
                 rxlen = 0;
                 continue;
             }
@@ -756,40 +889,50 @@ static void *iq_writer_thread(void *arg) {
             ctx->sent_frames++;
             ctx->sent_samples += n_samp;
             ctx->sent_bytes   += local_slot->len + sizeof(tgiq_pkt_hdr_t);
-            const uint64_t now = now_us();
-            if (now - bw_t0 >= 400000u) {
-                const uint64_t db = ctx->sent_bytes - bw_bytes0;
-                ctx->tx_mbps = ((double)db / (1024.0 * 1024.0)) / ((double)(now - bw_t0) * 1e-6);
-                bw_t0 = now;
-                bw_bytes0 = ctx->sent_bytes;
-            }
-            if (now - last_stat_us >= 200000u) {
-                last_stat_us = now;
-                tgiq_stat_t st = {
-                    .total_frames    = ctx->sent_frames,
-                    .total_samples   = ctx->sent_samples,
-                    .total_bytes     = ctx->sent_bytes,
-                    .radio_ring_lost = ctx->radio_lost,
-                    .host_ring_drops = ctx->host_drops,
-                    .ant_pwr         = { ctx->ant_pwr[0], ctx->ant_pwr[1], ctx->ant_pwr[2], ctx->ant_pwr[3] },
-                    .cur_gain_db     = ctx->cur_gain_db,
-                    .last_peak       = ctx->last_peak
-                };
-                pthread_mutex_unlock(&ctx->mu);
-                if (send_pkt(wfd, is_sock, TGIQ_PKT_STAT, 0, &st, sizeof st, ctx->stop_flag) < 0) {
-                    pthread_mutex_lock(&ctx->mu);
-                    close_client_locked(ctx);
-                    pthread_mutex_unlock(&ctx->mu);
-                    rxlen = 0;
-                    continue;
-                }
-            } else {
-                pthread_mutex_unlock(&ctx->mu);
-            }
+            pthread_mutex_unlock(&ctx->mu);
+        }
+
+        /* rate, STAT (5 Hz) and the log: also while no frame comes, so the client sees why */
+        const uint64_t now = now_us();
+        int do_stat = 0;
+        tgiq_stat_t st;
+        pthread_mutex_lock(&ctx->mu);
+        if (now - bw_t0 >= 400000u) {
+            const uint64_t db = ctx->sent_bytes - bw_bytes0;
+            ctx->tx_mbps = ((double)db / (1024.0 * 1024.0)) / ((double)(now - bw_t0) * 1e-6);
+            bw_t0 = now;
+            bw_bytes0 = ctx->sent_bytes;
+        }
+        if (now - last_stat_us >= 200000u) {
+            last_stat_us = now;
+            do_stat = 1;
+            st = (tgiq_stat_t){
+                .total_frames    = ctx->sent_frames,
+                .total_samples   = ctx->sent_samples,
+                .total_bytes     = ctx->sent_bytes,
+                .radio_ring_lost = ctx->radio_lost,
+                .host_ring_drops = ctx->host_drops,
+                .ant_pwr         = { ctx->ant_pwr[0], ctx->ant_pwr[1], ctx->ant_pwr[2], ctx->ant_pwr[3] },
+                .cur_gain_db     = ctx->cur_gain_db,
+                .last_peak       = ctx->last_peak
+            };
+        }
+        pthread_mutex_unlock(&ctx->mu);
+        if (do_stat && send_pkt(wfd, is_sock, TGIQ_PKT_STAT, 0, &st, sizeof st, ctx->stop_flag) < 0) {
+            iq_drop_client(ctx, "write failed (stat)");
+            rxlen = 0;
+            continue;
+        }
+        const size_t ln = iq_log_take(&ctx->log_pos, logbuf, 4096);
+        if (ln && send_pkt(wfd, is_sock, TGIQ_PKT_LOG, 0, logbuf, (uint32_t)ln, ctx->stop_flag) < 0) {
+            iq_drop_client(ctx, "write failed (log)");
+            rxlen = 0;
+            continue;
         }
     }
 
     free(local_slot);
+    free(logbuf);
     return NULL;
 }
 
@@ -922,6 +1065,7 @@ int run_iq_capture(int freq_mhz, int band_sel, int gain_db, const char *hook_pat
         snprintf(logp, sizeof logp, "%s/%s", run_dir, TG_OPEN_OFDM_LOG_FILE);
         if (freopen(logp, "a", stderr)) setvbuf(stderr, NULL, _IOLBF, 0);
     }
+    iq_log_tee_start();
 
     char lockp[256];
     snprintf(lockp, sizeof lockp, "%s/view.lock", (run_dir && run_dir[0]) ? run_dir : "/tmp");
@@ -1106,12 +1250,13 @@ int run_iq_capture(int freq_mhz, int band_sel, int gain_db, const char *hook_pat
                         ctx.req_send_info = 1;
                     }
                 }
+                __atomic_fetch_add(&ctx.radio_frames, 1u, __ATOMIC_RELAXED);
                 if (ctx.client_kind != IQ_CLIENT_NONE && flen <= RADIO_FRAME_MAX) {
-                    if (ctx.wr - ctx.rd < IQ_RING_SLOTS) {
+                    if (ctx.wr - __atomic_load_n(&ctx.rd, __ATOMIC_ACQUIRE) < IQ_RING_SLOTS) {
                         iq_slot_t *dst = &ctx.ring[ctx.wr % IQ_RING_SLOTS];
                         dst->len = flen;
                         memcpy(dst->data, f->u.bytes, flen);
-                        ctx.wr++;
+                        __atomic_store_n(&ctx.wr, ctx.wr + 1u, __ATOMIC_RELEASE);
                         pthread_cond_signal(&ctx.cv);
                     } else {
                         ctx.host_drops++;
@@ -1184,4 +1329,106 @@ cleanup:
     free(ctx.ring);
     if (lock_fd >= 0) close(lock_fd);
     return 0;
+}
+
+/* ---- Video + IQ: the video receiver's frames to a client ---- */
+
+static iq_cap_ctx_t *g_tap;
+static pthread_t     g_tap_th;
+static int           g_tap_th_ok;
+
+int iq_tap_start(int freq_mhz, int gain_db, int tcp_port, volatile int *stop_flag) {
+    if (g_tap) return 0;
+    iq_cap_ctx_t *ctx = (iq_cap_ctx_t *)calloc(1, sizeof *ctx);
+    if (!ctx) return -1;
+    ctx->stop_flag    = stop_flag;
+    ctx->tcp_port     = (tcp_port > 1024 && tcp_port < 65535) ? tcp_port : TGIQ_DEFAULT_PORT;
+    ctx->ls_tcp = ctx->ls_udp = ctx->ls_stream = -1;
+    ctx->client_rfd = ctx->client_wfd = -1;
+    ctx->video_mode   = 1;
+    ctx->cur_freq_mhz = ctx->req_freq_mhz = freq_mhz;
+    ctx->cur_gain_db  = ctx->req_gain_db = gain_db;
+    ctx->cur_mode_id  = ctx->req_mode_id = TGIQ_MODE_WIDE_27M_MRC;
+    ctx->cur_ant_mask = ctx->req_ant_mask = RADIO_ALL;
+    ctx->cur_rate_hz  = RADIO_RATE_OFDM27;
+    ctx->cur_iqp_fmt  = IQP_FMT_IQ66_27M;
+    pthread_mutex_init(&ctx->mu, NULL);
+    pthread_cond_init(&ctx->cv, NULL);
+    ctx->ring = (iq_slot_t *)calloc(IQ_RING_SLOTS, sizeof(iq_slot_t));
+    if (!ctx->ring) { free(ctx); return -1; }
+    ctx->ls_stream = tg_stream_listen("open_ofdm");
+    ctx->ls_tcp    = open_tcp_listener(ctx->tcp_port);
+    ctx->ls_udp    = open_udp_discovery(TGIQ_DISC_PORT);
+    fprintf(stderr, "open_ofdm_iq: video + IQ: listeners stream_fd=%d tcp_fd=%d(:%d) udp_fd=%d(:%d)\n",
+            ctx->ls_stream, ctx->ls_tcp, ctx->tcp_port, ctx->ls_udp, TGIQ_DISC_PORT);
+    g_tap = ctx;
+    g_tap_th_ok = pthread_create(&g_tap_th, NULL, iq_writer_thread, ctx) == 0;
+    return 0;
+}
+
+static uint32_t rate_of_fmt(uint32_t f, uint32_t fallback) {
+    switch (f) {
+    case IQP_FMT_IQ44_20M: return RADIO_RATE_OFDM20;
+    case IQP_FMT_IQ44_30M: return RADIO_RATE_OFDM30;
+    case IQP_FMT_IQ44_27M: case IQP_FMT_IQ66_27M: case IQP_FMT_IQ88_27M: return RADIO_RATE_OFDM27;
+    case IQP_FMT_IQ8X4: return RADIO_RATE;
+    default: return fallback;
+    }
+}
+
+void iq_tap_frame(const void *frame, uint32_t len, int freq_mhz, int gain_db) {
+    iq_cap_ctx_t *ctx = g_tap;
+    if (!ctx || len < sizeof(struct iqp_frame_hdr)) return;
+    __atomic_fetch_add(&ctx->radio_frames, 1u, __ATOMIC_RELAXED);
+    const struct iqp_frame_hdr *h = (const struct iqp_frame_hdr *)frame;
+    const uint32_t fmt = h->fmt & IQP_FMT_MASK;
+    /* the few fields INFO and STAT carry; a change of channel or format is announced (never blocks: trylock) */
+    if (pthread_mutex_trylock(&ctx->mu) == 0) {
+        ctx->last_peak = h->peak;
+        if (freq_mhz != ctx->cur_freq_mhz || fmt != ctx->cur_iqp_fmt || gain_db != ctx->cur_gain_db) {
+            ctx->cur_freq_mhz = freq_mhz;
+            ctx->cur_gain_db  = gain_db;
+            ctx->cur_iqp_fmt  = fmt;
+            ctx->cur_rate_hz  = rate_of_fmt(fmt, ctx->cur_rate_hz);
+            if (ctx->client_kind != IQ_CLIENT_NONE) ctx->req_send_info = 1;
+        }
+        const int has_client = ctx->client_kind != IQ_CLIENT_NONE;
+        pthread_mutex_unlock(&ctx->mu);
+        if (!has_client) return;
+    } else if (__atomic_load_n(&ctx->client_kind, __ATOMIC_RELAXED) == IQ_CLIENT_NONE) {
+        return;
+    }
+    if (len > RADIO_FRAME_MAX) return;
+    const uint32_t wr = ctx->wr;
+    if (wr - __atomic_load_n(&ctx->rd, __ATOMIC_ACQUIRE) >= IQ_RING_SLOTS) {
+        __atomic_fetch_add(&ctx->host_drops, 1u, __ATOMIC_RELAXED);
+        return;
+    }
+    iq_slot_t *dst = &ctx->ring[wr % IQ_RING_SLOTS];
+    dst->len = len;
+    memcpy(dst->data, frame, len);
+    __atomic_store_n(&ctx->wr, wr + 1u, __ATOMIC_RELEASE);
+    pthread_cond_signal(&ctx->cv);
+}
+
+void iq_tap_stop(void) {
+    iq_cap_ctx_t *ctx = g_tap;
+    if (!ctx) return;
+    pthread_mutex_lock(&ctx->mu);
+    pthread_cond_broadcast(&ctx->cv);
+    pthread_mutex_unlock(&ctx->mu);
+    if (g_tap_th_ok) pthread_join(g_tap_th, NULL);   /* the thread ends with *stop_flag */
+    pthread_mutex_lock(&ctx->mu);
+    close_client_locked(ctx);
+    pthread_mutex_unlock(&ctx->mu);
+    if (ctx->ls_stream >= 0) {
+        char spath[256];
+        if (tg_stream_path("open_ofdm", spath, sizeof spath) == 0) unlink(spath);
+        close(ctx->ls_stream);
+    }
+    if (ctx->ls_tcp >= 0) close(ctx->ls_tcp);
+    if (ctx->ls_udp >= 0) close(ctx->ls_udp);
+    g_tap = NULL;
+    free(ctx->ring);
+    free(ctx);
 }

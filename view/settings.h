@@ -71,6 +71,7 @@ typedef struct {
     int iq_format;  /* TGIQ_MODE_* (iq_capture.h): 0=27M MRC, 1=27M 1-Ant, 2=20.48M IQ44, 3=30.72M IQ44, 4=15.36M IQ8x4 */
     int iq_fast_gain; /* 1 = hardware fast AGC enabled in IQ Capture mode */
     int iq_port;    /* TCP port for IQ Capture phone streaming (default 47820) */
+    int iq_live;    /* 1 = while watching, stream the same raw IQ to a phone or PC (video + IQ; needs the E3T engine) */
     int testmode;   /* dev.conf testmode=1: "What do these do?" also offers Next test and Restart tests */
     int iq_rec;     /* 1 = the IQ recorder (iq_rec.h) instead of a picture: Engine "IQ recorder", or dev.conf iq_rec=1 */
     int iq_ant;     /* dev.conf iq_ant=0..3: the ring's antenna to record; -1 (default) the strongest at the start */
