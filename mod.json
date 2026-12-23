@@ -172,10 +172,9 @@
       "type": "enum",
       "label": "Picture",
       "default": "16:9 Fullscreen",
-      "options": ["16:9 Fullscreen", "Native (1:1)", "Camera shape"],
+      "options": ["16:9 Fullscreen", "Native (1:1)", "Camera aspect ratio"],
       "live": true,
-      "help": "16:9 Fullscreen fills the panel. Native: pixel for pixel. Camera shape: 4:3 with black sides, for 4:3 cameras and 540 modes.",
-      "when": { "ui_mode": "Advanced" }
+      "help": "16:9 Fullscreen fills the panel. Native shows each pixel at 1:1. Camera aspect ratio keeps 4:3 cameras and 540 modes at 4:3 with black side bars."
     },
     "early": {
       "type": "bool",

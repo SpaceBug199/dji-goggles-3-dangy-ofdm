@@ -28,7 +28,7 @@ typedef struct {
     int hud_vpos;   /* G3H_VPOS_*: 0=Bottom, 1=Middle, 2=Top */
     int hud_size;   /* G3H_SIZE_*: 0=Small, 1=Medium, 2=Large, 3=Extra large */
     int diversity;  /* 1 = Quad (4 antennas), 0 = Single (strongest) */
-    int aspect;     /* 0 = 16:9 fullscreen (stretched to 1920x1080), 1 = native 1:1 */
+    int aspect;     /* 0 = 16:9 fullscreen, 1 = native 1:1, 2 = camera aspect ratio */
     int early;      /* 1 = pictures go to the display while their last rows are still being written */
     int match;      /* 1 = the panel refreshes at the camera's rate (genlock.h) */
     int direct;     /* 1 = rows are written into the picture that is on the panel */

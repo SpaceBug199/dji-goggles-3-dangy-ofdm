@@ -38,6 +38,10 @@ int main(void) {
     CHECK(s.osd && s.hud_side == 3 && s.early && s.match && s.warnings == 1 && s.lost && s.aspect == 0 && s.rec_switch);
     CHECK(!s.testmode && !s.rx_log && !s.pair && !s.c2d && !s.direct && !s.panel_rows);
     CHECK(s.hold == 8);                                 /* On signal loss: Last picture 8 s */
+    CHECK(with("aspect=16:9 Fullscreen\n").aspect == 0);
+    CHECK(with("aspect=Native (1:1)\n").aspect == 1);
+    CHECK(with("aspect=Camera aspect ratio\n").aspect == 2);
+    CHECK(with("aspect=Camera shape\n").aspect == 2);    /* saved before the rename */
     s = with("hold=Last picture 8 s\n");     CHECK(s.hold == 8);
     s = with("hold=Last picture 15 s\n");    CHECK(s.hold == 15);
     s = with("hold=Search page at once\n");  CHECK(s.hold == 0);
