@@ -27,17 +27,17 @@ The commands are for Git Bash. The layout they assume (of the PC above):
 
 | What | Where |
 |---|---|
-| This mod | `D:/Projects/FPV/n3/dji-goggles-3-dangy-ofdm_0.2.3` |
-| tinkerglass (commit `79b643f`) | `D:/Projects/FPV/n3/tinkerglass-n3` |
-| NDK | `D:/Android/android-sdk/ndk/28.2.13676358` |
-| adb | `D:/Android/android-sdk/platform-tools/adb.exe` |
+| This mod | `<path to this repository>` |
+| tinkerglass (commit `79b643f`) | `<path to tinkerglass>` |
+| NDK | `<Android SDK>/ndk/28.2.13676358` |
+| adb | `<Android SDK>/platform-tools/adb.exe` |
 
 ### 1. Build
 
 ```sh
 cd /d/Projects/FPV/n3/tinkerglass-n3
-ANDROID_NDK_HOME=D:/Android/android-sdk/ndk/28.2.13676358 ./tg dev pack \
-    --dir=D:/Projects/FPV/n3/dji-goggles-3-dangy-ofdm_0.2.3 --platform=zv300
+ANDROID_NDK_HOME=<Android SDK>/ndk/28.2.13676358 ./tg dev pack \
+    --dir=<path to this repository> --platform=zv300
 git -C /d/Projects/FPV/n3/dji-goggles-3-dangy-ofdm_0.2.3 checkout -q -- gen/tg_open_ofdm_contract.h
 ```
 
