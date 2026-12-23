@@ -68,6 +68,16 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   From ab09849 also: CP acquisition that a CW tone cannot fool, the PHY coasts through snowy video and relocks fast only
   on severe ISI, and the OSD datalink keeps its sync with one wrong bit in a sync word. Not flown yet. Goggles 3 only:
   the N3's L1C is unchanged.
+- **Goggles N3, front end's pins, per-antenna HUD, weak signal**, by apoorv: the N3's own radio firmware (`ant4u/`,
+  built for the N3 only) routes all 31 RF pads from 0x400050d0 to 0x40005148 to the radio's GPIO, as DJI's N3 firmware
+  has them, so the receive amplifier enables and antenna switches reach the front end: the N3's counterpart of
+  earlynerd's LNA fix above. On one N3 at one weak spot: about 10 dB more signal and no dropped pictures. `test.txt`
+  `rf_pins = 0` leaves the pads as found. With four antennas each antenna's icon in the HUD shows its own input level
+  against its partner's, a row `ALL` the link's quality; the N3 loads AP images that send the levels
+  (`assets/ap_ofdm4*_lv.bin`, `test.txt s2_level = 0`: without). The N3 picks its AP, CP and RPC images from the
+  settings as the Goggles 3 does (`s2_plain = 1`: the plain ones). On the N3 *Keep pictures* (`fly_keep`) is on by
+  default and keeps snowy pictures up longer; the Goggles 3 keeps its behaviour, with or without it. The N3's L1C takes
+  a signed LO offset that the AP's DSP NCO takes out again; it stays 0 on the N3. Bench-run on one N3, not flown.
 - **Radio start**: re-inits the AFE when a warm restart left the stock lock bit set (Spacebug).
 - **Setup D** (Spacebug): adaptive genlock trim, NEON 2:3 upscale for the 540 modes, 5-bin LO canceller.
 - **OSD**: the datalink stays in step with the picture.

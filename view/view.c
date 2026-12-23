@@ -4354,7 +4354,8 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
 
                 const uint64_t last_f = __atomic_load_n(&lctx.last_frame_us, __ATOMIC_ACQUIRE);
                 const uint64_t shown_f = __atomic_load_n(&lctx.shown_frames, __ATOMIC_RELAXED);
-                const uint64_t grace_us = shown_f ? (set.fly_keep ? 3500000u : 1500000u) : 500000u;
+                /* N3 with fly_keep: "picture lost" only after 3.5 s; the Goggles 3 as before */
+                const uint64_t grace_us = shown_f ? ((TG_TUNE_LAYOUT == 2 && set.fly_keep) ? 3500000u : 1500000u) : 500000u;
                 const int due = now - last_ui >= 250000u && (last_f == 0u || (now > last_f && now - last_f >= grace_us));
                 if (due) last_ui = now;
                 if (due && !view_holds(&lctx)) {
