@@ -3,7 +3,7 @@
   "sdk": "^1.5.0",
   "id": "open_ofdm",
   "name": "OpenOFDM",
-  "version": "0.2.3-dev",
+  "version": "0.2.3",
   "summary": "OpenOFDM 5.8 GHz digital FPV receiver using the goggles' own Sparrow2 radio.",
   "description": "Receives 5.8 GHz OFDM digital FPV video on DJI Goggles 3 and N3 with the built-in Sparrow2 radio, no external module. Demodulates on the radio chip (DSP, recommended: lowest latency) or on the main processor (E3T, for 540p60). E3T demodulator by yi5 (0x796935), DSP engine by earlynerd, based on fpvDROID/kepyur's OFDM decoder and OpenDJI/tinkerglass's Sparrow2 receive hook. Alpha: Goggles 3 firmware 01.00.1600; Goggles N3 01.00.0900 (E3T, bench only).",
   "authors": [
@@ -34,7 +34,7 @@
     "preload": { "src": ["entry.c", "clip_poll.c", "stock_ui.c", "aircraft.c", "record.c", "rec_times.c", "movtime.c", "see_through.c"] },
     "bins": {
       "channels": { "src": ["channels.c"], "use": ["ui"] },
-      "explain": { "src": ["explain.c"], "use": ["ui"], "cflags": ["-DOFDM_TESTMODE"] },
+      "explain": { "src": ["explain.c"], "use": ["ui"] },
       "open_ofdm_view": { "src": ["view/*.c"], "libs": ["dl", "m"], "cflags": ["-O3", "-ffast-math", "-mcpu=cortex-a55+fp16+dotprod", "-fno-math-errno", "-fno-trapping-math"] }
     },
     "images": {
@@ -66,9 +66,9 @@
       "type": "enum",
       "label": "Engine",
       "default": "DSP (recommended)",
-      "options": ["DSP (recommended)", "E3T", "IQ recorder"],
+      "options": ["DSP (recommended)", "E3T"],
       "live": true,
-      "help": "DSP: radio chip, 4 antennas, lowest latency. E3T: main processor, about 10 ms more, needed for 540p60. IQ recorder: raw samples to SD, no picture. Next channel open."
+      "help": "DSP: radio chip, 4 antennas, lowest latency. E3T: main processor, about 10 ms more, needed for 540p60. Next channel open."
     },
     "rx": {
       "type": "enum",
@@ -174,7 +174,7 @@
       "default": "16:9 Fullscreen",
       "options": ["16:9 Fullscreen", "Native (1:1)", "Camera shape"],
       "live": true,
-      "help": "16:9 Fullscreen fills the panel. Native: pixel for pixel. Camera shape: 4:3 with black sides, for 4:3 cameras and 540 modes.",
+      "help": "16:9 Fullscreen fills the panel. Native: pixel for pixel, but turns off Early display and Panel at camera rate (more latency, 2-2-1 judder). Camera shape: 4:3 with black sides, for 4:3 cameras and 540 modes.",
       "when": { "ui_mode": "Advanced" }
     },
     "early": {
@@ -277,9 +277,7 @@
       "run": "explain",
       "kind": "app",
       "priority": 211
-    },
-    { "label": "Next test", "run": "channels", "args": ["--next-test"], "priority": 212, "kind": "hidden" },
-    { "label": "Restart tests", "run": "channels", "args": ["--restart-tests"], "priority": 213, "kind": "hidden" }
+    }
   ],
   "home": {
     "order": 26,

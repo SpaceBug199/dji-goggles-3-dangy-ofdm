@@ -17,7 +17,7 @@
 | Goggles | Firmware | Platform | State |
 |---|---|---|---|
 | DJI Goggles 3 | **01.00.1600** | `zv902` | Experimental. Released builds, flown |
-| DJI Goggles N3 | **01.00.0900** | `zv300` | Early work on one pair. Bench tests only, built from source: [Goggles N3](#goggles-n3) |
+| DJI Goggles N3 | **01.00.0900** | `zv300` | **Extremely experimental.** Bench tests only, never flown: [Goggles N3](#goggles-n3) |
 
 Any other firmware is not supported. Do not update or downgrade the goggles for this mod.
 
@@ -86,7 +86,8 @@ It finds the card by itself, builds its converter the first time (needs a C comp
 ## Goggles N3
 
 > [!WARNING]
-> **Early work on one pair of goggles. Bench and side-by-side tests only: do not fly with it.**
+> **Extremely experimental. Bench-run on a few pairs, never flown, and the v0.2.3 build itself has not run on an N3.**
+> It can freeze, show no picture or need a reboot. For testers who send logs only: do not fly with it.
 
 | | |
 |---|---|
@@ -96,7 +97,7 @@ It finds the card by itself, builds its converter the first time (needs a C comp
 | Code | branch `n3` of this repository |
 | Build | `./tg dev pack --dir=<this repository> --platform=zv300` gives `out/tinkerglass-mod-zv300.zip` |
 
-There is no ready-made download. Step by step, with tests and logs: [docs/BUILD-N3.md](docs/BUILD-N3.md).
+The release has an N3 zip (`open_ofdm-0.2.3-n3-EXTREMELY-EXPERIMENTAL-zv300.zip`) for testers. Building it yourself, with tests and logs: [docs/BUILD-N3.md](docs/BUILD-N3.md).
 
 ### What works
 

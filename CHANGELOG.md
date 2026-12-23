@@ -3,13 +3,15 @@
 All notable changes to OpenOFDM. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions marked `-experimental` are test builds: fly them only where losing the picture is safe.
 
-## [Unreleased] – v0.2.3 (draft)
+## [v0.2.3] – earlynerd's LNA fix, Goggles N3 (extremely experimental)
 
-- **IQ recorder** (Goggles 3, test): Engine → `IQ recorder` (or `dev.conf iq_rec=1`) shows no picture and writes the
-  radio's raw samples to the SD card: one antenna, the radio's own 27.000 MS/s, 8+8-bit I/Q, 54 MB/s, through a RAM
-  queue and 8 MiB writes (`OpenOFDM/IQ_NNNN.iqp` + `.json` with frequency, antenna, gain changes, start time). The
-  radio's hook packs the new 8+8-bit frames (`IQP_F_IQ88`); `tools/iq2cs16.py` makes `demod-batch` input of them.
-  For range work with these goggles beside the pilot. Host-tested only ([TESTING.md](docs/TESTING.md#iq-recorder)).
+> **Goggles N3 support is extremely experimental:** bench-run on a few pairs, never flown, untested in this exact
+> build. Expect freezes, no picture or crashes. Only for testers who send logs.
+
+
+- **IQ recorder** (development, not in the menu): `dev.conf iq_rec=1` is meant to write the radio's raw samples to
+  the SD card for range work. It does not record yet: in the 27 MS/s mode it asks for, the radio sends no samples.
+  A fix is under way for a later version.
 - **Goggles N3** (firmware 01.00.0900), by DoTheDIY (#3, #5): the same source builds both goggles. `tg dev pack`
   writes `tinkerglass-mod.zip` for the Goggles 3 and `tinkerglass-mod-zv300.zip` for the N3; each installs only on
   its own goggles ([BUILD-N3.md](docs/BUILD-N3.md)). On the N3: the 4-antenna DSP engine by default, E3T narrowband
@@ -66,7 +68,9 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   needs two symbols to be believed; the CP uses the true sample rate for the DC's comb place. Each 4-antenna image
   carries a build stamp (`S2BUILD:`), which the log shows when it is loaded (`radio: staged ...`, `s2_radio: ap_fw=`).
   From ab09849 also: CP acquisition that a CW tone cannot fool, the PHY coasts through snowy video and relocks fast only
-  on severe ISI, and the OSD datalink keeps its sync with one wrong bit in a sync word. Not flown yet. Goggles 3 only:
+  on severe ISI, and the OSD datalink keeps its sync with one wrong bit in a sync word. Flown 2026-12-23 side by side
+  with an HDZero Goggle 2 (65 mm whoop, 200 mW): 6–9 % of the frames missing, about as on the previous build with a 3"
+  at 1 W. Goggles 3 only:
   the N3's L1C is unchanged.
 - **Goggles N3, front end's pins, per-antenna HUD, weak signal**, by apoorv: the N3's own radio firmware (`ant4u/`,
   built for the N3 only) routes all 31 RF pads from 0x400050d0 to 0x40005148 to the radio's GPIO, as DJI's N3 firmware
@@ -77,7 +81,8 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   (`assets/ap_ofdm4*_lv.bin`, `test.txt s2_level = 0`: without). The N3 picks its AP, CP and RPC images from the
   settings as the Goggles 3 does (`s2_plain = 1`: the plain ones). On the N3 *Keep pictures* (`fly_keep`) is on by
   default and keeps snowy pictures up longer; the Goggles 3 keeps its behaviour, with or without it. The N3's L1C takes
-  a signed LO offset that the AP's DSP NCO takes out again; it stays 0 on the N3. Bench-run on one N3, not flown.
+  a signed LO offset that the AP's DSP NCO takes out again; it stays 0 on the N3. Bench-run on one N3, not flown;
+  this build itself has not run on an N3.
 - **Radio start**: re-inits the AFE when a warm restart left the stock lock bit set (Spacebug).
 - **Setup D** (Spacebug): adaptive genlock trim, NEON 2:3 upscale for the 540 modes, 5-bin LO canceller.
 - **OSD**: the datalink stays in step with the picture.
@@ -98,6 +103,9 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   (`--source-fps`).
 - Known: at mid range the picture can break up for 10-25 s where an HDZero goggle stays clean, and it comes back
   slowly. Flown on R5 only.
+
+- **Release builds have no test plan** (`OFDM_TESTMODE` off) and no IQ recorder in the Engine menu. The *Picture*
+  help says that Native turns off Early display and Panel at camera rate.
 
 ## [v0.2.2] – lossless recording by default, recordings to video in one command
 
