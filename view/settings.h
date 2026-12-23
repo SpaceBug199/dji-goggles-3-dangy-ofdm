@@ -5,13 +5,16 @@
 #define OFDM_SETTINGS_H
 
 #define OFDM_SETTINGS_FILE "open_ofdm.conf"
-/* "DSP 4 antennas", our firmware: the LO 105 kHz below the channel (3.98 carriers of 26.37 kHz), so the receiver's DC
- * and the spur around it at +45 dB sit at carrier -5 instead of -1, near the middle of the carriers that never carry data
- * (-11..+3): 9 carriers from the first data carrier above instead of 5, 7 from the one below instead of 11
- * (test/lo_offset_test.c). dev.conf lo_offset=0 puts it back. Not -79 with images before 2026-12-23: that put the DC on
- * comb place K = -4 (never sent), the AP's pilot-phase vote took the spur for pilots and whole symbols came wrong
- * (s2_demod_comb_skip in ant4/hook/s2/s2_ofdm_demod.h leaves it out now). */
-#define OFDM_LO_OFFSET_4ANT 0            /* -105: spur 4 carriers further out; default once flown */
+/* "DSP 4 antennas", our firmware: the LO 92 kHz below the channel, earlynerd's default of e4f47d2. Our L1C
+ * (ant4/hook/l1c_ofdm.c) then keeps the RXDFE NCO (d[29]) at 0 for offsets within +-150 kHz, so the hardware DC
+ * correction still removes the RFIC's LO leakage at 0 Hz, and the AP's DSP NCO takes the 92 kHz back (s2_auto_fe.h
+ * dsp_nco_base_hz). The receiver's DC and the correction's notch land 3.5 carriers below the middle (carrier -4.5 as
+ * test/lo_offset_test.c counts, -1 + lo/26.37), in the hole; the pilot-phase vote leaves comb place K = -4 and the
+ * groups next to the DC out (s2_ofdm_demod.h vote_mask), which -79 kHz broke before 2026-12-23.
+ * dev.conf lo_offset=<kHz> REPLACES this value, it is never added to it: lo_offset=0 puts the LO back on the channel,
+ * lo_offset=-105 is our earlier spur shift. Beyond +-150 kHz the L1C moves the channel with the RXDFE NCO again, as
+ * before e4f47d2 (the DC correction then works at the shifted DC). The other engines always use 0. */
+#define OFDM_LO_OFFSET_4ANT (-92)
 
 enum { OFDM_ENGINE_E3T, OFDM_ENGINE_DSP /* 2 antennas */, OFDM_ENGINE_DSP4 /* 4 antennas */,
        OFDM_ENGINE_DSP4U /* 4 antennas, earlynerd's firmware of 67d9f44 unchanged (ant4u/) */ };
@@ -59,7 +62,8 @@ typedef struct {
     int fly_keep;    /* dev.conf fly_keep=1: ofdm_dsp_set_fly_keep */
     int soft_reacq;  /* dev.conf soft_reacq=1: the watchdog has the radio search anew in the running stream first (reacq.h) */
     int agc_max;     /* dev.conf agc_max=43: the 4-antenna AGC goes no higher (0: its own top, 45 dB) */
-    int lo_offset;   /* dev.conf lo_offset=-105: DSP 4 antennas (ours), the LO this many kHz from the channel (view/load.h) */
+    int lo_offset;   /* DSP 4 antennas (ours): the LO this many kHz from the channel, OFDM_LO_OFFSET_4ANT unless dev.conf
+                     * lo_offset= replaces it (view/load.h) */
     int carrier_marks; /* dev.conf carrier_marks=0 turns it off: ofdm_dsp_set_carrier_marks (bad_carriers.h) */
     int hide_odd;   /* dev.conf hide_odd=1: Hide raises a row's doubt by its impossibly coded blocks (ofdm_conceal.h odd_rows) */
     int testmode;   /* dev.conf testmode=1: "What do these do?" also offers Next test and Restart tests */

@@ -150,7 +150,7 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     FLAG("carrier_marks", carrier_marks);
     FLAG("hide_odd", hide_odd);
     if (get(&c, "agc_max", v, sizeof v)) s->agc_max = atoi(v);
-    if (get(&c, "lo_offset", v, sizeof v)) {                    /* kHz, -500..500 (unknown: the default) */
+    if (get(&c, "lo_offset", v, sizeof v)) {    /* kHz, -500..500, instead of the default (never added to it); unknown: the default */
         const int k = atoi(v);
         if (k >= -500 && k <= 500) s->lo_offset = k;
     }

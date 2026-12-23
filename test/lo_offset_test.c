@@ -3,7 +3,8 @@
  * DSP 4 antennas: the view's CONFIGURE argument, our L1C's NCO step (ant4/hook/l1c_ofdm.c), the AP's DC bin from that
  * step (s2_auto_nco_read_hz, s2_dc_q8 in ant4/hook/ap_ofdm.c), the AP's DC exclusion (s2_demod_dc_near) and the CP's
  * comb fill (s2_cp_dc_comb), the distance to the nearest data carrier of the transmitter (OFDM_DATA_CELL), and the AP's
- * pilot-phase vote with the DC anywhere in the hole (s2_demod_comb_skip: -79 kHz put it on comb place K = -4).
+ * pilot-phase vote with the DC anywhere in the hole (vote_mask in s2_ofdm_demod.h, earlynerd's 71618ce: -79 kHz put it
+ * on comb place K = -4). The default is -92 kHz now (view/settings.h OFDM_LO_OFFSET_4ANT).
  * cc -std=gnu11 -O2 -Wall -Wextra -Iview -o t test/lo_offset_test.c view/ofdm_tables.c -lm && ./t */
 #include <math.h>
 #include <stdio.h>
@@ -60,8 +61,12 @@ static double dc_carrier(int lo_khz, int32_t cfo_hz, int sh, int32_t *q8_out, fl
     const uint32_t arg = s2_amt_lite_cfg_arg(0x0fu, lo_khz);
     const int32_t off = s2_amt_lite_cfg_lo_off(arg);
     const uint32_t center = 5806000u, lo = (uint32_t)((int32_t)center + off);
-    const uint32_t step = nco_step(((int32_t)lo - (int32_t)center) * 1000);
-    const int32_t nco_init = nco_read_hz(step, ADC_CLOCK_HZ);
+    /* ant4/hook/l1c_ofdm.c (e4f47d2): within +-150 kHz the RXDFE NCO stays at 0 and the AP's DSP NCO takes the offset */
+    const int32_t eff = (int32_t)lo - (int32_t)center;
+    const uint32_t step = (eff >= -150 && eff <= 150) ? 0u : nco_step(eff * 1000);
+    const int32_t hw_nco = nco_read_hz(step, ADC_CLOCK_HZ);
+    const int32_t dsp_base = hw_nco - eff * 1000;              /* s2_auto_fe_init: dsp_nco_base_hz = hw_nco_hz - lo_off_hz */
+    const int32_t nco_init = hw_nco - dsp_base;                /* nco_init_hz = hw_nco_hz - dsp_nco_base_hz */
     const int32_t fe_nco = nco_init - cfo_hz;                 /* s2_auto_fe.h: fe->nco_hz = fe->nco_init_hz - cfo_est */
     *q8_out = dc_q8(fe_nco);
     float f_dc = (float)fe_nco * (1024.0f / 27000000.0f);     /* cp_ofdm.c / ap_ofdm.c: k_dc = f_dc - 1 - sh */
@@ -209,6 +214,11 @@ int main(void) {
     CHECK(fabs(dc_carrier(-79, 8000, 0, &q8, &cpb) + 4.30) < 0.02);   /* the bench: nco -87 kHz at -79 */
     CHECK(fabs(dc_carrier(-105, 8000, 0, &q8, &cpb) + 5.29) < 0.02);
     CHECK(wrong_phases(-4.3, 0.0, 2000) == 0);                /* and without a spur */
+    /* the default of e4f47d2: -92 kHz, the DC 3.5 carriers below the middle (carrier -4.49 here) */
+    CHECK(OFDM_LO_OFFSET_4ANT == -92);
+    CHECK(fabs(dc_carrier(OFDM_LO_OFFSET_4ANT, 0, 0, &q8, &cpb) + 4.49) < 0.02);
+    for (int32_t cfo = -13000; cfo <= 13000; cfo += 1000)
+        CHECK(wrong_phases(dc_carrier(OFDM_LO_OFFSET_4ANT, cfo, 0, &q8, &cpb), 10.0, 2000) == 0);
 
     printf(fails ? "%d FAILED\n" : "lo_offset: ok\n", fails);
     return fails != 0;

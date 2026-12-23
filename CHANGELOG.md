@@ -47,13 +47,22 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   in 2 s, and the following weights were switched off. The guard gives them back after 2.6 s without overruns. After a
   drop the picture comes back instead of hanging for 6 to 28 s at full signal, and the first lock after power-on no longer
   waits for a drifted NCO.
-- **DSP 4 antennas, the receiver's own DC**: the LO sits 105 kHz below the channel and the NCO brings the channel back,
-  so the receiver's DC and the spur around it land on carrier -5 instead of -1, near the middle of the empty carriers
-  (-11..+3): 9 carriers from the first data carrier above instead of 5, 7 from the one below instead of 11. Against
-  the diagonal stripes of broken blocks at +45 dB gain, as earlynerd suggested. `dev.conf` `lo_offset=0` puts it back.
-  The AP's pilot-phase vote leaves comb place K = -4 (never sent) and the places next to the DC out: with
-  `lo_offset=-79` the DC sat there (carrier -4.3 with the VTX's 8 kHz), the vote took the spur for pilots, the pilot
-  phase turned again and again and whole symbols came wrong (bench 2026-12-22: 5 to 46 % bad at full signal).
+- **DSP 4 antennas, the receiver's own DC** (earlynerd's ab09849 and e4f47d2): the LO sits 92 kHz below the channel,
+  the radio's own NCO stays at 0 so its hardware DC correction still removes the LO leakage, and the AP's DSP NCO takes
+  the 92 kHz back. The receiver's DC and the correction's notch land 3.5 carriers below the middle, in the empty carriers
+  around it, instead of next to the first data carrier. `dev.conf` `lo_offset=<kHz>` replaces the -92 (never adds to
+  it): `lo_offset=0` puts the LO back on the channel. The AP's pilot-phase vote leaves comb place K = -4 (never sent)
+  and the places next to the DC out: with `lo_offset=-79` the DC sat there and whole symbols came wrong (bench
+  2026-12-22). Not flown yet.
+- **DSP 4 antennas, +15 dB reception** (earlynerd's 71618ce): the radio chip's L1C now routes the RF GPIO pads
+  (0x400050d0 = 0x00010060) so the front-end modules' receive LNAs of banks 1 and 2 are really switched on. Also from
+  71618ce: the AP waits at most 250 us for the USB host and drops that chunk instead of stalling for 23 to 60 ms and
+  losing the radio's ring; the timing-slip hysteresis is wider against multipath ping-pong; a jump of the channel gain
+  needs two symbols to be believed; the CP uses the true sample rate for the DC's comb place. Each 4-antenna image
+  carries a build stamp (`S2BUILD:`), which the log shows when it is loaded (`radio: staged ...`, `s2_radio: ap_fw=`).
+  From ab09849 also: CP acquisition that a CW tone cannot fool, the PHY coasts through snowy video and relocks fast only
+  on severe ISI, and the OSD datalink keeps its sync with one wrong bit in a sync word. Not flown yet. Goggles 3 only:
+  the N3's L1C is unchanged.
 - **Radio start**: re-inits the AFE when a warm restart left the stock lock bit set (Spacebug).
 - **Setup D** (Spacebug): adaptive genlock trim, NEON 2:3 upscale for the 540 modes, 5-bin LO canceller.
 - **OSD**: the datalink stays in step with the picture.

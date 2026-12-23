@@ -276,6 +276,15 @@ int s2_radio_probe(void) {
     return ok ? 0 : -1;
 }
 
+static uint32_t s2_fnv1a_32(const uint8_t *buf, size_t n) {     /* earlynerd's 71618ce: which image ran, in the log */
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < n; i++) {
+        h ^= buf[i];
+        h *= 16777619u;
+    }
+    return h;
+}
+
 int s2_radio_open(const char *dsp_boot_path, const char *dsp_rpc_path) {
     if (g_s2.fd >= 0) s2_radio_drop();
     char path[64];
@@ -339,6 +348,22 @@ int s2_radio_open(const char *dsp_boot_path, const char *dsp_rpc_path) {
         fprintf(stderr, "s2_radio: PING ok (speed=%u, cp_hb=%u)\n", g_s2.st.usb_speed, rsp.v3);
     }
 
+    /* The AP's build stamp in SHARERAM (71618ce; only the 4-antenna AP writes it, the others say untagged) */
+    {
+        uint8_t binfo[S2_BUILD_INFO_LEN];
+        memset(binfo, 0, sizeof binfo);
+        if (s2_mem_read_raw(fd, S2_BUILD_INFO_ADDR, binfo, S2_BUILD_INFO_LEN) == 0 &&
+            memcmp(binfo, "S2BUILD:", 8) == 0) {
+            binfo[S2_BUILD_INFO_LEN - 1u] = '\0';
+            for (size_t i = 8; i < S2_BUILD_INFO_LEN && binfo[i]; i++) {
+                if (binfo[i] < 0x20u || binfo[i] > 0x7eu) { binfo[i] = '\0'; break; }
+            }
+            fprintf(stderr, "s2_radio: ap_fw=%s\n", (const char *)(binfo + 8));
+        } else {
+            fprintf(stderr, "s2_radio: ap_fw=untagged\n");
+        }
+    }
+
     /* Upload clean-room dsp_boot.bin -> 0x73340000 and dsp_rpc.bin -> 0x73350000. */
     size_t boot_sz = 0u, rpc_sz = 0u;
     uint8_t *boot_buf = read_file_all(dsp_boot_path, 4096u, &boot_sz);
@@ -387,6 +412,7 @@ int s2_radio_open(const char *dsp_boot_path, const char *dsp_rpc_path) {
             free(got);
         }
     }
+    const uint32_t rpc_fnv = s2_fnv1a_32(rpc_buf, rpc_sz);
     free(boot_buf);
     free(rpc_buf);
     if (!w_ok) fprintf(stderr, "s2_radio: DSP asset upload failed\n");
@@ -394,8 +420,8 @@ int s2_radio_open(const char *dsp_boot_path, const char *dsp_rpc_path) {
         s2_radio_drop();
         return -1;
     }
-    fprintf(stderr, "s2_radio: CEVA-XC DSP booted in %.1f us (magic=0x%08x)\n",
-            (double)rsp.v1 / 416.0, rsp.v0);
+    fprintf(stderr, "s2_radio: CEVA-XC DSP booted in %.1f us (magic=0x%08x, rpc_fnv=%08x)\n",
+            (double)rsp.v1 / 416.0, rsp.v0, rpc_fnv);
 
     if (!g_s2.amt_lite) {
         if (s2_rpc(fd, S2_USB_OP_AMT_MODE, 1u, 0u, 0u, 0u, &rsp, NULL, 0u) != 0 || rsp.status != 0u) {
@@ -1269,8 +1295,21 @@ int s2_radio_demod_batch(const s2_demod_batch_cfg_t *cfg) {
                     | (cfg->live_fe    ? (1u << 15) : 0u);
         need_init = 0;
         need_relock = 0;
+        /* e4f47d2: an injected offset beyond one carrier (the -92 kHz DC shift) goes to the AP as the baseband offset in
+         * kHz (a3 bits 16..23), so its CP CFO estimate is unwrapped around it (s2_unwrap_cp_cfo_hz) */
+        int batch_base_khz = 0;
+        if (cfg->live_fe && fabs(cfg->inj_cfo_hz) > 13000.0) {
+            if (fabs(cfg->inj_cfo_hz - 92000.0) <= 12000.0)       batch_base_khz =  92;
+            else if (fabs(cfg->inj_cfo_hz + 92000.0) <= 12000.0)  batch_base_khz = -92;
+            else {
+                long bk = lround(cfg->inj_cfo_hz / 1000.0);
+                if (bk > 127) bk = 127; else if (bk < -127) bk = -127;
+                batch_base_khz = (int)bk;
+            }
+        }
+        const uint32_t a3 = ((uint32_t)(uint8_t)(int8_t)batch_base_khz) << 16;
         uint32_t out_bytes = cur_syms * (uint32_t)sizeof(struct s2_ofdm_sym_pkt);
-        if (s2_rpc(fd, S2_USB_OP_DEMOD_BATCH, a0, cur_syms, (1056u << 16) | 24u, 0u,
+        if (s2_rpc(fd, S2_USB_OP_DEMOD_BATCH, a0, cur_syms, (1056u << 16) | 24u, a3,
                    &rsp, pkts, out_bytes) != 0 || rsp.status != 0u) {
             fprintf(stderr, "[demod-batch] DEMOD_BATCH RPC failed at batch %u st=0x%08x\n", batches, rsp.status);
             fail = 1;

@@ -5,8 +5,8 @@
 [earlynerd/tinkerglass-mod-open-ofdm](https://github.com/earlynerd/tinkerglass-mod-open-ofdm), branch
 `phase-d/4ant-mrc-preflight` (AGPL-3.0-or-later; files marked so are MIT). That branch is not finished.
 Only the files that the 4-antenna firmware is built from are here. `hook/` was taken at `8d7c166` and is now based on
-upstream `bb55fd9`, with `7d250a6` in `hook/l1c/rfic.c` (full hashes in `COMMIT`): his `1d34efe`, `67d9f44`, `e607670` and
-`7d250a6` are ported into it. To see what was changed here, compare `hook/` with `bb55fd9` (`rfic.c` with `7d250a6`).
+upstream `71618ce`, with `7d250a6` in `hook/l1c/rfic.c` (full hashes in `COMMIT`): his `1d34efe`, `67d9f44`, `e607670` and
+`7d250a6` are ported into it. To see what was changed here, compare `hook/` with `71618ce`.
 `assets/` are upstream's images of `8d7c166`, byte for byte, kept for comparison; no setting loads them any more.
 
 On top of that, from the same branch: `bd6bf91` (no stall while the CP is polled, a faster 8-tap Wiener build) and
@@ -153,12 +153,22 @@ combining) or `s` (waiting, with `sh` both), `l` for the extra log, and `2` for 
 `ap-refine`, `ap-refine-log`, `ap-steady`, `ap-steady-log`, `ap-steady-refine`, `ap-steady-refine-log` (and `ap-steady8*`, waiting less). With waiting the CP
 image is `cp_ofdm4s2.bin` (`cp-steady`), `cp_ofdm4s8.bin` (`cp-steady8`) when waiting less; otherwise `cp_ofdm4f2.bin` or, faster, `cp_ofdm4g2.bin`.
 
-**The receiver's DC moved into the middle of the hole.** `hook/l1c_ofdm.c` takes the LO's offset from the channel as a
-signed number (-500..500 kHz, `s2_amt_lite_cfg_lo_off` in `hook/s2/s2_l1c_amt_lite.h`), upstream's 0..500 only. The view
-asks for -105 kHz (`OFDM_LO_OFFSET_4ANT`, `dev.conf lo_offset`): the receiver's DC, and the spur around it that spoils
-the carriers next to the hole at +45 dB, lands on carrier -5 instead of -1. The AP and CP already place the DC where the
-NCO puts it (`s2_dc_q8` from the L1C's NCO step, `dc_bin` from `fe.nco_hz`), so their images are unchanged; their comb
-fill at -4 is a pilot that is not sent anyway. Test: `../test/lo_offset_test.c`. Not flown yet.
+**The receiver's DC in the middle of the hole, and the LNAs on** (upstream `ab09849`, `e4f47d2`, `71618ce`, ported into
+`hook/`). The view asks for the LO 92 kHz below the channel (`OFDM_LO_OFFSET_4ANT`, `dev.conf lo_offset` replaces it).
+`hook/l1c_ofdm.c` takes the offset as a signed number (-500..500 kHz in bits 16..31, our `s2_amt_lite_cfg_lo_off`;
+upstream packs 15 bits and NARROW in bit 31, but this L1C has no narrow band) and, as upstream now, leaves the RXDFE NCO
+(d[29]) at 0 for offsets within +-150 kHz, so the hardware DC correction removes the LO leakage at 0 Hz. The AP reads the
+offset from the tune in the L1C's mailbox (`s2_auto_fe_init`: `dsp_nco_base_hz`), starts its DSP NCO there (+-200 kHz now)
+and unwraps the CP's frequency estimate around it; DC exclusion and the CP's comb fill follow `fe.nco_hz` as before. The
+pilot-phase vote leaves group m = 13 (comb place K = -4, never sent) and every group next to the DC out: upstream's
+`vote_mask` replaces our `s2_demod_comb_skip` of 2026-12-22, which did the same. `hook/l1c/rfic.c` writes the RF GPIO
+IOMUX (0x400050d0 = 0x00010060) at power-up and at each RF start, so the front-end modules' RX LNAs of banks 1 and 2 get
+their drive (+15 dB by upstream's measurement). Each image carries `S2BUILD:` and the stamp of
+`hook/s2/s2_build_info.h`, which `hook/build_ap_ofdm.py` writes (from `../mod.json` and git) before it builds.
+Not taken from these commits: the overrun guard's own restore of the refresh bits (`s2_track_guard_back` here already gives
+them back, with a signal), the L1C's narrow band, and his view changes except the datalink's tolerant sync, the build
+stamps in the log and DEMOD_BATCH's baseband offset (`../view/`). Tests: `../test/lo_offset_test.c`,
+`../test/test_ofdm_e2e.cpp`. Not flown yet.
 
 ## Keeping it apart
 
