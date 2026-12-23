@@ -227,6 +227,16 @@ TARGETS = {
 }
 
 
+# The Goggles N3's AP images: each one the N3 can pick, with S2_AP_LEVEL (every antenna's level for the HUD), written
+# straight to ../assets/ap_ofdm4*_lv.bin. "--target n3level" builds them all. The extra-log images have none: the log
+# uses the same word of the packet.
+N3_LEVEL = {"ap": "4f2", "ap-plain": "4", "ap-doubt": "4fd2", "ap-steady": "4s2", "ap-steady-doubt": "4sd2",
+            "ap-refine": "4h2", "ap-steady-refine": "4sh2", "ap-steady8": "4s8", "ap-steady8-refine": "4s8h"}
+for _base, _name in N3_LEVEL.items():
+    TARGETS[_base + "-n3level"] = dict(TARGETS[_base], out=REPO.parent / "assets" / f"ap_ofdm{_name}_lv.bin",
+                                       defs=[*TARGETS[_base].get("defs", []), "-DS2_AP_LEVEL=1"])
+
+
 def find_ndk() -> Path | None:
     for env_key in ("ANDROID_NDK_HOME", "ANDROID_NDK_LATEST_HOME", "ANDROID_NDK_ROOT"):
         val = os.environ.get(env_key)
@@ -504,7 +514,8 @@ def main() -> int:
     ap.add_argument("--target", choices=("ap", "ap-plain", "ap-refine", "ap-refine-log", "cp", "cp-fast", "ap-log", "cp-every2", "ap-steady",
                                          "ap-doubt", "ap-steady-doubt",
                                          "ap-steady-log", "ap-steady-refine", "ap-steady-refine-log", "cp-steady", "ap-steady8",
-                                         "ap-steady8-log", "ap-steady8-refine", "ap-steady8-refine-log", "cp-steady8", "all"),
+                                         "ap-steady8-log", "ap-steady8-refine", "ap-steady8-refine-log", "cp-steady8", "all",
+                                         "n3level", *[k + "-n3level" for k in N3_LEVEL]),
                     default="all",
                     help="Which Cortex-M7 image(s) to build (default: all)")
     ap.add_argument("--toolchain", choices=("auto", "zig", "ndk", "gcc"), default="auto")
@@ -515,7 +526,8 @@ def main() -> int:
                     help="Inspect committed assets header/size without compiling")
     args = ap.parse_args()
 
-    keys = ["ap", "cp"] if args.target == "all" else [args.target]
+    keys = (["ap", "cp"] if args.target == "all" else
+            [k + "-n3level" for k in N3_LEVEL] if args.target == "n3level" else [args.target])
 
     if args.verify:
         for k in keys:
@@ -543,15 +555,15 @@ def main() -> int:
             existing = out.read_bytes()
             if existing != raw:
                 raise SystemExit(
-                    f"ERROR: {out.relative_to(REPO)} differs from rebuilt output "
+                    f"ERROR: {os.path.relpath(out, REPO)} differs from rebuilt output "
                     f"(committed {len(existing)} B vs rebuilt {len(raw)} B). "
                     "Re-run build_ap_ofdm.py with the pinned toolchain if firmware changed."
                 )
-            print(f"[check] {out.relative_to(REPO)} matches byte-for-byte ({len(raw)} B)")
+            print(f"[check] {os.path.relpath(out, REPO)} matches byte-for-byte ({len(raw)} B)")
         else:
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_bytes(raw)
-            print(f"[write] {out.relative_to(REPO)} ({len(raw)} B)")
+            print(f"[write] {os.path.relpath(out, REPO)} ({len(raw)} B)")
     return 0
 
 

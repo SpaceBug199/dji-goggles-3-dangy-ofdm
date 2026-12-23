@@ -24,6 +24,7 @@ enum s2_amt_lite_command {
     S2_AMT_LITE_SET_NCO = 8,         /* args: nco_step, 0, 0 */
     S2_AMT_LITE_SET_RX_TRIM = 9,     /* args: packed 4 x int8 Band 4 LUT step trims (A0..A3), 0, 0 */
     S2_AMT_LITE_N3_DC_DIAG = 20,     /* N3 builds only. args: 0 = measure (RUNNING), 1 = put word a1 in reserved_ext */
+    S2_AMT_LITE_N3_RF_PINS = 21,     /* N3 builds only. args: 0 = FEM's pads to the RF GPIO, 1 = as found; reserved_ext = as found */
     S2_AMT_LITE_CAL_DCOC = 10,       /* args: ant_mask (0=active), mode (0=cal, 1=reset 0x08), 0 */
 };
 

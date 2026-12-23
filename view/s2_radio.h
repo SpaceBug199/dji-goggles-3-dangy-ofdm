@@ -140,5 +140,6 @@ int s2_radio_dsp_call(uint32_t op, uint32_t in_dmem, uint32_t out_dmem, uint32_t
  * Returns number of int16 I/Q pairs captured, or -1 on error. */
 int s2_radio_iq_capture(int8_t *out, size_t max_samples);
 int s2_radio_rc_codes(uint32_t *rc0, uint32_t *rc1, uint32_t *mask);
+void s2_radio_set_rf_pins(int on);             /* N3 builds only */
 
 #endif /* OFDM_S2_RADIO_H */

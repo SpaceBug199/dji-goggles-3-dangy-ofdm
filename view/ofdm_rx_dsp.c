@@ -26,8 +26,11 @@
 #endif
 
 #define FLY_MAX        30
+#define FLY_MAX_KEEP   180     /* with fly_keep: ~3 s of pictures begun on schedule, across deep fades */
 #define BAD_SYM        0.05f   /* was 0.016: -18 dB, where the picture is still a good one; noise has its own test (SK_NOISE) */
-#define BAD_KEEP       0.316f  /* -5 dB: with fly_keep, while the sequences are known, a symbol only this bad counts against its picture */
+#define BAD_KEEP       0.380f  /* -4.2 dB: with fly_keep, while the sequences are known, a symbol only this bad counts against its picture */
+#define BAD_SNOW       0.200f  /* -7 dB: with fly_keep, the same without the sequences, once a picture has been shown */
+#define SK_NOISE_SNOW  0.50f   /* with fly_keep, once a picture has been shown: SK_NOISE's place */
 #define BAD_SEQ        0.085f  /* -10.7 dB: BAD_SYM while the sequences are known (seq_left), "DSP 4 antennas (upstream)" only */
 /* The AP of e607670 (DSP 4 antennas, ant4/) measures its error against the level of the combined pilots, no longer against
  * the data's power, which noise made larger; it marks its packets with S2_FLAG_AXES. For those, as his ofdm_frontend.c: */
@@ -74,7 +77,7 @@ static int      g_lay_ready = 0;
  * matches, and for SEQ_KEEP symbols after the last such one. */
 #define SEQ_MATCH  0.212f      /* mean of the halves' |correlation|: 0.97 clean; by chance 0.04, +- 0.02 */
 #define SEQ_AXES   0.7f        /* points on the real axis: 0.97 clean; a picture symbol 0.25 to 0.32 */
-#define SEQ_KEEP   80000       /* symbols (3 s) */
+#define SEQ_KEEP   120000      /* symbols (4.5 s) */
 #define DOUBT_EVM  0.1f        /* -10 dB: from here on all cells of a symbol are doubted (ofdm_dsp_set_doubt) */
 #define PH_TURN    8           /* good symbols in a row that have to agree on another pilot phase */
 enum { SEQ_FILL = 0, SEQ_SYNC = 1 };
@@ -641,7 +644,7 @@ static void fe_start_frame(ofdm_frontend_t *fe, uint64_t s, int picture) {
         }
     }
     const int known = (fe->cycle & (fe->cycle - 1u)) == 0u;
-    const int due = !seen && known && fe->vtx_mode.agreed && fe->fly < FLY_MAX
+    const int due = !seen && known && fe->vtx_mode.agreed && fe->fly < (fe->fly_keep ? FLY_MAX_KEEP : FLY_MAX)
                     && s == fe->frame_start + (uint64_t)m->frame + (uint64_t)(fe->cycle == (1u << (le - 1))) + 15u;
     if (!seen && !due) return;
 
@@ -849,6 +852,8 @@ void ofdm_dsp_push_doubts(ofdm_frontend_t *fe, uint32_t sym_idx, uint8_t ph, uin
         fe->rows_emitted = 0;
         fe->frame_sched  = 0;
         fe->seq_run      = 0;
+        /* the sequences stay known for a while: the first one after the new lock counts */
+        if (fe->seq_left > SEQ_KEEP / 2) fe->seq_left = SEQ_KEEP / 2;
         fe->sync_at      = 0;
         fe->ph_next      = -1;
         fe->ph_odd_n     = 0;
@@ -905,8 +910,10 @@ void ofdm_dsp_push_doubts(ofdm_frontend_t *fe, uint32_t sym_idx, uint8_t ph, uin
     if (dl_iq) {
         ofdm_cf_t dlc[3];
         for (int i = 0; i < 3; i++) {
-            dlc[i].re = (float)dl_iq[2 * i]     * (1.0f / 4096.0f);
-            dlc[i].im = (float)dl_iq[2 * i + 1] * (1.0f / 4096.0f);
+            /* a symbol that is not good weighs less in the OSD's decoder */
+            const float w = good ? (1.0f / 4096.0f) : (0.25f / 4096.0f);
+            dlc[i].re = (float)dl_iq[2 * i]     * w;
+            dlc[i].im = (float)dl_iq[2 * i + 1] * w;
         }
         ofdm_datalink_push(&fe->dl, dlc);
     }
@@ -948,25 +955,33 @@ void ofdm_dsp_push_doubts(ofdm_frontend_t *fe, uint32_t sym_idx, uint8_t ph, uin
 
     fe_start_frame(fe, s, picture);
     if (fe->in_frame && !fe->frame_sched && !vm_symbol(&fe->vtx_mode, (int)(s - fe->frame_start), picture, fe->seq_left > 0)) {
-        fe->in_frame = 0;
-        fe->dropped++;
+        if (fe->fly_keep && (fe->vtx_mode.told || fe->frames > 0u)) {
+            fe->vtx_mode.agreed = 1;    /* the mode is known: a noisy header does not end a snowy picture */
+        } else {
+            fe->in_frame = 0;
+            fe->dropped++;
+        }
     }
 
     const ofdm_mode_t *m = vm_mode(&fe->vtx_mode);
     int deliver = 0;
     if (fe->in_frame && s >= fe->frame_start + (uint64_t)m->picture_from) {
-        const int noise = inner > SK_NOISE;
+        const int snow = fe->fly_keep && fe->frames > 0u;       /* a picture has been shown: keep showing it */
+        const int noise = inner > (snow ? SK_NOISE_SNOW : SK_NOISE);
         fe->frame_syms++;
         const double bad_at = (fe->fly_keep && fe->seq_left > 0) ? (double)BAD_KEEP
                             : (fe->by_pil && fe->seq_left > 0) ? (double)BAD_SEQ_PIL
-                            : (fe->upstream && fe->seq_left > 0) ? (double)BAD_SEQ : bad_sym;
+                            : (fe->upstream && fe->seq_left > 0) ? (double)BAD_SEQ
+                            : snow ? (double)BAD_SNOW : bad_sym;
         if (fe->frame_sched && err > bad_at) fe->frame_bad++;
         if (noise) fe->frame_noise++;
         ps_symbol(&fe->picture, (int)(s - fe->frame_start), picture, sk_quiet(&fe->kinds));
         const place_t at_p = (fe->picture.run < 3) ? PLACE_BEFORE
                            : (s + 2 < fe->frame_start + (uint64_t)m->frame) ? PLACE_INSIDE : PLACE_END;
         if (s >= fe->frame_start + (uint64_t)fe->picture.from &&
-            fe_takes(fe, s, sh, at_p, fill)) {
+            (fe_takes(fe, s, sh, at_p, fill) ||
+             /* without the sequences: inside a snowy picture begun on schedule, keep the cells in their places */
+             (snow && fe->seq_left <= 0 && fe->frame_sched && at_p == PLACE_INSIDE && sh.axes <= SK_AXES_ON))) {
             fe_take_cells(fe, cell_ph, fe_marks(__atomic_load_n(&fe->doubt, __ATOMIC_RELAXED), err));
         } else {
             if (fe->skipped < 24) fe->skipped_at[fe->skipped] = (uint16_t)(s - fe->frame_start);
@@ -1001,7 +1016,8 @@ void ofdm_dsp_push_doubts(ofdm_frontend_t *fe, uint32_t sym_idx, uint8_t ph, uin
             if (fe->kept) { fe->count.saved_pics++; fe->count.kept += (uint64_t)fe->kept; }
             if (fe->filled) { fe->count.gap_pics++; fe->count.filled += (uint64_t)fe->filled; }
             /* e607670: a picture begun on the sequences (not on schedule) is not dropped for noise alone */
-            const int drop_noise = (!fe->by_pil || fe->seq_left == 0 || fe->frame_sched) && 2 * fe->frame_noise > fe->frame_syms;
+            const int drop_noise = (snow ? fe->seq_left == 0 : (!fe->by_pil || fe->seq_left == 0 || fe->frame_sched))
+                                   && 2 * fe->frame_noise > fe->frame_syms;
             if ((fe->frame_sched && 2 * fe->frame_bad > fe->frame_syms) || drop_noise) {
                 fe->dropped++;
             } else {

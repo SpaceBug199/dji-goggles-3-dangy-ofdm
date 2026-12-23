@@ -45,6 +45,16 @@ of points on the axes, which the symbol kinds use. For this AP, whose error is n
 `BAD_SYM` is 0.065 and 0.115 while the sequences are known, and a picture begun on the sequences is not dropped for noise
 alone, as his `view/ofdm_frontend.c` of `e607670`; *Keep pictures* (`fly_keep`, `BAD_KEEP`) still comes first.
 
+`S2_AP_LEVEL` (target `n3level`, `../assets/ap_ofdm4*_lv.bin`) is each AP image the Goggles N3 can pick plus each antenna's average input power (DC removed) and gain in the symbol packet's `reserved` word, for the N3's HUD. The N3 loads these by default (`test.txt` `s2_level = 0`: without). Not yet run.
+
+Also from upstream, on top of the above (2026-12-23): the AP and CP-prefix acquisition changes of `ab09849` (tones in the
+noise, a softer re-lock limit), and of `71618ce` the bounded wait for USB (a chunk is dropped after 250 us), the guard on
+filter jumps and the wider timing hysteresis, and the routing of the front end's pins (`../ant4u/hook/l1c/rfic.c`, N3 build
+only, 31 pads on the N3, `test.txt rf_pins = 0` leaves them). Not taken: `e4f47d2` and the DC-hole offset of `ab09849`, the build stamp, the
+CP's narrow-band change and the host changes. Only the N3 images with levels (`../assets/ap_ofdm4*_lv.bin`) are rebuilt with
+it; the others in `../assets/` and `follow/` are from before. Run on an N3 (2026-12-23); of these changes only the pin
+routing was compared with and without (about 10 dB more signal at one weak spot).
+
 ## Changed here
 
 **Weights that follow.** In motion the reflections change all the time, and differently for every carrier. With this change

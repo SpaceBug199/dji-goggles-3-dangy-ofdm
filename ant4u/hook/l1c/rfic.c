@@ -54,9 +54,33 @@ static void rf_gpio_set(uint32_t pin, int high)
     else      *reg &= ~bit;
 }
 
+#if defined(S2_BOARD_N3)
+/* Which block drives each pad: with 0x00010060 the RF GPIO controller (0x5200c8xx) does, one word per pad. DJI's N3
+ * firmware sets the 31 words from 0x400050d0 to that. Read on an N3 (2026-12-23) under our firmware they hold 0x10015 or
+ * 0x11, so the amplifier enables and antenna switches written to 0x5200c8xx did not reach their pads. The values found
+ * before the first write are kept and can be put back; the first is told to the viewer (S2_AMT_LITE_N3_RF_PINS). */
+#define RF_PINS_REG   0x400050d0u
+#define RF_PINS_COUNT 31u
+#define RF_PINS_GPIO  0x00010060u
+static uint32_t g_rf_pins_old[RF_PINS_COUNT], g_rf_pins_seen, g_rf_pins_off;
+
+static void rf_pins_apply(void)
+{
+    if (!g_rf_pins_seen) {
+        for (uint32_t i = 0u; i < RF_PINS_COUNT; i++) g_rf_pins_old[i] = S2_REG32(RF_PINS_REG + 4u * i);
+        g_rf_pins_seen = 1u;
+    }
+    for (uint32_t i = 0u; i < RF_PINS_COUNT; i++)
+        S2_REG32(RF_PINS_REG + 4u * i) = g_rf_pins_off ? g_rf_pins_old[i] : RF_PINS_GPIO;
+}
+#endif
+
 /* Cold-boot RFIC power rails and hardware reset pulse (stock L1C 0x7303763c / 0x7301a1ac). */
 static void rfic_hw_power_reset(void)
 {
+#if defined(S2_BOARD_N3)
+    rf_pins_apply();
+#endif
     S2_REG32(0x520000f8u) = 0u;
     S2_REG32(0x5200cc18u) = 0u;
     S2_REG32(0x5200cc38u) = 0u;
@@ -590,6 +614,9 @@ enum s2_amt_lite_status s2_amt_lite_rf_start(const volatile struct s2_amt_lite_t
     S2_REG32(0x5200c868u) = 0u;
     S2_REG32(0x5200c86cu) = 0u;
     S2_REG32(0x5200c870u) = 0u;
+#if defined(S2_BOARD_N3)
+    rf_pins_apply();
+#endif
     S2_REG32(0x5200c814u) = fem_rx_b1;
     S2_REG32(0x5200c818u) = fem_rx_b2;
     S2_REG32(0x5200c82cu) = 0x000000f0u;

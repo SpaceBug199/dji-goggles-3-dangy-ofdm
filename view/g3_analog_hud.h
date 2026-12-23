@@ -43,7 +43,8 @@ typedef struct {
     uint32_t used;              /* those of them in use */
     uint32_t headband;          /* 1 << G3H_A2, G3H_A3: that receiver is on its antenna in the headband (H2, H3) */
     int      bars[G3H_ANTS];    /* 0..4 each */
-    int      quality;           /* 1 red, 2 amber, 3 good: the picture's, its colour */
+    int      all, all_bars;     /* all 1: a row "ALL" after the antennas', the combination of them, with these bars */
+    int      quality;          /* 1 red, 2 amber, 3 good: the picture's, its colour */
     int      cvbs_ok;           /* 0: NO SIG, in red and without the rows */
     char     channel[3];        /* "R6" */
     char     tag[8];            /* optional mode tag, e.g. "720P", "540P", "OFDM" */
@@ -52,7 +53,7 @@ typedef struct {
     int      batt_charging;     /* 1 while charging */
 } g3h_params_t;
 
-#define G3H_MAIN_CAP   (232 * 416)  /* the largest sprite (4:3 XLARGE with 4 antennas + battery) */
+#define G3H_MAIN_CAP   (232 * 448)  /* the largest sprite (4:3 XLARGE with 4 antennas, ALL + battery) */
 
 typedef struct {
     uint32_t main_px[G3H_MAIN_CAP];
@@ -671,13 +672,14 @@ static void g3h_draw_battery(uint32_t *buf, int w, int h, float cx, float y, flo
     g3h_draw_text(buf, w, h, x0 + bw + nub + gap, y, s, th, 1.80f * k, col, 1.0f);
 }
 
-/* One antenna's row: its name at (x, y) and its bars beside it */
+/* One antenna's row: its name at (x, y) and its bars beside it. ant G3H_ANTS: the combination's ("ALL") */
 static void g3h_draw_ant(uint32_t *buf, int w, int h, const g3h_params_t *p, int ant, float x, float y, float k, uint32_t acc)
 {
-    const int on = (p->used >> ant & 1u) != 0u;
-    g3h_draw_text(buf, w, h, x, y, g3h_ant_name(p, ant), 14.5f * k, 1.30f * k, on ? acc : 0xffffffu, on ? 1.0f : 0.34f);
+    const int all = ant == G3H_ANTS, on = all || (p->used >> ant & 1u) != 0u;
+    g3h_draw_text(buf, w, h, x, y, all ? "ALL" : g3h_ant_name(p, ant), 14.5f * k, 1.30f * k, on ? acc : 0xffffffu,
+                  on ? 1.0f : 0.34f);
     g3h_draw_signal_bars(buf, w, h, x + 42.0f * k, y + 15.0f * k, 9.0f * k, 5.2f * k, 18.0f * k,
-                         p->cvbs_ok ? p->bars[ant] : 0, acc, on ? 1.0f : 0.34f);
+                         p->cvbs_ok ? (all ? p->all_bars : p->bars[ant]) : 0, acc, on ? 1.0f : 0.34f);
 }
 
 /* The sprite for these parameters, drawn only when they differ from the last ones */
@@ -686,7 +688,7 @@ static void g3h_update_cache(g3h_cache_t *c, const g3h_params_t *p)
     if (p->side == G3H_SIDE_OFF) { c->main_valid = 0; return; }
     if (c->main_valid && memcmp(&c->last_main, p, sizeof *p) == 0) return;
 
-    int rows[G3H_ANTS], n = 0, used = 0;
+    int rows[G3H_ANTS + 1], n = 0, used = 0;
 #if TG_TUNE_LAYOUT == 2
     static const int ORDER[G3H_ANTS] = { G3H_A2, G3H_R0, G3H_R1, G3H_A3 };     /* as on the N3, left to right */
 #else
@@ -697,6 +699,7 @@ static void g3h_update_cache(g3h_cache_t *c, const g3h_params_t *p)
         if (p->cvbs_ok && (p->shown >> a & 1u)) rows[n++] = a;      /* no picture: the bars would be empty */
         used += (int)(p->used >> a & 1u);
     }
+    if (p->cvbs_ok && p->all) rows[n++] = G3H_ANTS;                 /* last: the combination */
     const uint32_t acc = g3h_accent_rgb(p->quality, p->cvbs_ok, used > 1), hi = 0xffffffu, lo = 0xe2f0fau;
     const char *mtag = p->tag[0] ? p->tag : (used > 1 ? "MRC" : "AUTO");
     char db_s[16] = "NO SIG";
@@ -726,11 +729,13 @@ static void g3h_update_cache(g3h_cache_t *c, const g3h_params_t *p)
         g3h_draw_capsule(fg, W, H, 124.0f * k, 14.0f * k, 124.0f * k, 42.0f * k, 0.8f * k, hi, 0.22f);
         for (int i = 0; i < n; i++) {
             const int ant = rows[i];
-            const int on = (p->used >> ant & 1u) != 0u;
+            const int all = ant == G3H_ANTS, on = all || (p->used >> ant & 1u) != 0u;
             const float ax = 136.0f * k + 86.0f * (float)i * k;
-            g3h_draw_text(fg, W, H, ax, 20.0f * k, g3h_ant_name(p, ant), 13.5f * k, 1.25f * k, on ? acc : hi, on ? 1.0f : 0.34f);
+            /* "ALL" a little smaller: at the antennas' size it would touch its bars */
+            g3h_draw_text(fg, W, H, ax, 20.0f * k, all ? "ALL" : g3h_ant_name(p, ant), (all ? 12.0f : 13.5f) * k, 1.25f * k,
+                          on ? acc : hi, on ? 1.0f : 0.34f);
             g3h_draw_signal_bars(fg, W, H, ax + 34.0f * k, 34.0f * k, 7.5f * k, 4.0f * k, 15.0f * k,
-                                 on && p->cvbs_ok ? p->bars[ant] : 0, acc, on ? 1.0f : 0.34f);
+                                 on && p->cvbs_ok ? (all ? p->all_bars : p->bars[ant]) : 0, acc, on ? 1.0f : 0.34f);
         }
         if (n) g3h_draw_capsule(fg, W, H, ch_x - 14.0f * k, 14.0f * k, ch_x - 14.0f * k, 42.0f * k, 0.8f * k, hi, 0.22f);
         g3h_draw_text(fg, W, H, ch_x, 16.0f * k, p->channel, 22.0f * k, 1.95f * k, hi, 1.0f);
@@ -742,9 +747,11 @@ static void g3h_update_cache(g3h_cache_t *c, const g3h_params_t *p)
     } else if (p->is_4_3) {
         static const float SCALE[G3H_SIZE_COUNT] = { 0.84f, 1.00f, 1.10f, 1.16f };
         /* In the right bar DJI has the recording's time (y 410 to 450) and its messages (y 678 to 842, "No video signal"
-         * too): without a picture the panel is short, and no larger than fits beside that one. */
+         * too): without a picture the panel is short, and no larger than fits beside that one. With the 5th row ("ALL") a
+         * larger one would cover the time: no larger either. */
         const int right = p->side == G3H_SIDE_RIGHT;
-        const float k = right && !n && SCALE[size] > 1.0f ? 1.0f : SCALE[size], foot = (n ? 144.0f + 30.0f * (float)n : 134.0f) * k;
+        const float k = right && (!n || n > G3H_ANTS) && SCALE[size] > 1.0f ? 1.0f : SCALE[size];
+        const float foot = (n ? 144.0f + 30.0f * (float)n : 134.0f) * k;
         W = (int)(198.0f * k + 0.5f);
         H = (int)(foot + 92.0f * k + 0.5f);
         memset(fg, 0, (size_t)W * (size_t)H * 4u);

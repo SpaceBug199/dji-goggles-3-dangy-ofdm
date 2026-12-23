@@ -172,6 +172,20 @@ void hud_params(const hud_in_t *in, const ofdm_settings_t *set, hud_shown_t *sho
             out->bars[ROW[a]] = adb >= -55 ? 4 : adb >= -65 ? 3 : adb >= -75 ? 2 : adb >= -85 ? 1 : 0;
         }
     }
+    /* four combined and each one's signal known: that in its row, as HDZero's goggles do; the link's quality in a row of its own */
+    if ((in->ants & 0x0fu) == 0x0fu && (in->ant_dbm[0] | in->ant_dbm[1] | in->ant_dbm[2] | in->ant_dbm[3]) != 0) {
+        /* each antenna against its partner, the other of its kind: mask bits 0 and 1 are R (the N3's two middle
+         * patches), 2 and 3 are A (the outer ones). Against the strongest of all four a healthy outer antenna looked
+         * weak beside a patch. 4 bars within 5 dB, then 10, 16 and 24; strength as a whole is in ALL and the dB figure */
+        for (int a = 0; a < 4; a++)
+            if (in->ant_dbm[a] != 0) settle(&shown->ant_db[a], in->ant_dbm[a], 2);
+        for (int a = 0; a < 4; a++) {
+            const int below = in->ant_dbm[a ^ 1] == 0 ? 0 : shown->ant_db[a ^ 1] - shown->ant_db[a];
+            out->bars[ROW[a]] = in->ant_dbm[a] == 0 ? 0 : below <= 5 ? 4 : below <= 10 ? 3 : below <= 16 ? 2 : below <= 24 ? 1 : 0;
+        }
+        out->all = 1;
+        out->all_bars = bars;
+    }
 }
 
 static void hud_withdraw(hud_out_t *o) {

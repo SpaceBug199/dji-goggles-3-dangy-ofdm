@@ -415,8 +415,12 @@ static int est_dbm(uint32_t peak, int gain_db) {
 static uint64_t g_hud_word;   /* peak (0..15) | (gain+128)<<16 | ant<<24 | locked<<26 | mode_id<<28 (3 bits, hud_mode_id) */
 static int      g_hud_evm10;
 static int      g_hud_ch_idx = -1;
+#if TG_TUNE_LAYOUT == 2
+static int g_n3_s2_level = 1;    /* the AP images that send each antenna's level, for the HUD; test.txt s2_level = 0: without */
+#endif
 static uint32_t g_hud_ant_pwr[4];
-static unsigned g_hud_ants;        /* several antennas at once, a bit each (DSP engine); 0: the one in g_hud_word */
+static int g_hud_ant_dbm[4];       /* each antenna's signal, for its own bars; 0: not sent */
+static unsigned g_hud_ants;       /* several antennas at once, a bit each (DSP engine); 0: the one in g_hud_word */
 static int g_hud_combined;      /* four antennas combined: all of them in use */
 static int      g_show_osd = 1;
 static int      g_osd_font = 0;    /* OSD_FONT_*: Betaflight's characters in the OSD (osd_font.h) */
@@ -621,6 +625,7 @@ static void hud_sample(hud_in_t *in) {
     const unsigned ants = __atomic_load_n(&g_hud_ants, __ATOMIC_RELAXED);
     in->ants = ants ? ants : __atomic_load_n(&g_hud_combined, __ATOMIC_RELAXED) ? 0x0fu : 1u << ant;
     for (int a = 0; a < 4; a++) in->ant_pwr[a] = __atomic_load_n(&g_hud_ant_pwr[a], __ATOMIC_RELAXED);
+    for (int a = 0; a < 4; a++) in->ant_dbm[a] = __atomic_load_n(&g_hud_ant_dbm[a], __ATOMIC_RELAXED);
     in->locked = locked;
     in->video = locked;
     in->signal_db = peak ? est_dbm(peak, gain) : HUD_DB_NONE;
@@ -2285,6 +2290,23 @@ static void survey_radio(int mhz) {
 #endif
 
 #if TG_TUNE_LAYOUT == 2
+/* The pins' routing words while DJI's radio firmware runs (the E3T engine), once, to compare with s2_radio.c's reading
+ * under our firmware. Reads only */
+static void n3_pin_words(void) {
+    static int done;
+    if (done) return;
+    done = 1;
+    for (uint32_t at = 0x400050d0u; at <= 0x400051dcu; at += 16u) {
+        uint32_t w[4] = { 0u, 0u, 0u, 0u };
+        for (unsigned i = 0; i < 4u && at + 4u * i <= 0x400051dcu; i++)
+            if (radio_peek(at + 4u * i, &w[i])) {
+                fprintf(stderr, "open_ofdm: pin words: 0x%08x unread\n", at + 4u * i);
+                return;
+            }
+        fprintf(stderr, "open_ofdm: pin words (DJI firmware) %08x: %08x %08x %08x %08x\n", at, w[0], w[1], w[2], w[3]);
+    }
+}
+
 /* The DSP under our own firmware, no DJI code running: boot our image, one empty call, one FFT of a known tone, halt.
  * The radio is not configured. 0 when the tone comes out in its bin */
 static int s2_dsp_check(const char *boot_path, const char *rpc_path) {
@@ -2944,6 +2966,9 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
 #endif
 #if TG_GAIN_LAYOUT == 2
         if (g_test.rf_survey) survey_radio(freq_mhz);
+#endif
+#if TG_TUNE_LAYOUT == 2
+        n3_pin_words();
 #endif
         const uint32_t doubt_flag = (!TG_CAPS_WIDE && n3_doubt >= 0) ? IQP_F_DOUBT(n3_doubt) : 0u;
         radio_doubt(n3_doubt);
@@ -4040,6 +4065,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
     on_hud_settings(&set);
     __atomic_store_n(&g_rx_shown, RX_DSP, __ATOMIC_RELAXED);
     g_rx = &OFDM_RX_DSP;
+    fprintf(stderr, "open_ofdm: viewer built %s %s\n", __DATE__, __TIME__);
     fprintf(stderr, "open_ofdm (s2): engine DSP%s\n", files->ants == 4 ? ", 4 antennas" : "");
     s2_radio_set_stop(&g_stop);
 
@@ -4094,6 +4120,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
         const int n_ants = ant_mode == 4 ? 4 : ant_mode ? 2 : 1;
         __atomic_store_n(&g_div_changed, 0, __ATOMIC_RELAXED);
         __atomic_store_n(&g_hud_ants, ant_mode == 4 ? 0x0fu : ant_mode ? 0x0cu : 0x04u, __ATOMIC_RELAXED);
+        for (int a = 0; a < 4; a++) __atomic_store_n(&g_hud_ant_dbm[a], 0, __ATOMIC_RELAXED);    /* nothing of the stream before */
         if (armed.freq != freq_mhz) __atomic_store_n(&g_armed, -1, __ATOMIC_RELAXED);      /* another quad */
         hud_update_state(0u, gain_db, 2, 0, NULL, 0.0, ch_idx);
         snprintf(detail, sizeof detail, "%s %d MHz (%s %s)", ofdm_ch_label(freq_mhz), freq_mhz, ofdm_band_name(band), eng);
@@ -4142,6 +4169,14 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
             uint64_t last_ui = 0u, last_hud = now_us(), last_log = last_hud, logged = last_hud, log_drop = 0u;
             dsp_flow_t flow = { 0 };
             float last_bpwr = 0.0f;
+#if TG_TUNE_LAYOUT == 2
+            uint32_t lv[4] = { 0u, 0u, 0u, 0u };    /* per antenna, the level word of the AP test image (s2_level) */
+            /* Each word is one average power of 256 samples: averaged again here, or the HUD jumps about. */
+            double lv_sum[4] = { 0 }, lv_dbm[4] = { 0 };       /* lv_dbm: the average shown; 0: none yet */
+            unsigned lv_n[4] = { 0 };
+            int lv_gain[4] = { 0 };
+            uint64_t lv_hold[4] = { 0u };
+#endif
             double bpwr_sum = 0.0;
             uint32_t not_good = 0;
             link_evm_t evm_was = { { 0 } };
@@ -4203,6 +4238,9 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                 for (size_t i = 0; i < cnt; i++) {
                     if (pkts[i].magic != S2_OFDM_SYM_PKT_MAGIC) continue;
                     last_bpwr = pkts[i].band_pwr;
+#if TG_TUNE_LAYOUT == 2
+                    if (g_n3_s2_level && (pkts[i].reserved & 0x80000000u)) lv[(pkts[i].reserved >> 24) & 3u] = pkts[i].reserved;
+#endif
                     bpwr_sum += last_bpwr;
                     not_good += !(pkts[i].flags & S2_OFDM_SYM_FLAG_GOOD);
                     dsp_flow(&flow, &pkts[i]);
@@ -4258,10 +4296,26 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                 uint32_t level = (last_bpwr > 1.0f) ? (uint32_t)sqrtf(last_bpwr) : 0u;    /* not the E3T engine's scale */
                 if (level > 2048u) level = 2048u;
 #if TG_TUNE_LAYOUT == 2
-                const uint32_t hud_level = 0u;     /* N3: the band power does not follow the signal (it read -107 dBm with a
-                                                    * clean picture), so no level is shown */
+                /* N3: the band power does not follow the signal (it read -107 dBm with a clean picture). Only the AP test
+                 * image (s2_level) sends a level: the antenna with the strongest input, its level and its gain. */
+                uint32_t hud_level = 0u;
+                int hud_gain = gain_db, hud_best = -1000;
+                for (int a = 0; a < 4; a++) {
+                    const uint32_t pk = lv[a] & 0xffffu;
+                    const int g = (int8_t)(lv[a] >> 16);
+                    /* after a gain step the word has the new gain with the old peak: wait for the radio to settle */
+                    if (g != lv_gain[a]) { lv_gain[a] = g; lv_hold[a] = now + 50000u; }
+                    if (pk > 1u && now >= lv_hold[a]) { lv_sum[a] += (double)pk * (double)pk * pow(10.0, -(double)g / 10.0); lv_n[a]++; }
+                    if (lv_dbm[a] != 0.0 && (int)lrint(lv_dbm[a]) > hud_best) {
+                        hud_best = (int)lrint(lv_dbm[a]);
+                        hud_gain = g;                   /* the "peak" that gives this figure at this gain, for est_dbm() */
+                        const double p = pow(10.0, (lv_dbm[a] + 95.0 + (double)g) / 20.0);
+                        hud_level = p < 2.0 ? 2u : p > 65535.0 ? 65535u : (uint32_t)lrint(p);
+                    }
+                }
 #else
                 const uint32_t hud_level = level;
+                const int hud_gain = gain_db;
 #endif
                 ofdm_status_t st;
                 if (now - last_hud >= 150000u) {
@@ -4271,7 +4325,19 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                     ofdm_dsp_set_mode(fe, __atomic_load_n(&g_video_mode, __ATOMIC_RELAXED));
                     cells_rec_poll(cells_wish, __atomic_load_n(&g_cells, __ATOMIC_RELAXED));
                     ofdm_dsp_status(fe, &st);
-                    hud_update_state(hud_level, gain_db, 2, st.locked, st.mode, st.evm_db, ch_idx);
+#if TG_TUNE_LAYOUT == 2
+                    for (int a = 0; a < 4; a++) {
+                        if (lv_n[a]) {                  /* about half a second of averaging, in 150 ms steps */
+                            /* an OFDM signal's average is about 7 dB under its peak: -88 keeps est_dbm()'s scale, which is -95 on a peak */
+                            const double d = -88.0 + 10.0 * log10(lv_sum[a] / (double)lv_n[a]);
+                            lv_dbm[a] = lv_dbm[a] == 0.0 ? d : lv_dbm[a] + 0.25 * (d - lv_dbm[a]);
+                            lv_sum[a] = 0.0;
+                            lv_n[a] = 0u;
+                        }
+                        __atomic_store_n(&g_hud_ant_dbm[a], (int)lrint(lv_dbm[a]), __ATOMIC_RELAXED);
+                    }
+#endif
+                    hud_update_state(hud_level, hud_gain, 2, st.locked, st.mode, st.evm_db, ch_idx);
                     if (st.locked && st.frames) {
                         osd_to_log(ofdm_dsp_osd(fe), now);
                         const int down = osd_disarmed(ofdm_dsp_osd(fe));
@@ -4288,12 +4354,12 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
 
                 const uint64_t last_f = __atomic_load_n(&lctx.last_frame_us, __ATOMIC_ACQUIRE);
                 const uint64_t shown_f = __atomic_load_n(&lctx.shown_frames, __ATOMIC_RELAXED);
-                const uint64_t grace_us = shown_f ? 1500000u : 500000u;
+                const uint64_t grace_us = shown_f ? (set.fly_keep ? 3500000u : 1500000u) : 500000u;
                 const int due = now - last_ui >= 250000u && (last_f == 0u || (now > last_f && now - last_f >= grace_us));
                 if (due) last_ui = now;
                 if (due && !view_holds(&lctx)) {
                     ofdm_dsp_status(fe, &st);
-                    live_info_t in = { .gain_db = gain_db, .peak = hud_level, .sync = st.locked,
+                    live_info_t in = { .gain_db = hud_gain, .peak = hud_level, .sync = st.locked,
                                        .locked = st.locked, .video = 0, .evm_db = st.evm_db, .cp = st.acq_cp };
                     char nopic[96];
                     const char *hint = panel_hides() ? HINT_PANEL
@@ -4305,6 +4371,13 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                 }
 
                 if (now - last_log >= 2000000u) {
+#if TG_TUNE_LAYOUT == 2
+                    if (g_n3_s2_level)
+                        fprintf(stderr, "open_ofdm (s2): level rms/gain A0 %u/%+d A1 %u/%+d A2 %u/%+d A3 %u/%+d, shown %d dBm, avg %d %d %d %d\n",
+                                lv[0] & 0xffffu, (int8_t)(lv[0] >> 16), lv[1] & 0xffffu, (int8_t)(lv[1] >> 16), lv[2] & 0xffffu,
+                                (int8_t)(lv[2] >> 16), lv[3] & 0xffffu, (int8_t)(lv[3] >> 16), hud_level ? hud_best : 0,
+                                (int)lrint(lv_dbm[0]), (int)lrint(lv_dbm[1]), (int)lrint(lv_dbm[2]), (int)lrint(lv_dbm[3]));
+#endif
                     ofdm_dsp_status(fe, &st);
                     s2_radio_stats_t rst;
                     s2_radio_stats(&rst);
@@ -4624,6 +4697,7 @@ out:
 static int g_n3_s2_dcoc;     /* test.txt s2_dcoc = 1: with the analog DC calibration */
 static int g_n3_s2_dcdiag;   /* test.txt s2_dcdiag = 1: log a DC diagnostic at the start of the channel */
 static int g_n3_s2_trim;     /* test.txt s2_trim = 1: with this goggles' factory gain trims */
+static int g_n3_s2_plain;    /* test.txt s2_plain = 1: the images without weights that follow, whatever the settings say */
 /* test.txt amt_copy = 1: the factory calibration file onto the SD card, to look up where the N3 keeps its trims. Only read
  * from /cali. It is this goggles' own data: not for the repository or for anyone else */
 static void n3_amt_copy(void) {
@@ -4648,6 +4722,9 @@ static int n3_s2_test_keys(void) {
         else if (sscanf(ln, " s2_dcoc = %d", &v) == 1) g_n3_s2_dcoc = !!v;
         else if (sscanf(ln, " s2_dcdiag = %d", &v) == 1) g_n3_s2_dcdiag = !!v;
         else if (sscanf(ln, " s2_trim = %d", &v) == 1) g_n3_s2_trim = !!v;
+        else if (sscanf(ln, " s2_plain = %d", &v) == 1) g_n3_s2_plain = !!v;
+        else if (sscanf(ln, " s2_level = %d", &v) == 1) g_n3_s2_level = !!v;
+        else if (sscanf(ln, " rf_pins = %d", &v) == 1) s2_radio_set_rf_pins(v);
         else if (sscanf(ln, " amt_copy = %d", &v) == 1) amt = !!v;
     }
     fclose(f);
@@ -4655,12 +4732,23 @@ static int n3_s2_test_keys(void) {
     return on;
 }
 
-static int n3_s2_live(int freq_mhz, int gain_db, int show_osd, const char *hook_path) {
-    static const char *const name[5] = { "ap_ofdm4.bin", "cp_ofdm4.bin", "l1c_ofdm4n.bin", "dsp_boot.bin", "dsp_rpc4.bin" };
+static int n3_s2_live(int freq_mhz, int gain_db, int show_osd, const char *hook_path, const ofdm_settings_t *set) {
+    /* the AP and CP images as the settings ask (weights that follow, the slicer's doubts), as on the Goggles 3; the L1C is
+     * the N3's own */
+    const char *ap_name = NULL, *cp_name = NULL;
+    const int fol = !g_n3_s2_plain && ofdm_dsp4_images(set, &ap_name, &cp_name);
+    const int doubts = fol && ofdm_dsp4_doubts(set);
+    const char *const name[5] = { fol ? ap_name : "ap_ofdm4.bin", fol ? cp_name : "cp_ofdm4.bin", "l1c_ofdm4n.bin",
+                                  "dsp_boot.bin", doubts ? "dsp_rpc4d.bin" : "dsp_rpc4.bin" };
     static char file[5][320];
+    /* the N3's level version of the AP image, "..._lv.bin". The extra-log images (rx_log) have none. */
+    if (fol && set->rx_log) g_n3_s2_level = 0;
+    char ap_level[64];
+    snprintf(ap_level, sizeof ap_level, "%.*s_lv.bin", (int)(strlen(name[0]) - 4u), name[0]);
     const char *slash = strrchr(hook_path, '/');     /* next to the hook image, as s2_load_test() */
     for (int f = 0; f < 5; f++)
-        snprintf(file[f], sizeof file[f], "%.*s%s", slash ? (int)(slash + 1 - hook_path) : 0, hook_path, name[f]);
+        snprintf(file[f], sizeof file[f], "%.*s%s", slash ? (int)(slash + 1 - hook_path) : 0, hook_path,
+                 f == 0 && g_n3_s2_level ? ap_level : name[f]);
     const dsp_files_t files = { file[0], file[1], file[2], file[3], file[4], 4, 0 };
     if (g_n3_s2_trim) unsetenv("OFDM_NO_AMT_TRIM");
     else setenv("OFDM_NO_AMT_TRIM", "1", 1);
@@ -4671,6 +4759,9 @@ static int n3_s2_live(int freq_mhz, int gain_db, int show_osd, const char *hook_
     s2_radio_set_upstream_cal(1);                    /* for the RC calibration */
     fprintf(stderr, "open_ofdm: N3 DSP engine: analog DC calibration %s, factory trims %s\n",
             g_n3_s2_dcoc ? "on" : "off", g_n3_s2_trim ? "on" : "off");
+    fprintf(stderr, "open_ofdm: N3 DSP engine: weights %s%s (%s, %s, %s)\n", fol ? "follow" : "as upstream",
+            doubts ? ", with the slicer's doubts" : "", g_n3_s2_level ? ap_level : name[0], name[1], name[4]);
+    cells_rec_meta(-2, OFDM_ENGINE_DSP4, g_n3_s2_level ? ap_level : name[0]);    /* the lossless recording tells what it was received with */
     return run_live_dsp(freq_mhz, OFDM_BAND_WIDE, 1, gain_db, show_osd, &files);
 }
 #endif
@@ -4847,7 +4938,7 @@ int main(int argc, char **argv) {
 #if TG_TUNE_LAYOUT == 2
     const int s2_key = n3_s2_test_keys();
     if (s2_key >= 0 ? s2_key : ofdm_engine_pick(engine, rf_bw != 0, &set) != OFDM_ENGINE_E3T)
-        return n3_s2_live(freq_mhz, gain_db, show_osd, hook_path);
+        return n3_s2_live(freq_mhz, gain_db, show_osd, hook_path, &set);
 #endif
     const int picked = OPENOFDM_G3_S2_ENGINE_SUPPORTED ? ofdm_engine_pick(engine, rf_bw != 0, &set) : OFDM_ENGINE_E3T;
     if (set.agc_max > 0 && s2_opts.agc_max_db == 0) s2_opts.agc_max_db = set.agc_max;      /* (--agc-max wins) */

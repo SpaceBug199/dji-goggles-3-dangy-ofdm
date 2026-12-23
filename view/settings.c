@@ -8,6 +8,9 @@
 #if __has_include("tg_contract.h")
 #include "tg_contract.h"
 #endif
+#if __has_include("tg_open_ofdm_contract.h")
+#include "tg_open_ofdm_contract.h"          /* TG_TUNE_LAYOUT */
+#endif
 #endif
 #include "dev_conf.h"
 #include "hold.h"
@@ -102,7 +105,11 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     s->follow_fast = 0;
     s->rx_log = 0;
     s->watch_storm = 0;
+#if defined(TG_TUNE_LAYOUT) && TG_TUNE_LAYOUT == 2
+    s->fly_keep = 1;    /* N3: a weak picture is shown rather than the last one held (dev.conf fly_keep=0: as before) */
+#else
     s->fly_keep = 0;
+#endif
     s->soft_reacq = 0;
     s->carrier_marks = 1;
     s->hide_odd = 0;

@@ -915,6 +915,11 @@ static inline void s2_auto_fe_update_clip_mask(struct s2_auto_fe *fe)
     fe->clip_mask = mask;
 }
 
+#ifdef S2_AP_LEVEL
+/* for the HUD's level word: each antenna's average power without its DC, as an RMS in int8 steps x16 (4x8b only) */
+static uint32_t g_s2_level_rms16[4];
+#endif
+
 /* Measure 2-ant (2x16b) or 4-ant (4x8b) RMS, Peak, over-threshold counts, and clipping % over 128 samples */
 static inline void s2_auto_fe_measure_rms(struct s2_auto_fe *fe, uint32_t ring_base,
                                           uint32_t ring_mask, uint32_t start_samp, uint32_t n_samps)
@@ -971,6 +976,14 @@ static inline void s2_auto_fe_measure_rms(struct s2_auto_fe *fe, uint32_t ring_b
                     fe->dc_q4[a][1] = (int16_t)(fe->dc_q4[a][1] + ((mq_q4 - (int32_t)fe->dc_q4[a][1]) >> 2));
                 }
                 fe->clip_pct[a] = (cl[a] * 100u) / cnt;
+#ifdef S2_AP_LEVEL
+                {   /* finer than rms_a* below: one whole int8 step is up to 6 dB on a weak signal */
+                    int64_t mi = (int64_t)si[a] - icnt, mq = (int64_t)sq[a] - icnt;    /* 2 * sum(x) */
+                    int64_t pw = (int64_t)s2_udiv64(s2[a] * 256ULL, (uint64_t)cnt) -
+                                 (int64_t)s2_udiv64((uint64_t)(mi * mi + mq * mq) * 64ULL, (uint64_t)cnt * cnt);
+                    g_s2_level_rms16[a] = (pw > 0LL) ? s2_isqrt64((uint64_t)pw) : 0u;
+                }
+#endif
                 /* Remove 0-Hz DC power from RMS so LO leakage never fools AGC or min_rms */
                 int64_t dc2 = ((int64_t)fe->dc_i[a] * fe->dc_i[a] + (int64_t)fe->dc_q[a] * fe->dc_q[a]) >> 2;
                 int64_t mean_p = (int64_t)s2_udiv64(s2[a], (uint64_t)cnt) - dc2;

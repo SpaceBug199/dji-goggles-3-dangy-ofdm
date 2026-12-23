@@ -50,6 +50,19 @@ extern "C" {
 #define S2_DEMOD_PILOT_RMS  0.78f /* rms of a data carrier over the amplitude of a continual pilot */
 #endif
 
+/* S2_AP_LEVEL (the N3's test image): each symbol packet's `reserved` carries one antenna's input level, in turn by sym_idx:
+ * bit 31 set, bits 24-25 the antenna, bits 16-23 its gain in dB (signed), bits 0-15 its peak on the 16-bit scale.
+ * Without it the packets are unchanged. Not with S2_RXLOG, which uses the word itself. */
+#ifdef S2_AP_LEVEL
+#ifdef S2_RXLOG
+#error "S2_AP_LEVEL and S2_RXLOG both use the symbol packet's reserved word"
+#endif
+static uint32_t g_s2_level_w[4];
+#define S2_LEVEL_PUT(pkt) ((pkt)->reserved = g_s2_level_w[(pkt)->sym_idx & 3u])
+#else
+#define S2_LEVEL_PUT(pkt) ((void)0)
+#endif
+
 static inline uint32_t s2_demod_refresh_every(uint32_t track)
 {
     const uint32_t lvl = track & S2_DEMOD_TRACK_REFRESH;
@@ -1520,6 +1533,7 @@ static S2_DEMOD_NOINLINE void s2_ofdm_demod_post_mrc_slice(struct s2_ofdm_demod 
     pkt->evm_q15   = (uint16_t)((ev_q15 > 65535u) ? 65535u : ev_q15);
     pkt->band_pwr  = bpwr;
     pkt->reserved  = 0u;
+    S2_LEVEL_PUT(pkt);
 }
 
 /* Host/offline helper: bit-exact Q15 CEVA-XC OP_CMUL_CONJ + OP_VADD16 MRC emulation for unit tests */
@@ -2598,6 +2612,7 @@ static S2_DEMOD_NOINLINE void s2_ofdm_demod_prep_slice_dg(struct s2_ofdm_demod *
     pkt->band_pwr  = bp_out;
 #ifndef S2_RXLOG         /* s2_rxlog.h writes it instead */
     pkt->reserved  = 0u;
+    S2_LEVEL_PUT(pkt);
 #endif
 }
 

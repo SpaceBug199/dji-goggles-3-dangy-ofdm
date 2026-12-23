@@ -318,6 +318,19 @@ static int32_t                 g_ap_csi_nco_hz;
 static int32_t                 g_ap_csi_gain_db[4];
 static uint32_t                g_ap_csi_rms[4];
 static uint32_t                g_ap_share_q8;
+#ifdef S2_AP_LEVEL
+/* for S2_LEVEL_PUT(): the front end's last reading of each antenna */
+static inline void s2_level_note(const struct s2_auto_fe *fe)
+{
+    const uint32_t rms[4] = { fe->rms_a0, fe->rms_a1, fe->rms_a2, fe->rms_a3 };
+    const int32_t  g[4]  = { fe->agc_a0.gain_db, fe->agc_a1.gain_db, fe->agc_a2.gain_db, fe->agc_a3.gain_db };
+    for (uint32_t a = 0u; a < 4u; a++) {
+        uint32_t p = fe->fmt_4x8b ? g_s2_level_rms16[a] : rms[a];
+        if (p > 0xffffu) p = 0xffffu;
+        g_s2_level_w[a] = 0x80000000u | (a << 24) | (((uint32_t)g[a] & 0xffu) << 16) | p;
+    }
+}
+#endif
 static uint32_t                g_ap_t_inv, g_ap_t_pre, g_ap_t_slc, g_ap_t_cpw;
 
 #define DEM_SLIP_G(d)          ((float)(d) * 0.006135923151542565f)
@@ -941,6 +954,7 @@ static void s2_demod_held_slice(uint32_t b)
             pkt->inner_q15 = 0;
             pkt->evm_q15   = 0;
             pkt->band_pwr  = o->bp[f];
+            S2_LEVEL_PUT(pkt);
             pkt->dl_iq[0]  = 0; pkt->dl_iq[1] = 0; pkt->dl_iq[2] = 0;
         } else {
             struct s2_ofdm_rot_slice_params *rp = &bm->rot_p[f];
@@ -1470,6 +1484,7 @@ static int s2_demod_ap_process_bank(uint32_t b, uint32_t ants, int allow_sync_wa
             pkt->inner_q15 = 0;
             pkt->evm_q15   = 0;
             pkt->band_pwr  = bp_out[f];
+            S2_LEVEL_PUT(pkt);
             pkt->dl_iq[0]  = 0u; pkt->dl_iq[1] = 0u; pkt->dl_iq[2] = 0u;
         }
         cm7_dsb();
@@ -3417,6 +3432,9 @@ static void handle_usb_cmd(const struct s2_usb_cmd *c)
             g_ap_csi_nco_hz      = fe.nco_hz;
             g_ap_csi_gain_db[0]  = fe.agc_a0.gain_db; g_ap_csi_gain_db[1] = fe.agc_a1.gain_db;
             g_ap_csi_gain_db[2]  = fe.agc_a2.gain_db; g_ap_csi_gain_db[3] = fe.agc_a3.gain_db;
+#ifdef S2_AP_LEVEL
+            s2_level_note(&fe);
+#endif
             g_ap_csi_rms[0]      = fe.rms_a0; g_ap_csi_rms[1] = fe.rms_a1;
             g_ap_csi_rms[2]      = fe.rms_a2; g_ap_csi_rms[3] = fe.rms_a3;
             if (ants == 4u && fe.dc_q4_valid) s2_demod_set_dc_4ant(fe.dc_q4, do_shl3 ? 4u : 3u);
@@ -3929,6 +3947,9 @@ static void handle_usb_cmd(const struct s2_usb_cmd *c)
                     g_ap_csi_nco_hz      = fe.nco_hz;
                     g_ap_csi_gain_db[0]  = fe.agc_a0.gain_db; g_ap_csi_gain_db[1] = fe.agc_a1.gain_db;
                     g_ap_csi_gain_db[2]  = fe.agc_a2.gain_db; g_ap_csi_gain_db[3] = fe.agc_a3.gain_db;
+#ifdef S2_AP_LEVEL
+                    s2_level_note(&fe);
+#endif
                     g_ap_csi_rms[0]      = fe.rms_a0; g_ap_csi_rms[1] = fe.rms_a1;
                     g_ap_csi_rms[2]      = fe.rms_a2; g_ap_csi_rms[3] = fe.rms_a3;
                     if (ants == 4u && fe.dc_q4_valid) s2_demod_set_dc_4ant(fe.dc_q4, do_shl3 ? 4u : 3u);

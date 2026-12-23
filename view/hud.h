@@ -18,7 +18,8 @@
 typedef struct {
     unsigned ants;          /* active antenna bit: 1u << ant (0=R0, 1=R1, 2=A2, 3=A3) */
     uint32_t ant_pwr[4];    /* live RXDFE_POWER(0..3) & 0xffffff */
-    int locked;             /* 1 when OFDM locked */
+    int ant_dbm[4];         /* each antenna's own signal (estimate, not calibrated); 0: not known */
+    int locked;            /* 1 when OFDM locked */
     int video;              /* 1 when receiving live frames */
     int signal_db;          /* RF level est_dbm(peak, gain_db), or HUD_DB_NONE */
     int evm_db_x10;         /* OFDM EVM * 10 (e.g. -230 for -23.0 dB) */

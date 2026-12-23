@@ -513,6 +513,50 @@ static int s2_ucal_before(int freq_mhz, int need_rc) {
     return 0;
 }
 
+#if TG_TUNE_LAYOUT == 2
+#define S2_AMT_LITE_N3_RF_PINS 21                /* as ant4u/hook/s2/s2_l1c_amt_lite.h */
+static int g_n3_rf_pins = 1;                     /* test.txt rf_pins = 0: the pin routing as found */
+
+void s2_radio_set_rf_pins(int on) { g_n3_rf_pins = !!on; }
+
+/* The pin outputs, after START, which writes the amplifier enables (...814) and antenna switches (...818) */
+static void s2_n3_pin_outputs(void) {
+    struct s2_usb_rsp r;
+    static const uint32_t out[] = { 0x5200c810u, 0x5200c814u, 0x5200c818u, 0x5200c81cu, 0x5200c820u, 0x5200c82cu,
+                                    0x5200c834u, 0x5200c868u, 0x5200c86cu, 0x5200c870u };
+    for (unsigned i = 0; i < sizeof out / sizeof out[0]; i++) {
+        if (s2_rpc(g_s2.fd, S2_USB_OP_READ32, out[i], 0u, 0u, 0u, &r, NULL, 0u) != 0 || r.status != 0u) break;
+        fprintf(stderr, "s2_radio: pin output (our firmware) %08x: %08x\n", out[i], r.v0);
+    }
+}
+
+/* The routing of the front end's pins (ant4u/hook/l1c/rfic.c), and what it was before the L1C first wrote it */
+static void s2_n3_rf_pins(void) {
+    struct s2_usb_rsp r;
+    if (s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_N3_RF_PINS, g_n3_rf_pins ? 0u : 1u, 0u, 0u, &r, NULL, 0u) != 0 ||
+        r.status != 0u ||
+        s2_rpc(g_s2.fd, S2_USB_OP_READ32, S2_AMT_LITE_MAILBOX_GLOBAL + 0xccu, 0u, 0u, 0u, &r, NULL, 0u) != 0 ||
+        r.status != 0u) {
+        fprintf(stderr, "s2_radio: RF pin routing: no answer\n");
+        return;
+    }
+    fprintf(stderr, "s2_radio: RF pin routing (0x400050d0..0x40005148): first was 0x%08x, now %s\n", r.v0,
+            g_n3_rf_pins ? "all 0x00010060 (RF GPIO)" : "as found (rf_pins = 0)");
+    /* all the routing words DJI's N3 code writes, to compare with view.c's reading under DJI's firmware */
+    for (uint32_t at = 0x400050d0u; at <= 0x400051dcu; at += 16u) {
+        uint32_t w[4] = { 0u, 0u, 0u, 0u };
+        for (unsigned i = 0; i < 4u && at + 4u * i <= 0x400051dcu; i++) {
+            if (s2_rpc(g_s2.fd, S2_USB_OP_READ32, at + 4u * i, 0u, 0u, 0u, &r, NULL, 0u) != 0 || r.status != 0u) {
+                fprintf(stderr, "s2_radio: pin words: 0x%08x unread\n", at + 4u * i);
+                return;
+            }
+            w[i] = r.v0;
+        }
+        fprintf(stderr, "s2_radio: pin words (our firmware) %08x: %08x %08x %08x %08x\n", at, w[0], w[1], w[2], w[3]);
+    }
+}
+#endif
+
 /* After START: the analog DC offset of the active antennas. Its result is only logged */
 static void s2_ucal_after(uint32_t ant_mask) {
     if (env_off("OFDM_NO_DCOC")) return;
@@ -596,16 +640,27 @@ int s2_radio_tune(int freq_mhz, int band_narrow, int two_ant, int gain_db, int u
             }
         }
         if (s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_CONFIGURE, (uint32_t)freq_mhz * 1000u,
-                   s2_amt_lite_cfg_arg(ant_mask, radio_s2_lo_khz()), (uint32_t)(int32_t)gain_db, &rsp, NULL, 0u) != 0 ||
+#if TG_TUNE_LAYOUT == 2
+                   (ant_mask & 0xffffu) | (((uint32_t)radio_s2_lo_khz() & 0x7fffu) << 16),   /* bit 31 is "narrow" there */
+#else
+                   s2_amt_lite_cfg_arg(ant_mask, radio_s2_lo_khz()),
+#endif
+                   (uint32_t)(int32_t)gain_db, &rsp, NULL, 0u) != 0 ||
             rsp.status != 0u) {
             fprintf(stderr, "s2_radio: AMT Lite CONFIGURE(%d MHz) failed st=0x%08x\n", freq_mhz, rsp.status);
             return -1;
         }
+#if TG_TUNE_LAYOUT == 2
+        s2_n3_rf_pins();                    /* before START: the front end's pins reach the amplifiers */
+#endif
         if (s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_START, 0u, 0u, 0u, &rsp, NULL, 0u) != 0 ||
             rsp.status != 0u) {
             fprintf(stderr, "s2_radio: AMT Lite START failed st=0x%08x\n", rsp.status);
             return -1;
         }
+#if TG_TUNE_LAYOUT == 2
+        s2_n3_pin_outputs();
+#endif
         if (!use_nco) {
             (void)s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_SET_NCO, 0u, 0u, 0u, &rsp, NULL, 0u);
         }
