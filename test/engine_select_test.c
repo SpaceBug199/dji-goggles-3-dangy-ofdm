@@ -6,6 +6,7 @@
 #include <string.h>
 #include "../view/settings.h"
 #include "../view/rec_mode.h"
+#include "../view/iq_rec.h"
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 
@@ -178,6 +179,12 @@ int main(void) {
     CHECK(s.iq_ant == 2 && s.iq_gain == -6 && s.iq_ram_mb == 256 && s.iq_bits == 6);
     s = dev("iq_ant=7\niq_gain=auto\niq_ram_mb=4096\niq_bits=12\n");
     CHECK(s.iq_ant == -1 && s.iq_gain == OFDM_IQ_GAIN_AUTO && s.iq_ram_mb == 0 && s.iq_bits == 8);
+    /* the queue: 32..256 MB (at least 4 writes of 8 MB; the goggles have some 90 MB free), the default 48 */
+    s = dev("iq_ram_mb=32\n");                CHECK(s.iq_ram_mb == 32);
+    s = dev("iq_ram_mb=16\n");                CHECK(s.iq_ram_mb == 0);
+    s = dev("iq_ram_mb=257\n");               CHECK(s.iq_ram_mb == 0);
+    s = dev("iq_ram_mb=512\n");               CHECK(s.iq_ram_mb == 0);
+    CHECK(IQ_REC_RAM_MB == 48u && IQ_REC_RAM_MB >= 4u * (IQ_REC_CHUNK >> 20));
     s = dev("iq_gain=99\n");                  CHECK(s.iq_gain == OFDM_IQ_GAIN_AUTO);
     s = dev("iq_gain=0\n");                   CHECK(s.iq_gain == 0);
     printf(fails ? "%d FAILED\n" : "engine_select: ok\n", fails);

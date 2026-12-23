@@ -21,7 +21,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define IQ_REC_RAM_MB    192u           /* the queue: 3.7 s of 54 MB/s */
+#define IQ_REC_RAM_MB    48u            /* the queue: 0.9 s of 54 MB/s (the goggles have some 90 MB free) */
 #define IQ_REC_CHUNK     (8u << 20)     /* bytes a write */
 #define IQ_REC_LOG_US    2000000u       /* the writer's line in the log */
 #define IQ_REC_GAINS     4096           /* changes of gain the sidecar lists (more are counted only) */

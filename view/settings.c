@@ -178,7 +178,7 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
         const int g = atoi(v);
         if ((v[0] == '-' || (v[0] >= '0' && v[0] <= '9')) && g >= -40 && g <= 40) s->iq_gain = g;
     }
-    if (get(&c, "iq_ram_mb", v, sizeof v)) { const int m = atoi(v); s->iq_ram_mb = m >= 32 && m <= 512 ? m : 0; }
+    if (get(&c, "iq_ram_mb", v, sizeof v)) { const int m = atoi(v); s->iq_ram_mb = m >= 32 && m <= 256 ? m : 0; }
     if (get(&c, "iq_bits", v, sizeof v)) s->iq_bits = atoi(v) == 6 ? 6 : 8;
 
     /* DSP 4 antennas: weights that follow, faster, unless dev.conf says otherwise */

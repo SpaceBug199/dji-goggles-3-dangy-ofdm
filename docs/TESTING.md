@@ -67,7 +67,7 @@ status page says `IQ RECORDING`, the file, its length, the gain and frames dropp
   `-f demod` is `open_ofdm_view demod-batch <file> --ant1 --offset 0` input (8 bytes a sample, the antenna in both
   slots), `-f cs16` / `cs8` / `cf32` for other tools; `--start`/`--seconds` cut a window, `--info` only summarizes.
 - The log has a line every 2 s: `iq rec: card .. MB/s, radio .. MS/s; queue .. of .. MB (fullest ..); dropped ..`.
-  Frames are dropped only when the card stands still longer than the queue holds (`iq_ram_mb`, 3.5 s); if it keeps
+  Frames are dropped only when the card stands still longer than the queue holds (`iq_ram_mb`, 48 MB: 0.9 s); if it keeps
   dropping, the card is too slow for 54 MB/s: try `iq_bits=6` (40.5 MB/s).
 - Not tested on the goggles yet: whether the radio keeps 54 MB/s over USB (the log's `fmt 8` and `radio 27.00 MS/s`),
   and the card's speed.
