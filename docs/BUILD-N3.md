@@ -64,7 +64,7 @@ in `dsp/`, run `python dsp/build_dsp.py` first, and `python hook/build_ap_ofdm.p
 2. Turn on **Developer mode** in the web app to see alpha mods.
 3. On the goggles: **Settings → More → tinkerglass → Mods → OpenOFDM** for the settings
    ([SETTINGS.md](SETTINGS.md)), and **Apps → OpenOFDM** for the channels.
-4. **Recording** has the same options as on the Goggles 3, and **AVI (30 fps)** (see below). **Lossless** and **Both** are not tested on the N3, whose CPU is
+4. **Recording** has the same options as on the Goggles 3; `avi=1` in `test.txt` turns **Lossless** into an AVI recording (see below). **Lossless** and **Both** are not tested on the N3, whose CPU is
    already 91-96 % busy: if recording hangs or stutters, set **DJI 30 fps** or **Off**.
 
 ### Tests on the card: `OPENOFDM/test.txt`
@@ -95,6 +95,7 @@ a line. The log line `open_ofdm: tests: ...` shows what was read. Without the fi
 | `lo_offset` | 0 | kHz, -500..500: would move the receiver's own noise spike deeper into the unused middle of the signal (-92 is what earlynerd and the Goggles 3 use). Not applied on the N3 yet: its LO stays on the channel. The N3's L1C and all 4-antenna AP images take a signed offset. Not tested on the goggles |
 | `rf_pins` | `1` | The 31 pads from `0x400050d0` are routed to the radio's GPIO, as DJI's firmware has them, so the receive amplifier enables and antenna switches reach the front end. `0`: left as our firmware finds them. The log tells the routing and pin outputs (`pin words`, `pin output`). On an N3 at one weak spot (2026-12-23, one run with it, two without): about 10 dB more signal, EVM -16 dB instead of -3 to -8, and no dropped pictures instead of over 1500 |
 | `adc_dji` | 0 | 1: ADC lane register `0x10` = 2, as DJI's firmware holds it while receiving (ours: 0). What it does is not known. The log tells the four lanes' registers (`ADC lane`). Not tested on the goggles |
+| `avi` | 0 | 1: **Recording → Lossless (60 fps)** writes an AVI (MJPEG, 30 fps) instead, see [below](#recording-that-plays-on-a-computer-avi). N3 builds only |
 | `lna` | 1 | The external receive amplifiers. 1: as DJI's firmware drives them (`0x5200c814` = `4b`, `0x5200c818` = `02`), each bypassed while its signal is strong; the gain then stops at 39 dB. 0: as before (`d8`, `03`), which is DJI's setting for bypassed amplifiers. 2: as 1, with the switches as before. The log tells pins and changes at the start and end (`receive amplifiers`). Read from DJI's code; at one weak spot on one N3 (5880 MHz) 1 held a picture and 0 mostly did not |
 | `s2_trim` | 0 | 1, with the DSP engine: use this goggles' factory gain trims |
 | `s2_dcoc` | 0 | 1, with the DSP engine: analog DC calibration (does nothing on the N3 so far) |
@@ -122,13 +123,15 @@ dsp_live=0
 
 ## Recording that plays on a computer (AVI)
 
-**Settings → Recording → AVI (30 fps)**, then Record or the radio switch as before. The goggles' JPEG encoder writes
+`avi=1` in `OPENOFDM/test.txt` and **Settings → Recording → Lossless (60 fps)**, then Record or the radio switch as before.
+It is a test key and not a menu entry because the settings menu is the same on both goggles, and the Goggles 3 has no such
+recording. The goggles' JPEG encoder writes
 `OpenOFDM/OFDM_nnnn.avi` (MJPEG), which VLC plays as it is: no conversion. About 230 MB a minute. Pictures are as shown
 on the screen. A moment without a new picture repeats the one before, so the file keeps true speed.
 
 Measured from the USB shell only: 2.7 % of one core. **Not tried yet** while receiving, on the SD card, or from the
 mod itself. The log (`AVI recording ended: ...`) gives pictures, repeated, lost and CPU. If it names an encoder error,
-set **Lossless** or **DJI 30 fps**.
+remove `avi=1` (back to lossless) or set **DJI 30 fps**.
 
 ## Offline checks (no goggles)
 

@@ -154,7 +154,6 @@ int main(void) {
     s = with("recording=DJI (30 fps)\n");      CHECK(s.recording == OFDM_REC_DJI && s.cells == 0);
     s = with("recording=Lossless (60 fps)\n"); CHECK(s.recording == OFDM_REC_LOSSLESS && s.cells == 2);
     s = with("recording=Both\n");              CHECK(s.recording == OFDM_REC_BOTH && s.cells == 1);
-    s = with("recording=AVI (30 fps)\n");    CHECK(s.recording == OFDM_REC_AVI && s.cells == 2);
     s = with("cells=Off\n");                   CHECK(s.recording == OFDM_REC_DJI && s.cells == 0);
     s = with("cells=Both\n");                  CHECK(s.recording == OFDM_REC_BOTH && s.cells == 1);
     s = with("cells=Lossless only\n");         CHECK(s.recording == OFDM_REC_LOSSLESS && s.cells == 2);

@@ -83,6 +83,20 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   default and keeps snowy pictures up longer; the Goggles 3 keeps its behaviour, with or without it. The N3's L1C takes
   a signed LO offset that the AP's DSP NCO takes out again; it stays 0 on the N3. Bench-run on one N3, not flown;
   this build itself has not run on an N3.
+- **Goggles N3, receive amplifiers on, SNR bars, AVI recording** (extremely experimental), by apoorv (#6), all for
+  the N3 only: the Goggles 3's radio images, menu and program behave as before.
+  - The N3's L1C drives the external receive amplifiers as DJI's N3 firmware does: on, each one bypassed while its
+    signal is strong (gain -1 dB and below, on again from +9 dB), with the factory trims for the bypassed state; the AGC
+    then stops at 39 dB. `test.txt lna = 0`: as before (all bypassed), `lna = 2`: on with the old switch pins. At one
+    weak spot on one N3 (5880 MHz) a picture with it, mostly none without. `adc_dji = 1` tries DJI's ADC lane
+    setting (off by default, untested).
+  - The HUD's antenna bars and dBm figure from each antenna's signal-to-noise ratio, which the N3's AP images now
+    send (`ap_ofdm4*_lv.bin`, rebuilt from source). Not tried on the goggles.
+  - AVI recording: `test.txt avi = 1` makes **Lossless (60 fps)** write `OFDM_nnnn.avi` (MJPEG, 30 fps, the picture as
+    shown, about 230 MB a minute) through the goggles' JPEG encoder; it plays on a computer as it is. A test key, not a
+    menu entry, because the menu is the same on both goggles. Bench-measured from the USB shell only; not tried while
+    receiving, on the SD card or from the mod.
+  - [docs/N3-DEBUG-ACCESS.md](docs/N3-DEBUG-ACCESS.md): building, installing and debugging on an N3 over USB.
 - **Radio start**: re-inits the AFE when a warm restart left the stock lock bit set (Spacebug).
 - **Setup D** (Spacebug): adaptive genlock trim, NEON 2:3 upscale for the 540 modes, 5-bin LO canceller.
 - **OSD**: the datalink stays in step with the picture.

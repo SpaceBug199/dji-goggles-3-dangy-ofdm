@@ -1,4 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The Goggles N3 only (TG_TUNE_LAYOUT 2): on the Goggles 3 this file is empty and nothing calls it. */
+#include "../gen/tg_open_ofdm_contract.h"
+#if TG_TUNE_LAYOUT == 2
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
@@ -456,3 +459,4 @@ void avi_rec_stats(avi_rec_stats_t *s) {
     s->on = __atomic_load_n(&R.on, __ATOMIC_RELAXED);
     s->busy = __atomic_load_n(&R.busy, __ATOMIC_ACQUIRE);
 }
+#endif /* TG_TUNE_LAYOUT == 2 */

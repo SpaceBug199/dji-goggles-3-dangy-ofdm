@@ -990,16 +990,21 @@ int s2_radio_start(int two_ant, int auto_fe) {
     uint32_t a3 = (24u << 16) | 1056u;
     if (do_hold) {
         a3 |= ((uint32_t)(uint8_t)(int8_t)g_s2_opts.gain_hold_db) << S2_DEMOD_HOLD_SHIFT;
+#if TG_TUNE_LAYOUT == 2
     } else {
         int top = g_s2_opts.agc_max_db > 0 && g_s2_opts.agc_max_db < 45 ? g_s2_opts.agc_max_db : 0;
-#if TG_TUNE_LAYOUT == 2
         /* With the amplifiers on the noise alone is strong. From 40 dB up the AP takes that for an overload
          * (S2_AGC_OVER_DB) and cuts the gain by 12 dB; the amplifiers give far more than these 6 dB */
         if (g_n3_lna != 0 && (top == 0 || top > 39)) top = 39;
-#endif
         /* the same bits without S2_DEMOD_GAIN_HOLD: the AGC's top (ant4/ images; the others never read them then) */
         if (top) a3 |= ((uint32_t)(uint8_t)(int8_t)top) << S2_DEMOD_HOLD_SHIFT;
     }
+#else
+    } else if (g_s2_opts.agc_max_db > 0 && g_s2_opts.agc_max_db < 45) {
+        /* the same bits without S2_DEMOD_GAIN_HOLD: the AGC's top (ant4/ images; the others never read them then) */
+        a3 |= ((uint32_t)(uint8_t)(int8_t)g_s2_opts.agc_max_db) << S2_DEMOD_HOLD_SHIFT;
+    }
+#endif
     struct s2_usb_rsp rsp;
     if (s2_rpc(g_s2.fd, S2_USB_OP_DEMOD_STREAM, a0, 1u, 0xfffffffeu, a3, &rsp, NULL, 0u) != 0 ||
         rsp.status != 0u) {

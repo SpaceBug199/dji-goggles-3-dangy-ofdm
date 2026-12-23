@@ -44,7 +44,7 @@ static const topic_t TOPICS[] = {
     { "IQ recorder", "test", "No picture: the radio's raw samples (one antenna, 27 MS/s, 8+8 bits, 54 MB/s) go to the SD card "
       "(OpenOFDM/IQ_NNNN.iqp), for range tests with these goggles beside you while you fly on others. BACK or Record stops." },
     { "Recording", NULL, "DJI: small files, 30 fps. Lossless: every picture at the camera's rate (60 fps, 540p90: 90), about 620 MB a "
-      "minute, plays on a computer (tools/cells). Both: the two at once. AVI (N3 only): 30 fps, plays on a computer as it is, 230 MB a minute." },
+      "minute, plays on a computer (tools/cells). Both: the two at once." },
     { "Resume last channel", NULL, "Opens the channel you flew last when the goggles start." },
     { "On signal loss", NULL, "The last picture stays with SIGNAL LOST and the seconds since it while the goggles search; the "
       "picture goes on when it comes back. The search page only after the time set (8 s)." },

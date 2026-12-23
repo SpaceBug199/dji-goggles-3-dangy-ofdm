@@ -80,6 +80,8 @@ cd /d/Projects/FPV/n3/tinkerglass-n3 && ./tg logs --mod=open_ofdm --since=sessio
 
 For code that needs the hardware but no radio or screen, such as a recorder. A small `main()` plus stand-ins for what
 it takes from other files (`view/avi_rec.c` needs `screen_ion`, `screen_frame`, `screen_hold`, `screen_release`).
+`view/avi_rec.c` and its helpers in `view/cells_rec.c` and `view/screen.c` compile only with `TG_TUNE_LAYOUT 2`: use
+`gen/tg_open_ofdm_contract.h` as the zv300 build of step 1 leaves it (the committed one is the Goggles 3's).
 
 ```sh
 CC="/d/Android/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe --target=aarch64-linux-android28"
@@ -136,7 +138,7 @@ Mod code runs in `u:r:dji_services:s0` (the stock UI's domain), started by tinke
 
 ## Video and JPEG encoder hardware
 
-The mod uses the JPEG encoder for **Recording → AVI** (`view/avi_rec.c`). The table comes from file names, library
+The mod uses the JPEG encoder for the AVI recording (`test.txt` `avi=1`, `view/avi_rec.c`). The table comes from file names, library
 strings and device nodes. The H.264 and H.265 encoders have not been run.
 
 | Item | Found |

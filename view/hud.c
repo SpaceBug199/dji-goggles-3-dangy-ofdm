@@ -182,8 +182,10 @@ void hud_params(const hud_in_t *in, const ofdm_settings_t *set, hud_shown_t *sho
             if (in->ant_dbm[a] != 0) settle(&shown->ant_db[a], in->ant_dbm[a], 2);
         for (int a = 0; a < 4; a++) {
             const int below = in->ant_dbm[a ^ 1] == 0 ? 0 : shown->ant_db[a ^ 1] - shown->ant_db[a];
-            out->bars[ROW[a]] = in->ant_snr ? n3_snr_bars(shown->ant_db[a] - N3_NOISE_DBM)   /* its own SNR */
-                              : in->ant_dbm[a] == 0 ? 0 : below <= 5 ? 4 : below <= 10 ? 3 : below <= 16 ? 2 : below <= 24 ? 1 : 0;
+#if TG_TUNE_LAYOUT == 2
+            if (in->ant_snr) { out->bars[ROW[a]] = n3_snr_bars(shown->ant_db[a] - N3_NOISE_DBM); continue; }  /* its own SNR */
+#endif
+            out->bars[ROW[a]] = in->ant_dbm[a] == 0 ? 0 : below <= 5 ? 4 : below <= 10 ? 3 : below <= 16 ? 2 : below <= 24 ? 1 : 0;
         }
         out->all = 1;
         out->all_bars = bars;
