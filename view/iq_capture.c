@@ -892,6 +892,15 @@ static void *iq_writer_thread(void *arg) {
                 rxlen = 0;
                 continue;
             }
+            if (ptype == TGIQ_PKT_HELLO) {
+                tgiq_session_t ses;
+                iq_diag_session(&ses);
+                if (send_pkt(wfd, is_sock, TGIQ_PKT_SESSION, 0, &ses, sizeof ses, ctx->stop_flag) < 0) {
+                    iq_drop_client(ctx, "write failed (session)");
+                    rxlen = 0;
+                    continue;
+                }
+            }
             bw_t0 = now_us();
             bw_bytes0 = 0;
         }

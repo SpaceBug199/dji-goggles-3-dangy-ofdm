@@ -63,6 +63,28 @@ static size_t read_small(const char *path, char *out, size_t cap) {
     return (size_t)n;
 }
 
+/* Which goggles and which power-on session. The serial is hashed: uploads leave the user's hands. */
+void iq_diag_session(tgiq_session_t *out) {
+    memset(out, 0, sizeof *out);
+    const int s = session_id();
+    out->session_no = s > 0 ? (uint32_t)s : 0u;
+    char b[2048];
+    read_small(BLACKBOX "/info/boot_index", b, sizeof b);
+    out->boot_index = (uint32_t)atoi(b);
+    read_small("/proc/cmdline", b, sizeof b);
+    const char *sn = strstr(b, "production_sn=");
+    if (!sn) sn = strstr(b, "board_sn=");
+    uint64_t h = 1469598103934665603ULL; /* FNV-1a 64, salted */
+    const char *salt = "open-ofdm-goggles:";
+    for (const char *c = salt; *c; c++) { h ^= (uint8_t)*c; h *= 1099511628211ULL; }
+    if (sn) {
+        for (const char *c = strchr(sn, '=') + 1; *c && *c != ' ' && *c != '\n'; c++) { h ^= (uint8_t)*c; h *= 1099511628211ULL; }
+    }
+    char hex[17];
+    snprintf(hex, sizeof hex, "%016llx", (unsigned long long)h);
+    memcpy(out->goggles_id, hex, 16);
+}
+
 /* ===================================================================== telemetry */
 
 typedef struct {

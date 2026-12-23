@@ -41,8 +41,17 @@ enum {
     TGIQ_PKT_FILE_BEGIN = 13, /* tgiq_file_begin_t + NUL-terminated relative name, e.g. "flight0313/sdrs/SDRUART-0313-01.log" */
     TGIQ_PKT_FILE_DATA  = 14, /* u32 id + up to 32 KiB of the file, in order */
     TGIQ_PKT_FILE_END   = 15, /* tgiq_file_end_t */
-    TGIQ_PKT_PULL_DONE  = 16  /* tgiq_pull_done_t */
+    TGIQ_PKT_PULL_DONE  = 16, /* tgiq_pull_done_t */
+    TGIQ_PKT_SESSION    = 17  /* Server -> Client right after HELLO: tgiq_session_t, which goggles and which
+                               * power-on session (the /blackbox/flightNNNN the logs belong to) */
 };
+
+typedef struct __attribute__((packed)) {
+    uint32_t session_no;     /* /blackbox/flight_latest, e.g. 313 */
+    uint32_t boot_index;     /* /blackbox/info/boot_index */
+    char     goggles_id[16]; /* 16 hex chars: FNV-1a 64 of the DJI production serial, so the serial stays private */
+    uint32_t reserved[2];
+} tgiq_session_t;
 
 /* tgiq_cmd_pull_t.flags: without any, text logs only (a few MB) */
 #define TGIQ_PULL_RADIO_BIN 0x0001u /* + DJI diag stream and radio-firmware binaries (~200 MB a session) */
@@ -143,6 +152,7 @@ typedef struct __attribute__((packed)) {
 _Static_assert(sizeof(tgiq_pkt_hdr_t) == 12u, "tgiq_pkt_hdr_t must be 12 bytes");
 _Static_assert(sizeof(tgiq_info_t) == 64u, "tgiq_info_t must be 64 bytes");
 _Static_assert(sizeof(tgiq_stat_t) == 64u, "tgiq_stat_t must be 64 bytes");
+_Static_assert(sizeof(tgiq_session_t) == 32u, "tgiq_session_t must be 32 bytes");
 
 int run_iq_capture(int freq_mhz, int band_sel, int gain_db, const char *hook_path,
                    const ofdm_settings_t *set, volatile int *stop_flag);
@@ -165,6 +175,8 @@ void iq_log_write(const char *b, size_t n);
 /* Telemetry thread: while iq_diag_set_clients(n>0), one "tele:" line a second plus new lines of the goggles' logs. */
 void iq_diag_start(void);
 void iq_diag_set_clients(int n);
+
+void iq_diag_session(tgiq_session_t *out);
 
 typedef struct iq_pull iq_pull_t;
 iq_pull_t *iq_pull_begin(uint32_t flags);
