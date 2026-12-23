@@ -10,7 +10,7 @@
 
 The released defaults are the ones that flew best here. "Flown" means a few flights by one pilot with one pair of Goggles 3.
 
-**Goggles N3:** **Engine → DSP** (the default) is the 4-antenna DSP engine under this mod's own radio firmware, with known open faults ([README](../README.md#goggles-n3)), **Recording → Lossless** is not tested (the CPU is 91-96 % busy already), and tests are chosen in `OPENOFDM/test.txt` ([BUILD-N3.md](BUILD-N3.md)).
+**Goggles N3:** **Engine → DSP** (the default) is the 4-antenna DSP engine under this mod's own radio firmware, with known open faults ([README](N3.md)), **Recording → Lossless** is not tested (the CPU is 91-96 % busy already), and tests are chosen in `OPENOFDM/test.txt` ([BUILD-N3.md](BUILD-N3.md)).
 The goggles do not show a mod's help texts: **What do these do?** on the mod's page explains the main settings there.
 
 The first setting, **Settings**, is `Simple` by default and shows only the main ones. `Advanced` shows the rest; a

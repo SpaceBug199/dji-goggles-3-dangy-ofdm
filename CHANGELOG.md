@@ -5,9 +5,21 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 
 ## [v0.2.3] – earlynerd's LNA fix, Goggles N3 (extremely experimental)
 
-> **Goggles N3 support is extremely experimental:** bench-run on a few pairs, never flown, untested in this exact
-> build. Expect freezes, no picture or crashes. Only for testers who send logs.
+> **Goggles N3 support is extremely experimental:** test-flown, but glitchy at times, and this exact build has not
+> run on an N3 yet. Expect freezes, no picture or crashes. Only for testers who send logs.
 
+### Highlights
+
+- **+15 dB reception on the Goggles 3** (earlynerd): the receive amplifiers are really on now. Flown side by side with
+  an HDZero Goggle 2: at 200 mW about as good as the previous version at 1 W.
+- **Goggles N3** (extremely experimental), by DoTheDIY and apoorv.
+- **540p90** with a 90 Hz panel and 90 fps lossless recording; new **Video mode** setting.
+- **On signal loss**: the last picture stays instead of the search page.
+- **Glitch cleanup**: the diagonal stripes of broken blocks are hidden; new option *Hide (cells)*.
+- **DJI's camera view** (double tap) works while OpenOFDM runs; the top bar no longer blinks.
+- **Picture** is in the Simple menu (j4sper, #7).
+
+### Changes
 
 - **IQ recorder** (development, not in the menu): `dev.conf iq_rec=1` is meant to write the radio's raw samples to
   the SD card for range work. It does not record yet: in the 27 MS/s mode it asks for, the radio sends no samples.
@@ -16,7 +28,7 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   writes `tinkerglass-mod.zip` for the Goggles 3 and `tinkerglass-mod-zv300.zip` for the N3; each installs only on
   its own goggles ([BUILD-N3.md](docs/BUILD-N3.md)). On the N3: the 4-antenna DSP engine by default, E3T narrowband
   (540p60) only, the LCD stays at DJI's 60 Hz, OK starts and stops recording (it has no Record button). DJI's camera
-  view by double tap stays Goggles 3 only for now. Alpha: bench-tested on the N3, not flown.
+  view by double tap stays Goggles 3 only for now. Alpha: test-flown on the N3, glitchy at times.
 - **Hide by impossibly coded blocks** for recordings without the receiver's marks: `cells video --hide --odd-rows`
   raises the doubt of every block of a row that has blocks coded as no encoder does (2 such blocks: level 3, 3 or more:
   level 4), so that Hide also replaces the row's other broken blocks. Long range 2 (OFDM_0042) against the HDZero
@@ -60,7 +72,7 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   around it, instead of next to the first data carrier. `dev.conf` `lo_offset=<kHz>` replaces the -92 (never adds to
   it): `lo_offset=0` puts the LO back on the channel. The AP's pilot-phase vote leaves comb place K = -4 (never sent)
   and the places next to the DC out: with `lo_offset=-79` the DC sat there and whole symbols came wrong (bench
-  2026-12-22). Not flown yet.
+  2026-12-22). Flown 2026-12-23: -92 a little better than 0 (6.9 % against 8.5 % of the frames missing, 5 flights).
 - **DSP 4 antennas, +15 dB reception** (earlynerd's 71618ce): the radio chip's L1C now routes the RF GPIO pads
   (0x400050d0 = 0x00010060) so the front-end modules' receive LNAs of banks 1 and 2 are really switched on. Also from
   71618ce: the AP waits at most 250 us for the USB host and drops that chunk instead of stalling for 23 to 60 ms and
@@ -81,7 +93,7 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   (`assets/ap_ofdm4*_lv.bin`, `test.txt s2_level = 0`: without). The N3 picks its AP, CP and RPC images from the
   settings as the Goggles 3 does (`s2_plain = 1`: the plain ones). On the N3 *Keep pictures* (`fly_keep`) is on by
   default and keeps snowy pictures up longer; the Goggles 3 keeps its behaviour, with or without it. The N3's L1C takes
-  a signed LO offset that the AP's DSP NCO takes out again; it stays 0 on the N3. Bench-run on one N3, not flown;
+  a signed LO offset that the AP's DSP NCO takes out again; it stays 0 on the N3. Test-flown on the N3, glitchy at times;
   this build itself has not run on an N3.
 - **Goggles N3, receive amplifiers on, SNR bars, AVI recording** (extremely experimental), by apoorv (#6), all for
   the N3 only: the Goggles 3's radio images, menu and program behave as before.
@@ -107,7 +119,7 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   never complete no longer keep SIGNAL LOST away. The lossless recording never contains the held picture.
 - **REC counter**: with only the lossless recording running, DJI's REC sign counts up again instead of staying at 0:00.
 - Recordings note the engine and radio image; `tools/cells.c` reads old and new files.
-- **540p90** (not flown yet): new menu setting **Video mode** (`Auto`, `720p60`, `1080p30`, `540p90`); a fixed mode is
+- **540p90** (flown by testers): new menu setting **Video mode** (`Auto`, `720p60`, `1080p30`, `540p90`); a fixed mode is
   decoded even before the VTX names it. With `540p90` the panel runs at 90 Hz (dev.conf `panel_90` for Auto). On the N3 the panel stays at its 60 Hz;
   there Video mode acts on the DSP engine only (E3T on the N3 is 540p60).
 - **Lossless recording at 540p90**: all 90 pictures a second (about 550 MB a minute); every record now carries the
@@ -118,6 +130,21 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 - Known: at mid range the picture can break up for 10-25 s where an HDZero goggle stays clean, and it comes back
   slowly. Flown on R5 only.
 
+- **Glitch cleanup: the diagonal stripes are hidden.** Carriers next to the DC hole that come wrong in every symbol at
+  high gain drew diagonal lines of broken blocks 133 px apart. The receiver now learns from the pictures which places in
+  the symbol carry such blocks and marks their cells, so *Hide* replaces them (`dev.conf carrier_marks=0`: off; the log
+  shows `dcx=`). A block or row takes the highest grade of all its cells, not only of the first and last.
+- **Glitch cleanup *Hide (cells)*** (new option): hides by the receiver's per-carrier slicer doubts (DSP 4 antennas).
+- **DSP 4 antennas, weights `Steadier (short)`** (`dev.conf weights`, with or without `+ corrected`): symbols wait 8
+  symbols, weights from every 2nd bank.
+- **Development switches** (dev.conf, off by default): `soft_reacq=1` lets the watchdog search anew without a retune
+  (the radio keeps streaming; the log gives the ms to the next picture); `watch_storm=1` restarts the stream in a
+  restart storm too; `agc_max=43` caps the 4-antenna AGC.
+- **HUD**: the REC time-left line is gone, since DJI's own REC counter runs now.
+- **Camera view**: no home screen behind it, closable from the menu.
+- **Picture in the Simple menu** (j4sper, #7), renamed *Camera shape* → *Camera aspect ratio* (the old value is still
+  read). A saved IQ recorder engine from a 0.2.3-dev menu is read as DSP.
+- **Tools**: a 240 fps optical glass-to-glass latency bench (`tools/g2g_bench`, Spacebug); `tools/gen_tile.py`.
 - **Release builds have no test plan** (`OFDM_TESTMODE` off) and no IQ recorder in the Engine menu. The *Picture*
   help says that Native turns off Early display and Panel at camera rate.
 
