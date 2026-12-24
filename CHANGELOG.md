@@ -6,7 +6,8 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 ## [Unreleased]
 
 - **Picture: Native (1:1)** no longer turns off Early display and Panel at camera rate: the rows' deadlines follow the small
-  picture's place on the panel. Simulated only, not tried on the goggles.
+  picture's place on the panel. Flown on a Goggles 3 at 720p60: no late rows, about 1.5 ms later than fullscreen (before: about
+  15). The other modes are only simulated.
 - **Picture look**: brightness, contrast, saturation, gamma and warmth, with the presets Natural, Vivid, Night and Sun.
   **Push the joystick right over the live picture** to adjust it while you see it, or open the new page **Picture** in
   the channel list, or **Picture and colours** in the mod's settings ([SETTINGS.md](docs/SETTINGS.md#picture-look)). Natural, the default, leaves the picture bit for bit

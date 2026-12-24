@@ -176,7 +176,7 @@
       "default": "16:9 Fullscreen",
       "options": ["16:9 Fullscreen", "Native (1:1)", "Camera aspect ratio"],
       "live": true,
-      "help": "16:9 Fullscreen fills the panel. Native shows each pixel at 1:1, small in the middle, about 2 ms later than fullscreen. Camera aspect ratio keeps 4:3 cameras and 540 modes at 4:3 with black side bars."
+      "help": "16:9 Fullscreen fills the panel. Native shows each pixel at 1:1, small in the middle, 1.5 to 3 ms later than fullscreen. Camera aspect ratio keeps 4:3 cameras and 540 modes at 4:3 with black side bars."
     },
     "look": {
       "type": "enum",
