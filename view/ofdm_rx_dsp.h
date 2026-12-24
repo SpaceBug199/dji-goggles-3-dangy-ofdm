@@ -38,6 +38,13 @@ void              ofdm_dsp_set_doubt(ofdm_frontend_t *fe, int on);
 void              ofdm_dsp_set_upstream(ofdm_frontend_t *fe, int on);
 /* fly_keep: while the picture's place is known (the sequences), drop a picture only for noise or symbols worse than -5 dB */
 void              ofdm_dsp_set_fly_keep(ofdm_frontend_t *fe, int on);
+/* N3 with fly_keep: no new picture for a while (WARN_US). Until three pictures in a row pass the usual rules, one is
+ * dropped only when nearly all of it is noise. Does nothing before the first picture, nor on the Goggles 3 */
+typedef struct {
+    uint32_t begun, damaged, noise, cut;    /* pictures: started; shown that the usual rules drop; all noise; cut off */
+} ofdm_dsp_lost_t;
+void              ofdm_dsp_set_lost(ofdm_frontend_t *fe);
+int               ofdm_dsp_lost(const ofdm_frontend_t *fe, ofdm_dsp_lost_t *out);     /* 1: still so */
 /* The menu's Video mode: 0 Auto, 1 720p60, 2 1080p30, 3 540p90; decoded so until the VTX's status names another */
 void              ofdm_dsp_set_mode(ofdm_frontend_t *fe, int which);
 /* carrier_marks (on unless dev.conf carrier_marks=0): the places in a symbol that come wrong in every symbol are found from

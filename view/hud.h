@@ -21,6 +21,7 @@ typedef struct {
     int ant_dbm[4];         /* each antenna's own signal (estimate, not calibrated); 0: not known */
 #if TG_TUNE_LAYOUT == 2
     int ant_snr;           /* 1: ant_dbm is N3_NOISE_DBM plus the antenna's signal-to-noise ratio (N3, n3_snr.h) */
+    int snr_best;          /* the best antenna's signal over its own noise, dB, measured by the radio (N3); -1: not measured */
 #endif
     int locked;            /* 1 when OFDM locked */
     int video;              /* 1 when receiving live frames */

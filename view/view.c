@@ -471,10 +471,18 @@ static int      g_hud_evm10;
 static int      g_hud_ch_idx = -1;
 #if TG_TUNE_LAYOUT == 2
 static int g_n3_s2_level = 1;    /* the AP images that send each antenna's level, for the HUD; test.txt s2_level = 0: without */
+/* One way back after the picture was lost, for the log line "picture back". All steps: docs/BUILD-N3.md, Weak signal and picture
+ * loss */
+typedef struct {                 /* times in us, 0: not yet */
+    uint64_t since, reset, first_good, first_pic, shown;
+    uint32_t syms, good;
+} n3_back_t;
+static int g_n3_show_lost = 1;   /* picture lost: show damaged ones (ofdm_dsp_set_lost); test.txt show_lost = 0 */
 #endif
 static uint32_t g_hud_ant_pwr[4];
 static int g_hud_ant_dbm[4];       /* each antenna's signal, for its own bars; 0: not sent */
 #if TG_TUNE_LAYOUT == 2
+static int g_hud_snr_best = -1;    /* the best antenna's signal over its own noise, dB, as the radio measures it now; -1: not measured */
 static int g_hud_ant_snr;          /* 1: those are N3_NOISE_DBM plus each antenna's signal-to-noise ratio */
 #endif
 static unsigned g_hud_ants;       /* several antennas at once, a bit each (DSP engine); 0: the one in g_hud_word */
@@ -691,6 +699,7 @@ static void hud_sample(hud_in_t *in) {
     for (int a = 0; a < 4; a++) in->ant_dbm[a] = __atomic_load_n(&g_hud_ant_dbm[a], __ATOMIC_RELAXED);
 #if TG_TUNE_LAYOUT == 2
     in->ant_snr = __atomic_load_n(&g_hud_ant_snr, __ATOMIC_RELAXED);
+    in->snr_best = __atomic_load_n(&g_hud_snr_best, __ATOMIC_RELAXED);
 #endif
     in->locked = locked;
     in->video = locked;
@@ -4218,6 +4227,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
         for (int a = 0; a < 4; a++) __atomic_store_n(&g_hud_ant_dbm[a], 0, __ATOMIC_RELAXED);    /* nothing of the stream before */
 #if TG_TUNE_LAYOUT == 2
         __atomic_store_n(&g_hud_ant_snr, 0, __ATOMIC_RELAXED);
+        __atomic_store_n(&g_hud_snr_best, -1, __ATOMIC_RELAXED);
 #endif
         if (armed.freq != freq_mhz) __atomic_store_n(&g_armed, -1, __ATOMIC_RELAXED);      /* another quad */
         hud_update_state(0u, gain_db, 2, 0, NULL, 0.0, ch_idx);
@@ -4236,6 +4246,9 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
         ofdm_dsp_set_fly_keep(fe, set.fly_keep);
         ofdm_dsp_set_mode(fe, __atomic_load_n(&g_video_mode, __ATOMIC_RELAXED));
         ofdm_dsp_set_carrier_marks(fe, set.carrier_marks);
+#if TG_TUNE_LAYOUT == 2
+        n3_back_t back = { 0 };         /* since the picture was lost, for the log */
+#endif
         int div_restart = 0;
         if (!dead) {
             lctx.fe = fe;
@@ -4325,6 +4338,17 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                 }
 
                 ofdm_dsp_came(fe, s2_radio_came());
+#if TG_TUNE_LAYOUT == 2
+                /* No picture for WARN_US: damaged ones are shown until good ones come again. The times, from the last
+                 * picture on, go into the log then. */
+                const uint64_t lost_now = now_us(), pic_last = __atomic_load_n(&lctx.pic_us, __ATOMIC_ACQUIRE);
+                if (g_n3_show_lost && !back.since && pic_last && lost_now > pic_last + WARN_US && !panel_hides()) {
+                    ofdm_dsp_set_lost(fe);
+                    if (ofdm_dsp_lost(fe, NULL)) {
+                        back = (n3_back_t){ .since = pic_last, .shown = __atomic_load_n(&lctx.shown_frames, __ATOMIC_RELAXED) };
+                    }
+                }
+#endif
                 const uint8_t *dbt = s2_radio_doubts();         /* "Hide (cells)": ap_ofdm4fd2/4sd2 */
                 if ((dbt != NULL) != __atomic_load_n(&g_cells_live, __ATOMIC_RELAXED)) {
                     __atomic_store_n(&g_cells_live, dbt != NULL, __ATOMIC_RELAXED);
@@ -4340,6 +4364,13 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
 #endif
                     bpwr_sum += last_bpwr;
                     not_good += !(pkts[i].flags & S2_OFDM_SYM_FLAG_GOOD);
+#if TG_TUNE_LAYOUT == 2
+                    if (back.since) {
+                        back.syms++;
+                        if (!back.reset && (pkts[i].flags & S2_OFDM_SYM_FLAG_LOCK_RESET)) back.reset = lost_now;
+                        if (pkts[i].flags & S2_OFDM_SYM_FLAG_GOOD) { back.good++; if (!back.first_good) back.first_good = lost_now; }
+                    }
+#endif
                     dsp_flow(&flow, &pkts[i]);
                     uint8_t dq[S2_DOUBT_BYTES];
                     if (dbt) ofdm_dsp_doubt_of(dbt, (unsigned)i, dq);
@@ -4357,6 +4388,21 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
 
                 const uint64_t now = now_us();
                 wd.shown = __atomic_load_n(&lctx.shown_frames, __ATOMIC_RELAXED);
+#if TG_TUNE_LAYOUT == 2
+                if (back.since) {
+                    ofdm_dsp_lost_t lc;
+                    const int still = ofdm_dsp_lost(fe, &lc);
+                    if (!back.first_pic && wd.shown > back.shown) back.first_pic = now;
+                    if (!still) {
+                        fprintf(stderr, "open_ofdm (s2): picture back, ms after the last one: lock reset %u, good symbol %u, "
+                                "picture %u, normal again %u; %u symbols (%u good), pictures begun %u, shown damaged %u, "
+                                "all noise %u, cut off %u\n", rq_ms(back.since, back.reset), rq_ms(back.since, back.first_good),
+                                rq_ms(back.since, back.first_pic), rq_ms(back.since, now), back.syms, back.good, lc.begun,
+                                lc.damaged, lc.noise, lc.cut);
+                        back.since = 0u;
+                    }
+                }
+#endif
                 const int wd_why = wd_on ? dw_tick(&wd, now) : 0;
                 if (rq_time_pic(&rqt, wd.shown)) {
                     if (rqt.how == RQ_SOFT)
@@ -4426,6 +4472,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
 #endif
                     ofdm_dsp_status(fe, &st);
 #if TG_TUNE_LAYOUT == 2
+                    int best = -1;
                     for (int a = 0; a < 4; a++) {
                         if (lv_n[a]) {                  /* about half a second of averaging, in 150 ms steps */
                             const double x = lv_sum[a] / (double)lv_n[a];
@@ -4435,9 +4482,11 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                             lv_n[a] = 0u;
                         }
                         if (lv_seen[a]) lv_dbm[a] = N3_NOISE_DBM + lv_snr[a];
+                        if (lv_seen[a] && (int)lrint(lv_snr[a]) > best) best = (int)lrint(lv_snr[a]);
                         __atomic_store_n(&g_hud_ant_dbm[a], (int)lrint(lv_dbm[a]), __ATOMIC_RELAXED);
                     }
                     __atomic_store_n(&g_hud_ant_snr, 1, __ATOMIC_RELAXED);
+                    __atomic_store_n(&g_hud_snr_best, best, __ATOMIC_RELAXED);
 #endif
                     hud_update_state(hud_level, hud_gain, 2, st.locked, st.mode, st.evm_db, ch_idx);
                     if (st.locked && st.frames) {
@@ -4598,6 +4647,10 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                     "coh=%u/1024 slip=%+d(cnt=%u rev=%u) agc=%u ovr=%u\n",
                     tm.state, tm.gain_a2, tm.rms_a2, tm.peak_a2, tm.gain_a3, tm.rms_a3, tm.peak_a3, tm.nco_hz, tm.cfo_resid_hz,
                     tm.cp_coh_q10, tm.slip_total, tm.slip_count, tm.slip_rev, tm.agc_updates, tm.overruns);
+        if (have_tm && (tm.reserved_d1 & 0x80000000u))      /* s2_relock_counts() */
+            fprintf(stderr, "open_ofdm (s2): search for a weak signal: %u places found, gone there %u, already there %u, "
+                    "carriers %s (each counts to 255)\n", tm.reserved_d1 & 0xffu, (tm.reserved_d1 >> 8) & 0xffu,
+                    (tm.reserved_d1 >> 16) & 0xffu, (tm.reserved_d1 & (1u << 24)) ? "known" : "not known");
         if (lctx.freq_mhz == freq_mhz && !div_restart) break;
     }
     cells_rec_end();
@@ -4806,6 +4859,7 @@ out:
 static int g_n3_s2_dcoc;     /* test.txt s2_dcoc = 1: with the analog DC calibration */
 static int g_n3_s2_dcdiag;   /* test.txt s2_dcdiag = 1: log a DC diagnostic at the start of the channel */
 static int g_n3_s2_trim;     /* test.txt s2_trim = 1: with this goggles' factory gain trims */
+static int g_n3_steadier = -1;  /* test.txt steadier = 0: weights as before (Faster), 1: symbols wait 0.47 ms, 2: 0.31 ms; -1: the settings */
 static int g_n3_s2_plain;    /* test.txt s2_plain = 1: the images without weights that follow, whatever the settings say */
 /* test.txt amt_copy = 1: the factory calibration file onto the SD card, to look up where the N3 keeps its trims. Only read
  * from /cali. It is this goggles' own data: not for the repository or for anyone else */
@@ -4833,6 +4887,14 @@ static int n3_s2_test_keys(void) {
         else if (sscanf(ln, " s2_trim = %d", &v) == 1) g_n3_s2_trim = !!v;
         else if (sscanf(ln, " s2_plain = %d", &v) == 1) g_n3_s2_plain = !!v;
         else if (sscanf(ln, " s2_level = %d", &v) == 1) g_n3_s2_level = !!v;
+        else if (sscanf(ln, " show_lost = %d", &v) == 1) g_n3_show_lost = !!v;
+        else if (sscanf(ln, " steadier = %d", &v) == 1) g_n3_steadier = v < 0 || v > 2 ? -1 : v;
+        else if (sscanf(ln, " relock = %d", &v) == 1) {     /* 0: the radio without its search for a weak signal */
+            s2_stream_opts_t o;
+            s2_radio_get_opts(&o);
+            o.no_relock = !v;
+            s2_radio_set_opts(&o);
+        }
         else if (sscanf(ln, " rf_pins = %d", &v) == 1) s2_radio_set_rf_pins(v);
         else if (sscanf(ln, " adc_dji = %d", &v) == 1) s2_radio_set_adc_dji(v);
         else if (sscanf(ln, " lna = %d", &v) == 1) s2_radio_set_lna(v);
@@ -4871,7 +4933,8 @@ static int n3_s2_live(int freq_mhz, int gain_db, int show_osd, const char *hook_
     s2_radio_set_upstream_cal(1);                    /* for the RC calibration */
     fprintf(stderr, "open_ofdm: N3 DSP engine: analog DC calibration %s, factory trims %s\n",
             g_n3_s2_dcoc ? "on" : "off", g_n3_s2_trim ? "on" : "off");
-    fprintf(stderr, "open_ofdm: N3 DSP engine: weights %s%s (%s, %s, %s)\n", fol ? "follow" : "as upstream",
+    fprintf(stderr, "open_ofdm: N3 DSP engine: weights %s%s (%s, %s, %s)\n", !fol ? "as upstream" :
+            set->steady == 2 ? "follow, symbols wait 0.31 ms for them" : set->steady ? "follow, symbols wait 0.47 ms for them" : "follow",
             doubts ? ", with the slicer's doubts" : "", g_n3_s2_level ? ap_level : name[0], name[1], name[4]);
     cells_rec_meta(-2, OFDM_ENGINE_DSP4, g_n3_s2_level ? ap_level : name[0]);    /* the lossless recording tells what it was received with */
     return run_live_dsp(freq_mhz, OFDM_BAND_WIDE, 1, gain_db, show_osd, &files);
@@ -5057,6 +5120,11 @@ int main(int argc, char **argv) {
     ofdm_settings_read(TG_PATH_CONFIG "/" OFDM_SETTINGS_FILE, &set);
 #if TG_TUNE_LAYOUT == 2
     const int s2_key = n3_s2_test_keys();
+    if (g_n3_steadier >= 0) {
+        set.follow = set.follow_fast = 1;
+        set.follow_fix = 0;
+        set.steady = g_n3_steadier;
+    }
     if (s2_key >= 0 ? s2_key : ofdm_engine_pick(engine, rf_bw != 0, &set) != OFDM_ENGINE_E3T)
         return n3_s2_live(freq_mhz, gain_db, show_osd, hook_path, &set);
 #endif

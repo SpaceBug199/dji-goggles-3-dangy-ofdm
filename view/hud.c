@@ -346,13 +346,17 @@ static void *run(void *arg) {
         /* with DJI's recorder in the setting it is the one that counts: lossless alone is not the recording asked for */
         const int dji_wanted = set.recording == OFDM_REC_DJI || set.recording == OFDM_REC_BOTH, dji = word < 0 || word == REC_WAITS ? -1 : word == REC_RUNS;     /* (waits: for the panel, not stopped) */
         const int rec = set.warnings != WARNINGS_ALL || word < 0 || set.recording == OFDM_REC_OFF ? -1 : dji_wanted && warn_rec(word) >= 0 ? dji : warn_rec(word);
-        const warn_in_t wi = { .level = set.warnings, .locked = in.locked, .evm10 = in.evm_db_x10, .armed = in.armed, .rec_switch = in.rec_switch,
+        const warn_in_t wi = { .level = set.warnings, .locked = in.locked, .evm10 = in.evm_db_x10,
+#if TG_TUNE_LAYOUT == 2
+                               .snr_known = in.snr_best >= 0, .snr = in.snr_best,
+#endif
+                               .armed = in.armed, .rec_switch = in.rec_switch,
                                .rec = rec, .card_mb = card_mb, .batt_pct = in.batt_pct, .batt_charging = in.batt_charging,
                                .lost = in.lost, .held = in.held, .dji = dji, .dji_wanted = dji_wanted,
                                .ll_no_card = cells_rec_no_card(mono_us()) };
         const unsigned w = warn_step(&warn, &wi);
-        if (w != warned) fprintf(stderr, "hud: warnings 0x%02x (evm %.1f, armed %d, switch %d, recorder %d, card %ld MB, battery %d)\n", w,
-                                 wi.evm10 * 0.1, wi.armed, wi.rec_switch, wi.rec, wi.card_mb, wi.batt_pct);
+        if (w != warned) fprintf(stderr, "hud: warnings 0x%02x (evm %.1f, armed %d, switch %d, recorder %d, card %ld MB, battery %d, best antenna %d dB)\n", w,
+                                 wi.evm10 * 0.1, wi.armed, wi.rec_switch, wi.rec, wi.card_mb, wi.batt_pct, wi.snr_known ? wi.snr : -1);
         warned = w;
         char toast[48];
         toast_now(toast, sizeof toast);

@@ -664,6 +664,10 @@ static inline int s2_agc_over_note(struct s2_auto_fe *fe, float evm_avg, int los
     return 1;
 }
 
+#ifdef S2_AP_RELOCK
+static uint32_t g_s2_relock_counts;     /* s2_relock_counts() */
+#endif
+
 static inline void s2_auto_fe_publish_telem(const struct s2_auto_fe *fe,
                                             uint32_t overruns, uint32_t dsp_us, uint32_t chunks_sent)
 {
@@ -700,7 +704,11 @@ static inline void s2_auto_fe_publish_telem(const struct s2_auto_fe *fe,
     tm->cp_build_us  = fe->cp_build_us;
     tm->cp_builds    = fe->cp_builds;
     tm->share_q8     = fe->share_q8;
+#ifdef S2_AP_RELOCK
+    tm->reserved_d1  = g_s2_relock_counts;
+#else
     tm->reserved_d1  = 0u;
+#endif
     cm7_dsb();
 }
 

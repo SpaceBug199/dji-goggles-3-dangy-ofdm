@@ -64,6 +64,7 @@
 #define S2_DEMOD_RSP_SLIP            (1u << 15)
 #define S2_DEMOD_LEVEL               (1u << 26) /* instant pow_avg step recovery + mean-weight rescale */
 #define S2_DEMOD_RSP_LEVEL           (1u << 9)
+#define S2_DEMOD_NO_RELOCK           (1u << 27) /* S2_AP_RELOCK images: without the background search (s2_relock.h) */
 #define S2_DEMOD_GAIN_HOLD           (1u << 28) /* hold RX gain at a3 bits 24..31 (int8 dB), disable AGC */
 #define S2_DEMOD_HOLD_SHIFT          24u
 #define S2_DEMOD_HOLD_MIN            (-33)
@@ -114,7 +115,7 @@ struct s2_ofdm_telem {
     uint32_t cp_build_us;   /* +0x70: latest CP Viterbi+MRC weight build duration (us) */
     uint32_t cp_builds;     /* +0x74: total CP MRC weight builds completed */
     uint32_t share_q8;      /* +0x78: packed 4 x uint8 MRC combining share [0..255] (ANT0..ANT3) */
-    uint32_t reserved_d1;   /* +0x7c: reserved */
+    uint32_t reserved_d1;   /* +0x7c: S2_AP_RELOCK: s2_relock_counts(); else 0 */
 };
 
 _Static_assert(sizeof(struct s2_ofdm_telem) == 128u, "s2_ofdm_telem size");

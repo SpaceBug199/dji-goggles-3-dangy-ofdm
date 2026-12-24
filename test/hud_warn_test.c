@@ -24,6 +24,27 @@ int main(void) {
     in.evm10 = -165; CHECK(run(&s, &in, WARN_ROUNDS_OK - 1) == WARN_SIGNAL && run(&s, &in, 1) == 0);
     in.evm10 = -140; CHECK(run(&s, &in, WARN_ROUNDS_WEAK + 1) == WARN_SIGNAL);
     CHECK(WARN_ROUNDS_WEAK * 200 >= 1000 && WARN_ROUNDS_OK * 200 >= 2000);
+    /* the antennas' signal known (N3): a noisy picture on a strong signal is no weak signal; both bad: warned as before */
+    {
+        warn_t b = { 0 };
+        warn_in_t e = FINE;
+        e.snr_known = 1; e.snr = 18; e.evm10 = -110; CHECK(run(&b, &e, 100) == 0);
+        e.snr = WARN_SNR; CHECK(run(&b, &e, 100) == 0);
+        e.snr = WARN_SNR - 1; CHECK(run(&b, &e, WARN_ROUNDS_WEAK - 1) == 0 && run(&b, &e, 1) == WARN_SIGNAL);
+        e.snr = WARN_SNR_OK - 1; CHECK(run(&b, &e, 100) == WARN_SIGNAL);            /* between: it stays */
+        e.snr = WARN_SNR_OK; CHECK(run(&b, &e, WARN_ROUNDS_OK - 1) == WARN_SIGNAL && run(&b, &e, 1) == 0);
+        e.snr = 0; e.evm10 = -205; CHECK(run(&b, &e, 100) == 0);                    /* the picture is fine: nothing */
+        e.snr = 0; e.evm10 = -70; CHECK(run(&b, &e, 100) == WARN_SIGNAL);           /* 0 dB is a measurement */
+        /* the lock goes: it stays 5 s, not longer; SIGNAL LOST takes its place; it does not come on by that alone */
+        e.locked = 0; CHECK(run(&b, &e, WARN_ROUNDS_OUT) == WARN_SIGNAL && run(&b, &e, 1) == 0 && run(&b, &e, 100) == 0);
+        e.locked = 1; CHECK(run(&b, &e, WARN_ROUNDS_WEAK) == WARN_SIGNAL);
+        for (int i = 0; i < 40; i++) { e.locked = i & 1; CHECK(run(&b, &e, 1) == WARN_SIGNAL); }   /* in and out: no blinking */
+        e.locked = 0; e.lost = 1; CHECK(run(&b, &e, 1) == WARN_LOST);
+        e.lost = 0; CHECK(run(&b, &e, WARN_ROUNDS_BACK) == WARN_LOST && run(&b, &e, 1) == 0);
+        e.locked = 1; CHECK(run(&b, &e, WARN_ROUNDS_WEAK) == WARN_SIGNAL);
+        e.snr_known = 0; e.locked = 0; CHECK(run(&b, &e, 1) == 0);                  /* not measured: as it was */
+        e.locked = 1; e.evm10 = -205; CHECK(run(&b, &e, WARN_ROUNDS_OK) == 0);
+    }
     /* an EVM about the line (the bench, 2 times a second over and under it): WEAK SIGNAL once, not blinking */
     {
         warn_t b = { 0 };

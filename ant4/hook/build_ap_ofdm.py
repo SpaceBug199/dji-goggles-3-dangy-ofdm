@@ -227,14 +227,15 @@ TARGETS = {
 }
 
 
-# The Goggles N3's AP images: each one the N3 can pick, with S2_AP_LEVEL (every antenna's level for the HUD), written
+# The Goggles N3's AP images: each one the N3 can pick, with S2_AP_LEVEL (every antenna's level for the HUD) and
+# S2_AP_RELOCK (a weak signal is found again after a loss, hook/s2/s2_relock.h), written
 # straight to ../assets/ap_ofdm4*_lv.bin. "--target n3level" builds them all. The extra-log images have none: the log
 # uses the same word of the packet.
 N3_LEVEL = {"ap": "4f2", "ap-plain": "4", "ap-doubt": "4fd2", "ap-steady": "4s2", "ap-steady-doubt": "4sd2",
             "ap-refine": "4h2", "ap-steady-refine": "4sh2", "ap-steady8": "4s8", "ap-steady8-refine": "4s8h"}
 for _base, _name in N3_LEVEL.items():
     TARGETS[_base + "-n3level"] = dict(TARGETS[_base], out=REPO.parent / "assets" / f"ap_ofdm{_name}_lv.bin",
-                                       defs=[*TARGETS[_base].get("defs", []), "-DS2_AP_LEVEL=1"])
+                                       defs=[*TARGETS[_base].get("defs", []), "-DS2_AP_LEVEL=1", "-DS2_AP_RELOCK=1"])
 
 
 def find_ndk() -> Path | None:
