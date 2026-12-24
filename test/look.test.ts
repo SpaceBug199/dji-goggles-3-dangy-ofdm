@@ -15,15 +15,15 @@ const MOD = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BIN = tmpDir("tg-ofdm-look-");
 
 before(() => {
-  execFileSync("cc", [
-    "-O2", "-ffast-math", "-Wall", "-Wextra", "-std=gnu11", "-D_GNU_SOURCE", "-I", join(MOD, "view"), "-I", join(MOD, "gen"),
-    "-o", join(BIN, "look_test"), join(MOD, "test/look_test.c"),
+  for (const n3 of [0, 1]) execFileSync("cc", [
+    "-O2", "-ffast-math", "-Wall", "-Wextra", "-std=gnu11", "-D_GNU_SOURCE", `-DLOOK_N3=${n3}`, "-I", join(MOD, "view"), "-I", join(MOD, "gen"),
+    "-o", join(BIN, `look_test${n3}`), join(MOD, "test/look_test.c"),
     ...["settings.c", "ofdm_blocks.c", "ofdm_tables.c", "upscale.c", "ofdm_conceal.c"].map((f) => join(MOD, "view", f)), "-lm", "-lpthread",
   ], { stdio: "inherit" });
 });
 after(() => rmSync(BIN, { recursive: true, force: true }));
 
-test("a look changes a picture as its table says, on every way, and Natural not at all", () => {
-  const r = spawnSync(join(BIN, "look_test"), { cwd: MOD, encoding: "utf8", timeout: 60_000 });
+for (const n3 of [0, 1]) test(`a look changes a picture as its table says, on every way (${n3 ? "Goggles N3" : "Goggles 3: Natural not at all"})`, () => {
+  const r = spawnSync(join(BIN, `look_test${n3}`), { cwd: MOD, encoding: "utf8", timeout: 60_000 });
   assert.equal(r.status, 0, `the C test failed:\n${r.stdout ?? ""}${r.stderr ?? ""}`);
 });
