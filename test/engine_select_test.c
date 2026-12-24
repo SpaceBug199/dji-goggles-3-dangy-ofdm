@@ -78,7 +78,7 @@ int main(void) {
     /* the panel at 90 Hz for 540p90: off as released, and only dev.conf turns it on */
     CHECK(!with("").panel_90 && !with("panel_90=1\n").panel_90 && dev("panel_90=1\n").panel_90 && !dev("panel_90=0\n").panel_90);
     /* the panel's clock follows the camera: the same */
-    CHECK(!with("").panel_follow && with("panel_follow=1\n").panel_follow && !with("panel_follow=0\n").panel_follow);
+    CHECK(with("").panel_follow && with("panel_follow=1\n").panel_follow && !with("panel_follow=0\n").panel_follow);
     CHECK(!both("panel_follow=0\n", "panel_follow=1\n").panel_follow && both("panel_follow=1\n", "panel_follow=0\n").panel_follow);   /* the menu's alone */
     s = both("testmode=1\n", "");           CHECK(!s.testmode);
     /* the raw switches of before, in dev.conf: they replace the default Faster */

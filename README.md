@@ -12,6 +12,26 @@
 > [!CAUTION]
 > **Experimental. Do not rely on it for flying.** The picture can break up, freeze or disappear at any time. No warranty.
 
+## This fork: the latency no longer creeps up
+
+This is [koorya](https://github.com/koorya)'s fork of [fpvdangy/dji-goggles-3-dangy-ofdm](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm). It adds one thing for the **Goggles 3**: **Panel follows the camera**, on by default.
+
+- **The problem:** *Panel at camera rate* sets the panel to the camera's 60 Hz once, about 7 millionths too slow. Every picture then waits a little longer than the one before: **+0.41 ms a minute**. After about 35 minutes the panel slips by a whole refresh, with pictures repeated and skipped for about 2 minutes, and it starts again.
+- **The fix:** the panel's pixel clock is corrected all the time while it runs, by a few millionths, with no black picture. The idea comes from the [Analog mod](https://github.com/tinkerglass-org/tinkerglass-mod-analog).
+- **The result:** 55 minutes at **3.6 to 3.8 ms** from USB to the panel's refresh, one repeated picture.
+
+<img src="media/results/panel-follow.png" alt="Delay from USB to the panel's refresh over time. Without the fix it rises from 3.8 to 18.4 ms in 36 minutes and then slips; with it, it stays at 3.6 ms for 55 minutes" width="720">
+
+| Goggles 3, 720p60, one run each | Without | With |
+|---|---|---|
+| Creep | +0.41 ms a minute | none (below 0.001 ms a minute) |
+| USB to panel, highest | 18.4 ms | 3.8 ms |
+| Length of the run | 38 min | 55 min |
+
+These numbers are one part of the latency, from the goggles' own log on one pair of goggles, on the bench. Not measured with a camera yet, **not flown**. The first 30 seconds, while the panel is being set, are left out. The creep itself was also seen [from outside in v0.2.2](https://lab.kdf.kz/tinkerglass/open_ofdm/0.2.2/sweep/).
+
+**Get it:** `tinkerglass-mod.zip` from [this fork's releases](https://github.com/koorya/dji-goggles-3-dangy-ofdm/releases). In the [tinkerglass app](https://dev.tinkerglass.org/app/) turn on Developer mode, tick *Show and install untrusted mods* and use **Add Mod from ZIP file**. The catalog has the original mod, without this. To turn it off: **Settings → Advanced → Panel follows the camera**, then leave the picture with BACK and open the channel again. How it works: [TECHNICAL.md](docs/TECHNICAL.md#the-panels-clock-viewgenlockh-viewtrimc).
+
 ## What's new in v0.2.3
 
 - **+15 dB reception on the Goggles 3** (earlynerd): the receive amplifiers are really on now. Flown side by side with an HDZero Goggle 2: at 200 mW about as good as the previous version at 1 W.

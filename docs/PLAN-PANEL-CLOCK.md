@@ -1,7 +1,7 @@
 # Plan: the panel's clock follows the camera
 
-Status 2026-12-25, branch `panel-clock-follow`: steps A to D are done. E: ran for some minutes on Goggles 3, slack within 0.1 ms;
-the 45-minute measurement is open. `panel_follow` is a setting of the menu since, not of `dev.conf` as written below.
+Status 2026-12-25, branch `panel-clock-follow`: steps A to D are done. E: 55 minutes on Goggles 3 by the goggles' log, no creep;
+the measurement with a camera, the recorder and the front camera are open. On by default in the fork koorya/dji-goggles-3-dangy-ofdm. `panel_follow` is a setting of the menu since, not of `dev.conf` as written below.
 
 ## The problem
 

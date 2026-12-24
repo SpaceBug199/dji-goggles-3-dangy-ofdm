@@ -225,7 +225,7 @@ millionths longer than the camera's picture. Nothing corrects the rest: in v0.2.
 about 35 minutes pictures were repeated and skipped for 2.3 minutes. Setting the panel again makes it black, so that is not done
 in flight.
 
-**How it follows** (setting *Panel follows the camera*, `panel_follow`, off by default; from the Analog mod). Bench tested for some minutes on Goggles 3 (2026-12-25: the sync stood within 0.1 ms, where it crept by 2.8 ms before), not flown.
+**How it follows** (setting *Panel follows the camera*, `panel_follow`, on by default; from the Analog mod). Bench tested on one Goggles 3 (2026-12-25, 55 minutes: from USB to the panel's refresh 3.6 to 3.8 ms all the time and one repeated picture; without it 0.41 ms more every minute, up to 18.4 ms, then a slip), not flown.
 The pixel clock is `media0_pll / 10`, and the 24-bit fraction of that PLL can be written while it runs. Every 50 ms
 `gl_follow()` says how much faster or slower the clock has to be: the difference between the panel's timing and the camera's
 rate, a slowly learnt rest, and a pull that takes the sync to where it is wanted. At most 250 millionths from the clock's own
