@@ -5,6 +5,22 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 
 ## [Unreleased]
 
+### Menu and recordings
+
+- **Recordings** in the channel list and on the mod's page (Goggles 3) takes the place of *Convert*: the lossless
+  recordings on the card with small pictures, the one in focus moving beside the list. **Watch** plays it in the goggles
+  with its OSD: pause, picture by picture, 5 s back and on, 1/4 to 4 times the speed. **Export MP4** and **Delete** are
+  there too. Only `.cells` recordings are listed, not MP4 or DJI's files. Tried on the Goggles 3 with sample recordings:
+  720p60 plays at full speed (3 of 1287 pictures left out). N3: not tried, shown only with `convert=1` in `dev.conf`.
+- **One look for all pages**: channel list, Picture, OSD, Recordings, the explanations, the questions, and the pages the
+  viewer shows while it waits for a picture or records IQ (`src/kit.h`, `view/page.c`).
+- **From OpenOFDM to Analog**: when an Analog channel is chosen, OpenOFDM closes and leaves it the radio. Tried on the
+  Goggles 3 without a transmitter; not during a scan or an IQ recording.
+- The IQ recorder says *SD card in use*, *No SD card* or *SD card full* instead of *Ready* when it cannot record.
+- Closing a page with OK no longer opens DJI's menu behind it, and a scan's end no longer flickers.
+
+### Picture, OSD and converter
+
 - **Picture: Native (1:1)** no longer turns off Early display and Panel at camera rate: the rows' deadlines follow the small
   picture's place on the panel. Flown on a Goggles 3 at 720p60: no late rows, about 1.5 ms later than fullscreen (before: about
   15). The other modes are only simulated.
@@ -36,8 +52,8 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   keep all of it.
 - The characters of a font are made ready by a thread of their own, no longer by the picture's.
 
-- **Lossless recordings to a video on the goggles** (Goggles 3): **Convert** in the channel list, the last recording
-  first, with progress and stop. It makes an MP4 with the goggles' own H.264 encoder, or a Motion JPEG `.mov` if that
+- **Lossless recordings to a video on the goggles** (Goggles 3): **Export MP4** under **Recordings** in the channel
+  list, with progress and stop. It makes an MP4 with the goggles' own H.264 encoder, or a Motion JPEG `.mov` if that
   cannot be had, and draws the OSD in as the OSD page sets it. The recording stays. The encoder was tried on the goggles
   with test pictures, about real time; two real recordings were converted there too ([CONVERT.md](docs/CONVERT.md)).
   Without a card the page says why: with a USB cable to a computer the card is the computer's until it is unplugged.

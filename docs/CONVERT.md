@@ -11,7 +11,7 @@ makes the pixels square, encodes, and writes the video next to the recording. Th
 
 ## Try it
 
-**Apps → OpenOFDM → Convert**, below OSD. The last recording is on top; OK converts it, BACK stops. On the N3 run the
+**Apps → OpenOFDM → Recordings**, below OSD. The last recording is on top; RIGHT, then **Export MP4** converts it, BACK stops. On the N3 run the
 [probe](#the-probe) first, then put `convert=1` into [`dev.conf`](SETTINGS.md#development-devconf). `convert=0` hides it.
 
 | `convert=` | Makes | With |

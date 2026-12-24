@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * recordings.c — the lossless recordings on the card: a list with small pictures, the one in focus moving beside it. OK
- * watches it ("open_ofdm_view play", view/play.c); at the right also "Make MP4" ("open_ofdm_view convert",
+ * watches it ("open_ofdm_view play", view/play.c); at the right also "Export MP4" ("open_ofdm_view convert",
  * view/convert_run.h; BACK stops it) and "Delete".
  *
  * In the channel list on the Goggles 3, and on the mod's page. On the N3, where neither the video encoder nor the player
- * was tried yet, only with convert= in data/open_ofdm/dev.conf (docs/RECORDINGS.md).
+ * was tried yet, only with convert= in data/open_ofdm/dev.conf (docs/CONVERT.md).
  *   --from-channels    BACK goes back to the channel list
  *   --at 6             back from the player, on this one; --unplayable 6: which could not show it
  *   --bar 6            the player's controls, a popup over its picture (view/play.h says what the two tell each other)

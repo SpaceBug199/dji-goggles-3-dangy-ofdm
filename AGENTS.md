@@ -47,7 +47,8 @@ For the N3 follow [docs/BUILD-N3.md](docs/BUILD-N3.md) instead. Before working o
 | `src/channels.c`, `src/pages.h` | the channel list app (**Apps → OpenOFDM**); its side menu's pages are one line each in `SIDE[]` |
 | `src/picture.c`, `view/look.h` | brightness, contrast, colour: the page *Picture* and the bar over the live picture; what they do to the pixels |
 | `src/osd_page.c`, `view/osd_*` | the OSD: the page *OSD*; fonts, `osd.conf`, hidden elements, drawing (`osd_skin.c` makes it ready beside the picture's thread) |
-| `src/convert.c` | the app that converts a lossless recording to a video (`view/convert_run.c`, `cells_convert.c`, `venc*.c`); behind `dev.conf convert=`, see `docs/CONVERT.md` |
+| `src/kit.h`, `view/page.c` | how the pages look: colours, rows, keys, questions; the same for the pages on the video plane |
+| `src/recordings.c`, `view/play.c` | the page *Recordings*: list, player, delete, and the export to a video (`view/convert_run.c`, `cells_convert.c`, `venc*.c`); behind `dev.conf convert=`, see `docs/CONVERT.md` |
 | `view/` | `open_ofdm_view`: OFDM receiver (E3T engine), DSP engine client, video decode, OSD, HUD, recording of cells |
 | `hook/` | images for the radio chip (Sparrow2): raw-IQ hook (E3T), 2-antenna DSP engine (`ap_ofdm.c`, `cp_ofdm.c`, `s2/`), `l1c/` |
 | `dsp/` | Python assembler, simulator and builder of the CEVA-XC DSP images (`dsp_boot.bin`, `dsp_rpc*.bin`) |
