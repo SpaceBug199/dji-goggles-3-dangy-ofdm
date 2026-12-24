@@ -21,6 +21,7 @@
 #include "ofdm_conceal.h"
 #include "ofdm_datalink.h"
 #include "ofdm_mode.h"
+#include "look.h"
 #include "upscale.h"
 
 #define PIC_SLOTS   4
@@ -207,6 +208,7 @@ typedef struct {
     ofdm_hide_t    *hide;                       /* what is hidden with what was shown before; NULL: nothing */
     ofdm_conceal_t *conceal;                    /* replaces single broken blocks; NULL: not */
     int             marks;                      /* with conceal: what the cells are marked with, OFDM_CONCEAL_* */
+    const look_t   *look;                       /* brightness, colour ...; NULL or not on: the picture as it came */
     const pic_hw_t *hw;                         /* for the next picture; NULL: none. Only with fill and without a helper */
     pic_slot_t     *s;
     uint8_t        *y, *uv;
@@ -258,6 +260,7 @@ static inline int pic_job_strips(pic_job_t *j) {
     const size_t rc = ofdm_mode_row_cells(m);
     const int lh = band_lines(m), n = hw->strips;
     const uint64_t c0 = ps_clock_us(CLOCK_THREAD_CPUTIME_ID);
+    const look_t *const look = j->look && j->look->on ? j->look : NULL;
     int from = 0, was_over = 1;                         /* OSD on the row before: that one is not touched again */
     for (int k = 0; k < n; k++) {
         const int to = m->rows * (k + 1) / n;
@@ -270,6 +273,8 @@ static inline int pic_job_strips(pic_job_t *j) {
             if (j->conceal)                                 /* the unit's source is plain memory: read and mended in place */
                 ofdm_conceal_row(j->conceal, s->cells + (size_t)r * rc, nc, r, hw->y + (size_t)(8 * r) * (size_t)hw->stride,
                                  hw->uv + (size_t)(4 * r) * (size_t)hw->stride, hw->stride);
+            if (look) look_rows(look, hw->y + (size_t)(8 * r) * (size_t)hw->stride, hw->uv + (size_t)(4 * r) * (size_t)hw->stride,
+                                hw->stride, m->w, 8);
         }
         const int o = was_over ? 0 : PIC_OVER;
         if (hw->run(hw->ctx, m->w, 8 * from - o, 8 * to, j->fill, lh * from - o * lh / 8, lh * to)) break;
@@ -290,6 +295,7 @@ static inline void pic_job_rows(pic_job_t *j, int helper) {
     pic_slot_t *s = j->s;
     const ofdm_mode_t *m = s->mode;
     const size_t rc = ofdm_mode_row_cells(m);
+    const look_t *const look = j->look && j->look->on ? j->look : NULL;     /* after conceal, before the stretch and the OSD */
     const int lim = helper ? m->rows - PS_TAIL : m->rows;
     const uint64_t c0 = ps_clock_us(CLOCK_THREAD_CPUTIME_ID);
     for (;;) {
@@ -304,11 +310,12 @@ static inline void pic_job_rows(pic_job_t *j, int helper) {
         const size_t nc = pic_row_cells(s, v, r, rc);
         if (!j->fill) {
             uint8_t *const py = j->y + (size_t)(r * 8) * (size_t)j->stride, *const puv = j->uv + (size_t)(r * 4) * (size_t)j->stride;
-            if (!j->conceal) {
+            if (!j->conceal && !look) {
                 ofdm_decode_row_nv12_hide(m, s->cells + at, nc, r, r, j->y, j->uv, j->stride, j->hide);
-            } else {                                        /* it reads what was drawn: not from the slow screen */
+            } else {                                        /* they read what was drawn: not from the slow screen */
                 ofdm_decode_row_nv12_hide(m, s->cells + at, nc, r, 0, by, buv, BAND_STRIDE, j->hide);
-                ofdm_conceal_row(j->conceal, s->cells + at, nc, r, by, buv, BAND_STRIDE);
+                if (j->conceal) ofdm_conceal_row(j->conceal, s->cells + at, nc, r, by, buv, BAND_STRIDE);
+                if (look) look_rows(look, by, buv, BAND_STRIDE, m->w, 8);
                 for (int i = 0; i < 8; i++) memcpy(py + (size_t)i * (size_t)j->stride, by + i * BAND_STRIDE, (size_t)m->w);
                 for (int i = 0; i < 4; i++) memcpy(puv + (size_t)i * (size_t)j->stride, buv + i * BAND_STRIDE, (size_t)m->w);
             }
@@ -319,6 +326,7 @@ static inline void pic_job_rows(pic_job_t *j, int helper) {
         const int lh = band_lines(m), dw = j->fill;
         ofdm_decode_row_nv12_hide(m, s->cells + at, nc, r, 0, by, buv, BAND_STRIDE, j->hide);
         if (j->conceal) ofdm_conceal_row(j->conceal, s->cells + at, nc, r, by, buv, BAND_STRIDE);
+        if (look) look_rows(look, by, buv, BAND_STRIDE, m->w, 8);
         uint8_t *dy = j->y + (size_t)(r * lh) * (size_t)j->stride, *duv = j->uv + (size_t)(r * lh / 2) * (size_t)j->stride;
         if (pic_row_over(j, r, lh, by, BAND_STRIDE)) {
             nv12_upscale_planes(NULL, BAND_STRIDE, m->w, 8, NULL, j->stride, dw, lh, buv, duv);

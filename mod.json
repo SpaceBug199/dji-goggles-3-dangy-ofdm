@@ -24,6 +24,7 @@
     "restarts the goggles' radio in RAM with a receive-only hook or demodulator while OpenOFDM is active, and restores DJI's firmware on exit",
     "streams IQ samples or demodulated symbols over USB and decodes OFDM digital FPV video (720p60, 540p60, 540p90, 1080p30) with MSP DisplayPort OSD, using up to 4 antennas",
     "draws the video on the VIDEO0 plane and a reception HUD on core.display's overlay card",
+    "takes the joystick pushed right over its picture for a bar of picture settings",
     "hides stock link messages, keeps the goggles awake and caches background-clip polls while running",
     "records with the goggles' recorder, losslessly, or both, by the Record button, a radio switch (Betaflight AUX value in the OSD) or at the first picture",
     "opens the last channel after power-on (can be turned off)",
@@ -33,7 +34,7 @@
   "build": {
     "preload": { "src": ["src/entry.c", "src/clip_poll.c", "src/stock_ui.c", "src/aircraft.c", "src/record.c", "src/rec_times.c", "src/movtime.c", "src/see_through.c"] },
     "bins": {
-      "channels": { "src": ["src/channels.c"], "use": ["ui"] },
+      "channels": { "src": ["src/channels.c", "src/picture.c"], "libs": ["m"], "use": ["ui"] },
       "explain": { "src": ["src/explain.c"], "use": ["ui"] },
       "open_ofdm_view": { "src": ["view/*.c"], "libs": ["dl", "m"], "cflags": ["-O3", "-ffast-math", "-mcpu=cortex-a55+fp16+dotprod", "-fno-math-errno", "-fno-trapping-math"] }
     },
@@ -176,6 +177,14 @@
       "live": true,
       "help": "16:9 Fullscreen fills the panel. Native shows each pixel at 1:1, but turns off Early display and Panel at camera rate (more latency, 2-2-1 judder). Camera aspect ratio keeps 4:3 cameras and 540 modes at 4:3 with black side bars."
     },
+    "look": {
+      "type": "enum",
+      "label": "Picture look",
+      "default": "Natural",
+      "options": ["Natural", "Vivid", "Night", "Sun", "Custom"],
+      "live": true,
+      "help": "Brightness, contrast, colour, gamma. Custom is set in Channels > Picture, or over the picture: joystick right."
+    },
     "early": {
       "type": "bool",
       "label": "Early display",
@@ -271,11 +280,19 @@
       "icon": "assets/icon.rgba"
     },
     {
+      "label": "Picture and colours",
+      "subtitle": "Brightness, contrast, saturation, gamma, warmth",
+      "run": "channels",
+      "args": ["--picture-page"],
+      "kind": "app",
+      "priority": 211
+    },
+    {
       "label": "What do these do?",
       "subtitle": "The main settings explained",
       "run": "explain",
       "kind": "app",
-      "priority": 211
+      "priority": 212
     }
   ],
   "home": {

@@ -25,6 +25,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)                     # the mod's folder: view/ and tools/
 EXE = os.path.join(HERE, "cells.exe" if os.name == "nt" else "cells")
 SOURCES = ["tools/cells.c", "view/ofdm_blocks.c", "view/ofdm_tables.c", "view/ofdm_conceal.c"]
+HEADERS = ["view/look.h"]                        # newer than the converter: it is built again
+LOOK_VALUES = (("brightness", -40, 40), ("contrast", 50, 150), ("saturation", 0, 200), ("gamma", 60, 160), ("warmth", -10, 10))  # view/look.h
 PART = re.compile(r"^(OFDM_\d+)(?:_(\d+))?\.cells$", re.I)
 
 
@@ -38,7 +40,7 @@ def converter():
     for c in (EXE, shutil.which("cells")):
         if c and os.path.isfile(c) and os.access(c, os.X_OK):
             if not os.path.isfile(os.path.join(ROOT, SOURCES[0])) or os.path.getmtime(c) >= max(
-                    os.path.getmtime(os.path.join(ROOT, s)) for s in SOURCES if os.path.isfile(os.path.join(ROOT, s))):
+                    os.path.getmtime(os.path.join(ROOT, s)) for s in SOURCES + HEADERS if os.path.isfile(os.path.join(ROOT, s))):
                 return c
     if not all(os.path.isfile(os.path.join(ROOT, s)) for s in SOURCES):
         die("tools/cells.c and view/ are missing: run this script from a full copy of the mod (git clone or the source zip)")
@@ -81,6 +83,15 @@ def about_seconds(parts, mb):
     return mb * 1e6 / first[0] * first[1] if first else mb / 620 * 60
 
 
+def look_args(o):
+    """The converter's options for the picture's look; none for the picture as received."""
+    args = ["--look", o.look] if o.look != "natural" else []
+    for name, _, _ in LOOK_VALUES:
+        if getattr(o, name) is not None:
+            args += ["--" + name, str(getattr(o, name))]
+    return args
+
+
 def card_folders():
     """OpenOFDM folders on mounted cards and drives."""
     pats = ["/Volumes/*/OpenOFDM", "/media/*/*/OpenOFDM", "/media/*/OpenOFDM", "/run/media/*/*/OpenOFDM", "/mnt/*/OpenOFDM"]
@@ -117,10 +128,18 @@ def main():
     a.add_argument("--no-osd", action="store_true", help="without the flight controller's OSD (default: drawn in, as in the goggles)")
     a.add_argument("--raw", action="store_true", help="broken blocks as received, not hidden (for comparing reception)")
     a.add_argument("--native", action="store_true", help="the picture's own pixels (720p60: 960x720, 540p: 720x536) instead of 16:9")
+    a.add_argument("--look", choices=["natural", "vivid", "night", "sun"], default="natural",
+                   help="the goggles' Picture look; recordings are always as received (default natural: left so)")
+    for name, lo, hi in LOOK_VALUES:
+        a.add_argument("--" + name, type=int, metavar="N", help="%d..%d, as the goggles' Custom look; over --look" % (lo, hi))
     a.add_argument("--small", action="store_true", help="smaller files for sharing (crf 23 instead of 16)")
     a.add_argument("--force", action="store_true", help="make videos again that exist already")
     a.add_argument("--list", action="store_true", help="only list the recordings found")
     o = a.parse_args()
+    for name, lo, hi in LOOK_VALUES:
+        v = getattr(o, name)
+        if v is not None and not lo <= v <= hi:
+            a.error("--%s: %d..%d" % (name, lo, hi))
 
     paths = o.paths or card_folders()
     if not paths:
@@ -147,6 +166,7 @@ def main():
         cmd += [] if o.no_osd else ["--osd"]
         cmd += [] if o.raw else ["--hide"]
         cmd += ["--native"] if o.native else []
+        cmd += look_args(o)
         cmd += ["-o", out + ".part.mp4"] + parts
         print("%s -> %s ..." % (name, out), flush=True)
         r = subprocess.run(cmd)

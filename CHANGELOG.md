@@ -3,6 +3,16 @@
 All notable changes to OpenOFDM. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions marked `-experimental` are test builds: fly them only where losing the picture is safe.
 
+## [Unreleased]
+
+- **Picture look**: brightness, contrast, saturation, gamma and warmth, with the presets Natural, Vivid, Night and Sun.
+  **Push the joystick right over the live picture** to adjust it while you see it, or open the new page **Picture** in
+  the channel list, or **Picture and colours** in the mod's settings ([SETTINGS.md](docs/SETTINGS.md#picture-look)). Natural, the default, leaves the picture bit for bit
+  as it was. The OSD is not tinted. Lossless recordings stay as received; `cells2video.py` and `cells video` have
+  `--look` and the single values. Tested on the computer, **not run on the goggles yet**.
+- While OpenOFDM shows its picture, joystick right is this bar's and no longer opens DJI's menu; OK still does (Goggles 3).
+- The channel list's side menu can hold more pages: one line each in `SIDE[]` (`channels.c`, `pages.h`).
+
 ## [v0.2.3] – earlynerd's LNA fix, Goggles N3 (extremely experimental)
 
 > **Goggles N3 support is extremely experimental:** test-flown, but glitchy at times, and this exact build has not

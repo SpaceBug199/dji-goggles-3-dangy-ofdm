@@ -43,6 +43,11 @@ def main():
         p = os.path.join(d, 'junk.cells')
         with open(p, 'wb') as f:
             f.write(b'x' * 4096)
+        class Look:
+            look, brightness, contrast, saturation, gamma, warmth = 'natural', None, None, None, None, None
+        assert cv.look_args(Look) == []                         # as received
+        Look.look, Look.warmth, Look.brightness = 'vivid', 0, -4
+        assert cv.look_args(Look) == ['--look', 'vivid', '--brightness', '-4', '--warmth', '0']
         assert cv.first_picture(p) is None and abs(cv.about_seconds([p], 620) - 60) < 1e-9
     print('cells2video ok')
 

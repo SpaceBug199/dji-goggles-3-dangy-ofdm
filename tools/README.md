@@ -16,7 +16,7 @@ python3 tools/cells2video.py /Volumes/SDCARD -o ~/Movies/fpv --small
 python3 tools/cells2video.py OFDM_0007.cells         # single files work too
 ```
 
-Needs only Python 3.8+, `ffmpeg` and, once, a C compiler: it builds [`cells`](#cellsc-a-lossless-recording-to-video) next to itself. Every recording becomes one MP4 at the camera's rate (60 fps; 90 fps for 540p90, 30 for 1080p30), 1280x720 (540p: 952x536), with the OSD drawn in and broken blocks hidden as the goggles show them; a recording split into parts (`OFDM_0001.cells`, `OFDM_0001_2.cells`) becomes one video. Videos that exist already are skipped (`--force`).
+Needs only Python 3.8+, `ffmpeg` and, once, a C compiler: it builds [`cells`](#cellsc-a-lossless-recording-to-video) next to itself. Every recording becomes one MP4 at the camera's rate (60 fps; 90 fps for 540p90, 30 for 1080p30), 1280x720 (540p: 952x536), with the OSD drawn in and broken blocks hidden as the goggles show them; a recording split into parts (`OFDM_0001.cells`, `OFDM_0001_2.cells`) becomes one video. Videos that exist already are skipped (`--force`). `--look vivid` (`night`, `sun`) gives the video one of the goggles' [Picture looks](../docs/SETTINGS.md#picture-look), `--brightness`, `--contrast`, `--saturation`, `--gamma` and `--warmth` single values; without them it is as received, whatever look the goggles had.
 
 | Option | |
 |---|---|
@@ -95,7 +95,7 @@ With the setting **Lossless recording** the goggles write the received picture d
 ```bash
 cc -O3 -D_GNU_SOURCE -Iview -o cells tools/cells.c view/ofdm_blocks.c view/ofdm_tables.c view/ofdm_conceal.c -lm
 ./cells info OFDM_0001.cells
-./cells video -o flight.mp4 OFDM_0001.cells          # --osd draws the OSD, --native keeps 960x720 (540p: 720x536), --hide / --hide-rows as the setting
+./cells video -o flight.mp4 OFDM_0001.cells          # --osd draws the OSD, --native keeps 960x720 (540p: 720x536), --hide / --hide-rows as the setting, --look vivid as Picture look
 ```
 
 A long recording has several files (`OFDM_0001.cells`, `OFDM_0001_2.cells`, ...): give them all, in order. `info` tells pictures the radio lost from pictures the card was too slow for. A file that was cut off by a pulled battery plays up to there. There is no sound.
