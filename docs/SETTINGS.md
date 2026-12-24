@@ -30,6 +30,7 @@ setting that belongs to one engine only is shown with that engine. A hidden sett
 | **On signal loss** | `Last picture 8 s` | When the picture is lost, the last one stays on the screen with SIGNAL LOST and the seconds since it in the HUD, while the receiver searches behind it; a new picture simply goes on. Only after the time chosen does the search page come (channel, RADIO -> SIGNAL -> LOCK -> PICTURE). `Search page at once`: as before, the search page after 1.5 s. `Last picture always`: it never comes by itself | Not flown yet |
 | **Video mode** | `Auto` | `Auto`: the mode the VTX names. `720p60`, `1080p30`, `540p90`: decoded so even before the VTX names it; if it names another, that one counts. `540p90` also runs the panel at 90 Hz (Goggles 3; the N3's LCD stays at 60 Hz). 540p90 needs a 90 fps VTX and camera | 540p90 not flown, simulated |
 | **Picture** | `16:9 Fullscreen` | Fill the screen, show the original pixels with `Native (1:1)`, or preserve the picture proportions with `Camera aspect ratio` | 16:9 flown |
+| **Picture look** | `Natural` | Brightness, contrast and colour: `Natural` as received, `Vivid`, `Night`, `Sun`, or `Custom` with values of your own ([below](#picture-look)) | Computer only, not run on the goggles yet |
 
 ## Advanced
 
@@ -49,6 +50,37 @@ setting that belongs to one engine only is shown with that engine. A hidden sett
 | **Warnings** | `Signal and battery` | WEAK SIGNAL, SIGNAL LOST on a picture that stands still, the goggles' battery; `Recording too`: also NO REC. `Off`: none, SIGNAL LOST neither | Not tried live |
 | **Open what the scan finds** | Off | Opens the channel when the scan finds a single transmitter | Not tried live |
 | **HUD position**, **HUD size** | Top, Medium | Where and how large the HUD is | Flown |
+
+## Picture look
+
+Two places to adjust it, and both change the same settings at once:
+
+- **Over the live picture: push the joystick right.** A bar opens at the foot of the picture, which goes on above it.
+  LEFT/RIGHT choose, UP/DOWN change, BACK closes; after 15 seconds without a key it closes by itself. While it is open
+  the HUD is hidden and the keys are the bar's (UP/DOWN do not change the channel). DJI's menu, which was on
+  joystick right too, stays on OK (on the Goggles N3 OK is Record).
+- **In the channel list: Picture**, below the bands. The same values with a drawn sample, as no channel is open there.
+  *Adjust over the live picture* opens the channel watched last, and the bar with its first picture.
+
+| | Range | Neutral | What it does |
+|---|---|---|---|
+| **Look** | `Natural`, `Vivid`, `Night`, `Sun`, `Custom` | `Natural` | `Vivid`: contrast 110 %, saturation 135 %. `Night`: shadows lifted (gamma 75, brightness +6, contrast 95 %, saturation 90 %). `Sun`: contrast 105 %, saturation 110 %, gamma 110. This is the menu's **Picture look** (`look`) |
+| **Brightness** | -40 .. +40 | 0 | Added to every level (of 255) |
+| **Contrast** | 50 .. 150 % | 100 % | Around middle grey |
+| **Saturation** | 0 .. 200 % | 100 % | 0: black and white |
+| **Gamma** | 60 .. 160 | 100 | Below 100 lifts the shadows, above darkens them; black and white stay |
+| **Warmth** | -10 .. +10 | 0 | Towards blue, towards orange |
+
+Moving a value makes a `Custom` of the look that was shown, in place of the old `Custom`. Its values are kept in
+`/data/tinkerglass/data/open_ofdm/picture.conf`. *Back to Natural* leaves them there: choose `Custom` to have them again.
+
+- **Natural costs nothing**: the picture is bit for bit as before. A look is worked in while each row is decoded, before
+  the stretch and the OSD, with every kind of **Picture**, **Glitch cleanup** and **Early display**. The OSD and the HUD keep their colours.
+  Estimated 0.3 to 0.7 ms of one core a picture at 720p60; not measured on the goggles yet (`cpu=` in the log).
+- **Recordings**: *Lossless* stays as received, whatever the look; `tools/cells2video.py --look vivid` (or `--contrast 110` ...)
+  gives a video the same looks. *DJI* records what the panel shows, so with the look.
+- **The brightness of the panel itself** and its switching off are DJI's settings, in DJI's own menu. tinkerglass has no
+  interface for them, and OpenOFDM does not touch the display's registers.
 
 ## Development: dev.conf
 
@@ -96,7 +128,7 @@ everything is as released. A key in `dev.conf` also wins over the same key of th
 The goggles keep a mod.json of at most 12 KiB as compact JSON (`limits.mod_manifest_max`, checked by
 `tools/test/test_manifest_size.py`). The full text of each setting:
 
-- **Settings** (`ui_mode`) shows Engine, Recording, Start recording, Resume last channel, OSD, HUD, On signal loss, Video mode and Picture in Simple mode. Advanced shows all settings. Hidden settings keep their values and still apply.
+- **Settings** (`ui_mode`) shows Engine, Recording, Start recording, Resume last channel, OSD, HUD, On signal loss, Video mode, Picture and Picture look in Simple mode. Advanced shows all settings. Hidden settings keep their values and still apply.
 - **Engine** (`engine`): Where the signal is demodulated. DSP (recommended), by earlynerd: in the radio chip itself, with all 4 antennas and weights that follow a moving aircraft, faster; the lowest latency (about 3 ms behind the HDZero goggles) and the cleanest picture in our flights; wide band only. E3T, by yi5: in the goggles' main processor, from raw samples of 4 antennas; about 10 ms more latency and more glitches, but it also receives the narrow band (540p60) and holds on longer at distance. Takes effect the next time a channel is opened: leave with BACK and open it again. If DSP does not start, a message says so; nothing else is tried in its place. A file of before with DSP, DSP 4 antennas or DSP 4 antennas (upstream) is read as DSP (recommended); the others are in dev.conf.
 - **Recording** (`recording`): What the Record button and the radio switch start, as long as OpenOFDM runs. Off: nothing. DJI (30 fps): the goggles' own recorder, a DJI_nnnn.MOV with the OSD in it; it records what the panel shows, so at 540p90 (panel at its 100 Hz) about 50 of the 90 pictures a second. Lossless (60 fps): every received picture written to the SD card as it came off the air, all 60 a second, at their true times, not encoded again; 620 MB a minute and a fast card. The name stays for the settings saved with it: a 540p90 camera gets all 90 pictures a second (about 550 MB a minute, less data a second than 720p60), and its videos are 90 fps; the files (folder OpenOFDM) do not play in the goggles, tools/cells2video.py turns them into MP4 videos on a computer. The default since v0.2.2 (before: Both). Both: the two at the same time, but DJI's recording often breaks up then; if DJI's recorder stops by itself (a full card), the lossless one stops too. Takes the place of Lossless recording (cells): Off there is DJI here, Both is Both, Lossless only is Lossless.
 - **Start recording** (`rec_start`): Switch or button: the Record button, and Betaflight's OSD element AUX value as &0 .. &9 (the radio switch), which is always on now: a change of the switch starts or stops, and a switch that is on already when the channel opens starts too. The sign comes with the picture, so a picture of another pilot can carry it as well. Automatic: also once by itself at the first picture each time a channel is opened; the button or the switch stop it, and it does not start again until the channel is opened again. Leaving OpenOFDM ends every recording. Record by radio switch (rec_switch) is gone; dev.conf rec_switch=0 turns the switch off.
@@ -111,6 +143,7 @@ The goggles keep a mod.json of at most 12 KiB as compact JSON (`limits.mod_manif
 - **RF Band** (`band`): Auto detects Wide (720p60/540p90/1080p30, 27 MS/s) vs Narrow (540p60, 17 MS/s) from cyclic prefix on each tune. DSP always receives Wide.
 - **Video mode** (`video_mode`): Auto takes the mode the VTX names in its status byte; 540p90 is told from 720p60 only by that byte, so without it no 540p90 picture is shown. A fixed mode (720p60, 1080p30, 540p90) is decoded from the start; if the VTX names another one, that one counts. 540p90 also gives the panel 90 Hz with Panel at camera rate (as dev.conf panel_90); not on the Goggles N3, whose LCD keeps its one 60 Hz timing (there the DSP engine decodes 540p90 and the panel shows it at 60 Hz; E3T on the N3 is 540p60 only). Applied live. 540p90 has not been flown.
 - **Picture** (`aspect`) controls how the image fits the panel. **16:9 Fullscreen** stretches the image to fill the panel. **Native (1:1)** centers the decoded image without scaling. **Camera aspect ratio** fills the panel height and adds black side bars for 4:3 cameras and 540 modes. In 720p60 it uses the aspect ratio reported by the transmitter.
+- **Picture look** (`look`): Natural, Vivid, Night, Sun, or Custom, whose brightness, contrast, saturation, gamma and warmth are set on the channel list's page Picture or over the live picture with the joystick pushed right. See [Picture look](#picture-look).
 - **Early display** (`early`): Hands a picture to the display while its last rows are still being written, timed to be ahead of the panel: up to one refresh (10 ms) less latency. Turn it off if the bottom of the picture tears.
 - **Panel at camera rate** (`match`): Experimental. The panel is set to the camera's 60 Hz, in step with it: less latency and even motion. The picture goes black for a moment then: after 20 seconds of clear picture the first time, about 2 seconds after the picture once the camera's rate is known, and once more about 4 seconds after a new battery. Never in flight if Betaflight's OSD element Disarmed is on the screen: the panel is then set only while it says DISARMED. Needs Early display and a stretched Picture; for 720p60, 1080p30 and 540p60, the last two only simulated. 540p90 stays at 100 Hz (one picture in nine shows twice) unless dev.conf panel_90=1. DJI's recorder gets only 30 pictures a second meanwhile, or all 60 with Record all 60 pictures; at 540p90 it takes every second refresh (about 50 a second at 100 Hz, 45 at 90 Hz), and Record all 60 pictures does nothing there.
 - **Set the panel first** (`match_first`): Not flown yet. For Panel at camera rate, which has no effect while DJI's recorder runs. A recording asked for while the panel is about to be set starts right after it, 6 seconds later at the latest (the link bar says WAIT). While the OSD says DISARMED, the first 2 or 3 seconds of a known camera are kept back, so that the picture does not go black once it is there, and a recording that runs already is interrupted once for about a second and goes on in a new file. In flight nothing of this happens: the panel stays at 100 Hz and the recording goes on.
