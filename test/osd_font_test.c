@@ -15,12 +15,18 @@ static void *race(void *arg) {                  /* four threads, a band of 12 li
     const long me = (long)arg;
     for (int top = (int)me * 12; top < H; top += 48)
         for (int r = top / 54; r <= (top + 11) / 54; r++)
-            for (int c = 0; c < 53; c++) osd_font_draw(&f, &mu, b[top], W, 12, W, c * 36, r * 54 - top, 36, 54, (uint16_t)((r * 53 + c) & 511));
+            for (int c = 0; c < 53; c++) osd_font_draw(&f, &mu, b[top], W, 12, W, c * 36, r * 54 - top, 36, 54, (uint16_t)((r * 53 + c) & 255));
     return NULL;
 }
 
 int main(void) {
-    CHECK(!osd_font_shows(' ') && !osd_font_shows(256 + ' '));
+    CHECK(!osd_font_shows(' '));
+    for (int v = 256; v < 512; v++) CHECK(!osd_font_shows((uint16_t)v));       /* the second page is not the first */
+    memset(a, 100, sizeof a);
+    for (int v = 256; v < 512; v++) osd_font_draw(&f, &mu, a[0], W, H, W, (v % 53) * 36, (v / 53) * 54, 36, 54, (uint16_t)v);
+    int touched = 0;
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) touched += a[y][x] != 100;
+    CHECK(touched == 0);
     static const uint8_t must[] = { 'A', 'z', '0', 0x01, 0x04, 0x06, 0x07, 0x0C, 0x0E, 0x60, 0x68, 0x6C, 0x70, 0x72, 0x73, 0x74, 0x7A, 0x7B, 0x80, 0x88, 0x90, 0x96, 0x97, 0x9A, 0x9B, 0x9C };
     for (size_t i = 0; i < sizeof must; i++) CHECK(osd_font_shows(must[i]));
 
@@ -38,7 +44,7 @@ int main(void) {
 
     /* in bands, from four threads that all need new characters: the same picture */
     memset(a, 60, sizeof a); memset(b, 60, sizeof b);
-    for (int r = 0; r < 20; r++) for (int c = 0; c < 53; c++) osd_font_draw(&f, &mu, a[0], W, H, W, c * 36, r * 54, 36, 54, (uint16_t)((r * 53 + c) & 511));
+    for (int r = 0; r < 20; r++) for (int c = 0; c < 53; c++) osd_font_draw(&f, &mu, a[0], W, H, W, c * 36, r * 54, 36, 54, (uint16_t)((r * 53 + c) & 255));
     memset(&f, 0, sizeof f);
     pthread_t th[4];
     for (long i = 0; i < 4; i++) pthread_create(&th[i], NULL, race, (void *)i);

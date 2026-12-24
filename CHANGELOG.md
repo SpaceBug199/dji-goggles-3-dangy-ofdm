@@ -3,6 +3,13 @@
 All notable changes to OpenOFDM. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions marked `-experimental` are test builds: fly them only where losing the picture is safe.
 
+## [Unreleased]
+
+### OSD
+
+- Fixed: characters of the second font page (256 to 511, which INAV uses) were drawn as the first page's symbol of the
+  same number with **OSD characters** on *With symbols* or *Betaflight font*. They are left out now.
+
 ## [v0.2.3] – earlynerd's LNA fix, Goggles N3 (extremely experimental)
 
 > **Goggles N3 support is extremely experimental:** test-flown, but glitchy at times, and this exact build has not

@@ -28,8 +28,10 @@ static inline int osd_font_dot(int c, int x, int y) {       /* 0 black, 2 white,
     return OSD_FONT_BF[c][(y * 12 + x) >> 2] >> (6 - 2 * (x & 3)) & 3;
 }
 
-/* Is there anything to see? */
+/* Is there anything to see? Betaflight's font has one page of 256 characters: of the second page (256..511, INAV's), it
+ * knows nothing, and the character of the same number on the first is another symbol. */
 static inline int osd_font_shows(uint16_t v) {
+    if (v > 255) return 0;
     const uint8_t *g = OSD_FONT_BF[v & 255];
     for (int i = 0; i < 54; i++) if ((~g[i] & 0x55) != 0) return 1;
     return 0;
@@ -73,7 +75,8 @@ static inline void osd_font_make(osd_font_t *f, int c) {
 /* Character v into the cell at x0, y0 (which may begin above the rows y[0..n) ) of a picture w wide. Any thread; all of
  * them draw cells of one size at a time. */
 static inline void osd_font_draw(osd_font_t *f, pthread_mutex_t *mu, uint8_t *y, int w, int n, int stride, int x0, int y0, int cw, int ch, uint16_t v) {
-    const int c = v & 255;
+    if (v > 255) return;                /* the second page: nothing rather than a wrong symbol */
+    const int c = v;
     if (cw > OSD_FONT_W) { x0 += (cw - OSD_FONT_W) / 2; cw = OSD_FONT_W; }
     if (ch > OSD_FONT_H) { y0 += (ch - OSD_FONT_H) / 2; ch = OSD_FONT_H; }
     if (cw < 1 || ch < 1 || x0 < 0 || x0 + cw > w) return;
