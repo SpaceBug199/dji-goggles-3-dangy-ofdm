@@ -220,6 +220,13 @@ static inline double gl_row(int row, int lines, double row_us, double t) {
 }
 /* The same when the rows go into the picture that is on the panel: nothing is handed over, so nothing waits for that */
 static inline double gl_row_direct(int row, int lines, double row_us, double t) { return t - (GL_BLANK + row * lines) * row_us; }
+/* A small picture in the panel's middle (beam_top): the panel goes down it faster than its rows come, so its last row says where
+ * the sync goes, not the first one's hand-over. There a held-up row would tear, so more is kept than GL_AHEAD: BEAM_MARGIN in all */
+#define GL_TAIL (BEAM_MARGIN - GL_AHEAD)
+static inline double gl_row_small(int row, int top, int lines, double row_us, double t) {
+    const double w = t + GL_TAIL - (GL_BLANK + top + row * lines) * row_us;
+    return row == 0 && t + GL_HAND > w ? t + GL_HAND : w;
+}
 static inline void gl_need(genlock_t *g, double sync) {
     if (g->t0 > 0.0 && g->nn < GL_MOST && !g->strays) g->need[g->nn++] = sync - g->t0 - g->k * g->T0;
 }
@@ -238,6 +245,12 @@ static inline double gl_slack(const genlock_t *g, const beam_t *b) {
     if (x < -0.3 * T) x += T;
     if (x > 0.7 * T) x -= T;
     return x;
+}
+
+/* May a small picture be handed over from its first row on? Only if the panel's sync is where it was wanted, or later: with
+ * one that is earlier by more than what is kept (a camera switched on in flight) the lower rows would tear all the time */
+static inline int gl_small_ready(const genlock_t *g, const beam_t *b) {
+    return b->own > 0.0 && g->req > 0.0 && g->m > 0 && b->steady >= BEAM_STEADY && gl_slack(g, b) >= -(GL_AHEAD + GL_TAIL);
 }
 
 /* The same against where it would be put now */

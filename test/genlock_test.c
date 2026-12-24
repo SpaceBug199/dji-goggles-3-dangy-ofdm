@@ -35,6 +35,8 @@ static double stored = 1e9;       /* ppm, the rate from an earlier run; 1e9: non
 static double often = 0.0003;     /* hold-ups a row */
 static double jam = 0, jam_s = 0; /* us of samples that wait at the start, and the seconds that they take to be worked off */
 static double arms = 60;          /* with ground 0: from this second on */
+static int small;                 /* Picture: Native: one line to one, in the panel's middle; 2: with the deadlines of a full one */
+static int whole;                 /* handed over when complete, as without Early display */
 static int rows_timing;           /* gl_timing_rows */
 static double eq_us = 0;          /* a symbol in the equalizer: a block's rows do not come all at once */
 /* With `stages`, E3T's threads one by one instead of `pipe` and `eq_us`: a block is unpacked, then each of its symbols is
@@ -56,6 +58,8 @@ static double nap_late(double block, double grid) {
     }
     return late;
 }
+#define LINES    (small ? 8 : M->lines)
+#define TOP      (small ? beam_top(8 * ROWS) : 0)
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
 static int cmp(const void *a, const void *b) { const double x = *(double *)a, y = *(double *)b; return x < y ? -1 : x > y; }
@@ -113,16 +117,19 @@ static res_t run(int lock, int margin, double ppm, double warm, double cut, doub
         double sync = 0; int early = 0;
         const int is_lock = lock && bm.own > 0;       /* the panel does, whether or not it is meant to */
         const double row1 = lock ? g.T0 > 0 && g.h ? gl_next(&g) : 14.58 : row;
-        if (lock) { const double T0 = PIC_US / M->every; const int other = g.T0 != T0; g.every = M->every; gl_begin(&g, T0, b_at); if (other && stored < 1e8) gl_rate(&g, stored); if (!g.set || g.due) { int h, v; (rows_timing ? gl_timing_rows : gl_timing)((gl_period(&g) > 0 ? gl_period(&g) : T0) * gl_slower(&g), M == &P720 ? 177.85 / 12 : ROW_US / M->lines, &h, &v); g.h = h; g.v = v; } }
+        if (lock) { const double T0 = PIC_US / M->every; const int other = g.T0 != T0; g.every = M->every; gl_begin(&g, T0, b_at); if (other && stored < 1e8) gl_rate(&g, stored); if (!g.set || g.due) { int h, v; (rows_timing ? gl_timing_rows : gl_timing)((gl_period(&g) > 0 ? gl_period(&g) : T0) * gl_slower(&g), small ? ROW_US / 8 : M == &P720 ? 177.85 / 12 : ROW_US / M->lines, &h, &v); g.h = h; g.v = v; } }
         double need = -1e18, t_push = 0;
+        const int ready = lock && gl_small_ready(&g, &bm);
         for (int r = 0; r < ROWS; r++) {
-            const double w = direct ? gl_row_direct(r, M->lines, row1, done[r]) : gl_row(r, M->lines, row1, done[r]);
+            const double w = small == 1 && TOP ? gl_row_small(r, TOP, 8, row1, done[r]) : direct ? gl_row_direct(r, M->lines, row1, done[r]) : gl_row(r, M->lines, row1, done[r]);
             if (w > need) need = w;
-            if (!early) {
+            if (!early && !whole) {
                 const uint64_t now = (uint64_t)done[r], end = now + (uint64_t)((ROWS - 1 - r) * (M == &P720 ? 182 : ROW_US));
                 const uint64_t v = beam_sync(&bm, now, 0);
                 const int in_time = M->every > 1 && bm.own > 0 ? (double)beam_sync(&bm, now, 0) >= gl_not_before(&g, b) : bm.own > 0;
-                if (in_time || (bm.own <= 0 && v && end + margin <= v + BEAM_LAST)) { early = 1; t_push = done[r]; }
+                if (small == 1 && TOP) {                        /* view.c: pic_row_done */
+                    if (bm.own > 0 && ready ? (double)v >= gl_not_before(&g, b) : beam_go_by(&bm, now, end, beam_last_of(lock ? gl_runs(&g, &bm) : 0, 8 * ROWS))) { early = 1; t_push = done[r]; }
+                } else if (in_time || (bm.own <= 0 && v && end + margin <= v + BEAM_LAST)) { early = 1; t_push = done[r]; }
             }
         }
         if (!early) t_push = done[ROWS - 1];
@@ -139,7 +146,7 @@ static res_t run(int lock, int margin, double ppm, double warm, double cut, doub
         if (pic > 60 && (!lock || is_lock) && sync > last_sync) {
             int tore = 0;
             for (int r = 0; r < ROWS; r++) {
-                double at = sync + (GL_BLANK + r * M->lines) * row;
+                double at = sync + (GL_BLANK + TOP + r * LINES) * row;
                 while (done[r] > at) { tore = 1; at += per; }
                 const double w = at - ON_AIR(r);
                 if (n < cap) all[n] = w;
@@ -148,7 +155,7 @@ static res_t run(int lock, int margin, double ppm, double warm, double cut, doub
                 if (is_lock) { ln++; lm += w; }
                 if (r == 0) st += w; if (r == ROWS / 2 - 1) sm += w; if (r == ROWS - 1) sb += w;
             }
-            R.counted += done[ROWS - 1] > sync + beam_last(gl_runs(&g, &bm));        /* as the log's late */
+            R.counted += done[ROWS - 1] > sync + (small ? beam_last_of(gl_runs(&g, &bm), 8 * ROWS) : beam_last(gl_runs(&g, &bm)));        /* as the log's late */
             tears += tore; np++; ssync += sync - av[ROWS - 1]; stail += done[ROWS - 1] - av[ROWS - 1];
         }
         last_sync = sync;
@@ -190,7 +197,31 @@ static void show(const char *s, res_t r) {
            s, r.mean, r.top, r.mid, r.bot, r.p99, r.sync, r.tail, r.late, r.rep, r.sets, r.last_set, r.off, r.slack, r.ppm);
 }
 
+/* Where the deadlines of a small picture lie, and that those of one as high as the panel are what they were */
+static void places(void) {
+    CHECK(beam_top(720) == 180 && beam_top(536) == 272 && beam_top(1080) == 0 && beam_top(1072) == 4, "top");
+    static const int H[] = { 720, 536 };
+    static const double ROW[] = { 8.986, 14.99, 14.58 };
+    for (int i = 0; i < 2; i++) for (int k = 0; k < 3; k++) {
+        const int h = H[i], top = beam_top(h);
+        const double row = ROW[k], last = beam_last_of(k ? row : 0, h), reads = (GL_BLANK + top + h - 8) * row;     /* the last band's first line */
+        CHECK(last <= reads && last > reads - 40 * row, "%d lines, %.2f us: %.0f, read at %.0f", h, row, last, reads);
+        /* a row that is there at t is read by a panel whose sync is at gl_row_small() GL_TAIL later, whichever row it is */
+        for (int r = 1; r < h / 8; r++) {
+            const double sync = gl_row_small(r, top, 8, row, 5e6), at = sync + (GL_BLANK + top + 8 * r) * row;
+            CHECK(fabs(at - 5e6 - GL_TAIL) < 1e-3, "row %d of %d: %.1f", r, h, at - 5e6);
+        }
+        CHECK(gl_row_small(0, top, 8, row, 5e6) == 5e6 + GL_HAND, "the first row is handed over");
+    }
+    CHECK(fabs(beam_last_of(0, 720) - 7882) < 1 && fabs(beam_last_of(0, 536) - 7056) < 1, "at 100 Hz");
+    for (int k = 0; k < 3; k++) CHECK(beam_last_of(k ? ROW[k] : 0, 1080) == beam_last(k ? ROW[k] : 0), "a full one");
+    beam_t b = { .at = 1e6, .period = 9991.92, .steady = 100 };
+    for (uint64_t now = 1000000; now < 1040000; now += 7) for (uint64_t more = 0; more < 17000; more += 501)
+        CHECK(beam_go(&b, now, now + more) == beam_go_by(&b, now, now + more, BEAM_LAST), "beam_go");
+}
+
 int main(int ac, char **av) {
+    places();
     const double hold = ac > 1 ? atof(av[1]) : 900;
     if (ac > 2) often = atof(av[2]);
     res_t a = run(0, 2500, 5, 0, 0, hold, 300, 1), b = run(0, 1500, 5, 0, 0, hold, 300, 1), c = run(0, 800, 5, 0, 0, hold, 300, 1);
@@ -350,6 +381,37 @@ int main(int ac, char **av) {
         }
         ground = 1;
     }
+    /* Picture: Native. Before, it was handed over when complete and the panel kept its 100 Hz */
+    static const struct { const mode_t_ *m; const char *name; } SMALL[] = { { &P720, "720p60" }, { &P540_60, "540p60" }, { &P540_90, "540p90" }, { &P1080_30, "1080p30" } };
+    for (int i = 0; i < 4; i++) {
+        char s[60];
+        M = SMALL[i].m;
+        small = 0; stored = 1e9; const res_t f1 = run(1, 0, 5, 0, 0, hold, 300, 1);
+        snprintf(s, sizeof s, "%s fullscreen, genlock", SMALL[i].name); show(s, f1);
+        small = 1; whole = 1; const res_t w0 = run(0, BEAM_MARGIN, 5, 0, 0, hold, 300, 1); whole = 0;
+        snprintf(s, sizeof s, "%s native, as before", SMALL[i].name); show(s, w0);
+        const res_t e0 = run(0, BEAM_MARGIN, 5, 0, 0, hold, 300, 1); snprintf(s, sizeof s, "%s native, early, 100 Hz", SMALL[i].name); show(s, e0);
+        const res_t e1 = run(1, 0, 5, 0, 0, hold, 300, 1); snprintf(s, sizeof s, "%s native, genlock", SMALL[i].name); show(s, e1); printf("  mean once it is set %.2f ms (fullscreen %.2f), uneven %.2f %%\n", e1.steady, f1.steady, e1.uneven);
+        CHECK(e0.mean < w0.mean - 3.0 && e0.late < 1.0, "%s native, early: %.2f ms (%.2f), late %.2f %%", SMALL[i].name, e0.mean, w0.mean, e0.late);
+        CHECK(e1.steady < w0.mean - 5.0 && e1.late < 1.0 && e1.rep < 0.5 && e1.sets == 1 && !e1.off, "%s native, genlock: %.2f ms (%.2f), late %.2f %%, sets %d", SMALL[i].name, e1.steady, w0.mean, e1.late, e1.sets);
+        if (TOP) {      /* only letting it through, with a full picture's deadlines, tears */
+            small = 2; const res_t n0 = run(0, BEAM_MARGIN, 5, 0, 0, hold, 300, 1), n1 = run(1, 0, 5, 0, 0, hold, 300, 1); small = 1;
+            printf("  with a full picture's deadlines: late %.1f %% at 100 Hz, %.1f %% with genlock\n", n0.late, n1.late);
+            CHECK(i ? n0.late > 5.0 : n1.late > 5 * e1.late + 0.5, "%s: the small picture's deadlines are needed", SMALL[i].name);
+        }
+        /* a battery changed while armed: the panel's sync is anywhere then and is not set again. Later, but not torn */
+        ground = 0; away = 10;
+        for (jump = 700; jump < 16000; jump += 1700) {
+            const res_t e = run(1, 0, 5, 0, 100, hold, 300, 4);
+            if (TOP) CHECK(e.sets == 1 && !e.hz100 && e.late < 2.0, "%s native, begins %.0f us later in flight: late %.2f %%, sets %d", SMALL[i].name, jump, e.late, e.sets);
+        }
+        jump = 8000; ground = 1;
+        for (int k = 0; k < 4; k++) {
+            const res_t e = run(1, 0, k & 1 ? -30 : 30, k & 2 ? 15 : 8, 0, hold, 300, 10u + k);
+            CHECK(e.sets <= 3 && !e.off && !e.hz100 && e.late < 2.0, "%s native, camera warms up: late %.2f %%, sets %d", SMALL[i].name, e.late, e.sets);
+        }
+    }
+    small = 0; stored = 1e9;
     M = &P720;
     int worst = 0; double mx = 0; for (unsigned s = 0; s < 40; s++) { res_t e = run(1, 0, rnd() * 80 - 40, rnd() * 10, 0, hold, 120, 100u + s); if (e.sets > worst) worst = e.sets; if (e.mean > mx) mx = e.mean; CHECK(!e.off, "seed %u", s); }
     printf("40 cameras: at most %d sets, worst mean %.2f ms\n", worst, mx);

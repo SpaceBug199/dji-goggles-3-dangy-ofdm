@@ -1283,13 +1283,13 @@ static void *panel_fn(void *arg) {
     run_path(panel_file, sizeof panel_file, PANEL_FILE); run_path(rec_file, sizeof rec_file, RECORDER_FILE);
     int told = screen_refresh() > 14000 ? PANEL_SLOW : PANEL_FREE;
     word_write(panel_file, told);
-    int was_direct = __atomic_load_n(&g_direct, __ATOMIC_RELAXED);
+    int was_direct = __atomic_load_n(&g_direct, __ATOMIC_RELAXED), was_native = __atomic_load_n(&g_aspect, __ATOMIC_RELAXED) == 1;
     for (;;) {
         usleep(50000);
         const uint64_t now = now_us();       /* (SIGNAL LOST: hud_sample, from the last picture) */
         /* while DJI's camera view has the screen the panel is DJI's: as with the setting off, learnt anew after it */
         const int ours = screen_is_ours(), want = __atomic_load_n(&g_match, __ATOMIC_RELAXED) && !screen_is_away();
-        const int direct = __atomic_load_n(&g_direct, __ATOMIC_RELAXED);
+        const int direct = __atomic_load_n(&g_direct, __ATOMIC_RELAXED), native = __atomic_load_n(&g_aspect, __ATOMIC_RELAXED) == 1;
         beam_t bm;
         if (direct) screen_tick();                             /* nothing is handed over that would tell the rhythm */
         screen_beam(&bm);
@@ -1298,8 +1298,8 @@ static void *panel_fn(void *arg) {
         pthread_mutex_lock(&G.mu);
         const int quit = G.quit, shows = now - G.seen < 1000000u;
         if (now - watched >= 1000000u && shows) { watched = now; gl_watch(&G.g, &bm); }
-        const int other = direct != was_direct;                /* wants another moment of the sync: learn it anew, from 100 Hz */
-        was_direct = direct;
+        const int other = direct != was_direct || native != was_native;                /* wants another moment of the sync: learn it anew, from 100 Hz */
+        was_direct = direct; was_native = native;
         if (other) gl_camera(&G.g, G.g.T0);
         if (other || !want) { G.g.set = G.g.sets = G.g.off = 0; G.g.came = (double)now; G.g.lost = GL_LOST; }      /* from the start */
         if (G.g.set && ours && bm.own <= 0.0 && bm.steady >= BEAM_STEADY) {     /* it went back to its 100 Hz by itself */
@@ -1378,6 +1378,9 @@ typedef struct {
     const pic_slot_t *s;
     uint32_t      n_row, us_row, us_row_max;                   /* this picture's, see pic_worker_t */
     int           into;                                        /* hidden, but the next ones will go into the shown one */
+    int           small, top;                                  /* one line to one, in the panel's middle: black lines above it */
+    int           ready;                                       /* small: the panel's sync is where it has to be (gl_small_ready) */
+    double        last;                                        /* from the sync until the panel reads the last rows */
 } pic_early_t;
 
 static void pic_row_done(void *vctx, int row) {
@@ -1391,14 +1394,17 @@ static void pic_row_done(void *vctx, int row) {
         if (us > e->us_row_max) e->us_row_max = us;
     }
     if (e->direct) __atomic_store_n(&e->ctx->last_frame_us, now, __ATOMIC_RELEASE);        /* seen, whatever becomes of the rest */
-    const double need = e->direct || e->into ? gl_row_direct(row, e->lh, e->row, (double)now) : gl_row(row, e->lh, e->row, (double)now);
+    const double need = e->small ? gl_row_small(row, e->top, e->lh, e->row, (double)now) : e->direct || e->into ? gl_row_direct(row, e->lh, e->row, (double)now) : gl_row(row, e->lh, e->row, (double)now);
     if (need > e->need) e->need = need;
     if (e->pushed || e->whole || e->hidden) return;
     beam_t bm;
     screen_beam(&bm);
+    const uint64_t end = now + (uint64_t)((e->rows - 1 - row) * e->row_us + e->strip_us);
+    /* with a small one it does catch up: the sync has to be the right one */
+    if (e->small) { if (bm.own > 0.0 && e->ready ? (double)beam_sync(&bm, now, 0) < e->from : !beam_go_by(&bm, now, end, e->last)) return; }
     /* at the camera's rate the panel never catches up with the rows, wherever its sync is */
-    if (bm.own > 0.0 && e->slow && e->own) { if ((double)beam_sync(&bm, now, 0) < e->from) return; }
-    else if ((bm.own <= 0.0 || e->slow) && !beam_go(&bm, now, now + (uint64_t)((e->rows - 1 - row) * e->row_us + e->strip_us))) return;
+    else if (bm.own > 0.0 && e->slow && e->own) { if ((double)beam_sync(&bm, now, 0) < e->from) return; }
+    else if ((bm.own <= 0.0 || e->slow) && !beam_go(&bm, now, end)) return;
     e->sync = beam_next(&bm, now);
     e->pushed = 1;
     finish_picture_rows(e->ctx, e->b, NULL, NULL, (row + 1) * e->lh);
@@ -1486,7 +1492,7 @@ static void *pic_worker_fn(void *arg) {
         uint32_t cpu = 0;
         screen_buf_t *cur = NULL;
         if (ps_wait(s, 0)) {                                /* no screen for a beginning that turns out to be nothing */
-            early.on = fill && __atomic_load_n(&g_early, __ATOMIC_RELAXED) && !__atomic_load_n(&g_shot, __ATOMIC_RELAXED);
+            early.on = (fill || bands) && __atomic_load_n(&g_early, __ATOMIC_RELAXED) && !__atomic_load_n(&g_shot, __ATOMIC_RELAXED);
             /* without a signal the noise begins pictures too, over the warning: the first one after it has to be whole */
             const uint64_t last = __atomic_load_n(&w->lctx->last_frame_us, __ATOMIC_ACQUIRE);
             double ppm;
@@ -1500,7 +1506,7 @@ static void *pic_worker_fn(void *arg) {
                 hid.uv = hid.y ? hid.y + 2048u * 1080u : NULL;
                 early.hidden = hid.y != NULL;
             }
-            const int into = bands && !job.have_helper && mode->frame <= 600 &&        /* not at 30 a second: it tears */
+            const int into = fill && bands && !job.have_helper && mode->frame <= 600 &&        /* not at 30 a second: it tears; nor unstretched: the OSD goes on after the row */
                              __atomic_load_n(&g_direct, __ATOMIC_RELAXED);
             early.into = early.hidden && into;
             /* (also while the last picture is held, hold.h: it is not to be broken by the beginnings that the noise makes) */
@@ -1527,9 +1533,13 @@ static void *pic_worker_fn(void *arg) {
             early.panel = gl_runs(&G.g, &runs);
             early.own = runs.own > 0.0 && G.g.req > 0.0;       /* (a new camera: where its pictures begin is not known yet) */
             early.from = gl_not_before(&G.g, (double)s->t_begin);
+            early.ready = gl_small_ready(&G.g, &runs);
             pthread_mutex_unlock(&G.mu);
             early.rows = mode->rows;
-            early.lh = band_lines(mode);
+            early.lh = fill ? band_lines(mode) : 8;
+            early.small = !fill && mode->h < BEAM_LINES;
+            early.top = early.small ? beam_top(mode->h) : 0;
+            early.last = early.small ? beam_last_of(early.panel, mode->h) : beam_last(early.panel);
             early.slow = mode->frame > 600;
             early.row_us = (mode->frame - mode->picture_from) * (mode->band == OFDM_BAND_WIDE ? 40 : 63) / mode->rows + 1;
             job.hide = can_hide && __atomic_load_n(&g_hide, __ATOMIC_RELAXED) ? &hide : NULL;
@@ -1585,7 +1595,7 @@ static void *pic_worker_fn(void *arg) {
             pthread_mutex_lock(&w->mu);
             w->n_pic++;
             w->n_early += (uint32_t)was_early;
-            w->n_late += was_early && early.sync && (double)t_drawn > (double)early.sync + beam_last(early.panel);
+            w->n_late += was_early && early.sync && (double)t_drawn > (double)early.sync + early.last;
             if (early.sync) { w->n_sync++; w->us_sync += (int64_t)early.sync - (int64_t)t_end; }
             if (early.sync > s->t_came && s->t_begin >= s->t_came && s->t_came) {
                 const uint32_t shown = (uint32_t)(early.sync - s->t_came);

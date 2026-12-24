@@ -100,4 +100,17 @@ static inline int beam_go(const beam_t *b, uint64_t now, uint64_t end) {
     const uint64_t v = beam_sync(b, now, 0);
     return v && end + BEAM_MARGIN <= v + BEAM_LAST;
 }
+
+/* A picture that is smaller than the panel and in its middle, one line to one (Picture: Native): `top` black lines above it, as
+ * screen.c puts the plane, and as many below. The panel is through with it that much sooner. */
+#define BEAM_LINES 1080
+static inline int beam_top(int h) { return h < BEAM_LINES ? ((BEAM_LINES - h) / 2) & ~1 : 0; }
+static inline double beam_last_of(double row, int h) {
+    return beam_last(row) - (BEAM_LINES - h - beam_top(h)) * (row > 0.0 ? row : 8.986);
+}
+/* beam_go() with that instead of BEAM_LAST */
+static inline int beam_go_by(const beam_t *b, uint64_t now, uint64_t end, double last) {
+    const uint64_t v = beam_sync(b, now, 0);
+    return v && (double)end + BEAM_MARGIN <= (double)v + last;
+}
 #endif /* OFDM_BEAM_H */
