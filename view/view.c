@@ -1291,7 +1291,7 @@ static void *panel_fn(void *arg) {
         screen_beam(&bm);
         int say;
         const int rec = want || ours ? word_read(rec_file) : REC_OFF;
-        const int opened = want && panel_clock_open();         /* once a viewer, with dev.conf panel_follow only */
+        const int opened = want && panel_clock_open();         /* once a viewer, with the setting panel_follow only */
         if (opened) fprintf(stderr, "open_ofdm: panel clock: follows the camera (panel_follow)\n");
         const int clock = panel_clock_is_open();
         pthread_mutex_lock(&G.mu);

@@ -145,7 +145,8 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     FLAG("panel_rows", panel_rows);
     FLAG("match_first", match_first);
     FLAG("panel_90", panel_90);
-    FLAG("panel_follow", panel_follow);
+    /* The menu's alone: a panel_follow left in dev.conf from before it was there must not hold against the switch */
+    if (c.cfg && ofdm_conf_value(c.cfg, "panel_follow", v, sizeof v)) s->panel_follow = on_flag(v, s->panel_follow);
     PICK("video_mode", video_mode, VIDEO_MODE);
     if (s->video_mode == 3) s->panel_90 = 1;    /* 540p90 chosen: the panel at 90 Hz too */
     FLAG("lost", lost);

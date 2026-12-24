@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Who may move the panel's clock (trim.h) and when: dev.conf panel_follow. The panel's thread moves it, DJI's camera view
+/* Who may move the panel's clock (trim.h) and when: the setting panel_follow. The panel's thread moves it, DJI's camera view
  * takes the panel away from another thread, a crash handler puts it back from any. All but panel_clock_crash() take one
  * lock, inside of which nothing else is taken. Tested on a computer: test/panel_clock_test.c. */
 #ifndef OFDM_PANEL_CLOCK_H

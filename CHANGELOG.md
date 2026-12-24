@@ -5,12 +5,12 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 
 ## [Unreleased]
 
-- **The panel's clock can follow the camera** (development, `dev.conf panel_follow=1`, off by default; Goggles 3 only): with
+- **The panel's clock can follow the camera** (new setting *Panel follows the camera*, off by default; Goggles 3 only): with
   *Panel at camera rate* the panel was set a few millionths too slow and nothing corrected it, so the delay crept by 0.41 ms a
   minute and after about 35 minutes pictures were repeated and skipped for 2.3 minutes. Now the panel's pixel clock is moved by up
   to 250 millionths while it runs, without a black picture, and gets its own rate back at the end, for DJI's camera view and after
   a crash. A clock that turns out to have no effect is left alone. The way to do it is the [Analog
-  mod](https://github.com/tinkerglass-org/tinkerglass-mod-analog)'s. Simulated, not tried on goggles
+  mod](https://github.com/tinkerglass-org/tinkerglass-mod-analog)'s. Bench tested for some minutes, not flown
   ([TECHNICAL.md](docs/TECHNICAL.md#the-panels-clock-viewgenlockh-viewtrimc)).
 
 ## [v0.2.3] – earlynerd's LNA fix, Goggles N3 (extremely experimental)
