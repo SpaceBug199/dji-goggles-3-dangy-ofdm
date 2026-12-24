@@ -58,7 +58,8 @@ int  ofdm_hide_init(ofdm_hide_t *h);                            /* < 0: no memor
 void ofdm_hide_free(ofdm_hide_t *h);
 void ofdm_hide_mode(ofdm_hide_t *h, const ofdm_mode_t *mode);   /* before each picture, by one thread */
 /* ofdm_decode_row_nv12 for the picture's row `row`, written as row `to` of y_dst. row_cells NULL: it never came, all of
- * it is shown as before. hide NULL: as ofdm_decode_row_nv12. Different rows may be decoded at the same time. */
+ * it is shown as before. hide NULL: as ofdm_decode_row_nv12. Different rows may be decoded at the same time.
+ * row_cells must lie in memory that goes on for a whole row: with hide, up to 15 bytes after n_cells are read (not used). */
 void ofdm_decode_row_nv12_hide(const ofdm_mode_t *mode, const uint8_t *row_cells, size_t n_cells, int row, int to,
                               uint8_t *y_dst, uint8_t *uv_dst, int stride, const ofdm_hide_t *hide);
 
