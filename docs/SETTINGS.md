@@ -160,6 +160,7 @@ everything is as released. A key in `dev.conf` also wins over the same key of th
 | `iq_gain` | dB `-40`..`40`, default `auto` | IQ recorder: a fixed receive gain; `auto` is E3T's AGC, every change in the sidecar `.json` with its sample |
 | `iq_bits` | `8` (default), `6` | IQ recorder: `6` sends 6+6 bits (40.5 MB/s) for a card that cannot take 54 MB/s |
 | `iq_ram_mb` | `32`..`256`, default `48` | IQ recorder: the queue in RAM, how long the card may stand still (48 MB: 0.9 s; the goggles have about 90 MB free) |
+| `convert` | `0`, `1`, `h264`, `jpeg`, `ienc` | The channel list gets **Convert**: a lossless recording to a video on the goggles. `1`: MP4 with the goggles' encoder, else a Motion JPEG `.mov`. Never run on goggles: [CONVERT.md](CONVERT.md) first |
 | `testmode` | `0`, `1` | **What do these do?** also runs the test plan `data/open_ofdm/testplan.txt` ([`testplan.h`](../src/testplan.h)): OK is *Next test*, RIGHT *Restart tests*. A test's keys that the menu does not have, and its `engine`, are written into `dev.conf` |
 
 ## Known problems

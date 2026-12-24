@@ -7,6 +7,7 @@
 #define OPEN_OFDM_PATHS_H
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "tg_contract.h"
 #include "tg_open_ofdm_contract.h"
 
@@ -32,6 +33,14 @@ static inline const char *ofdm_view_bin(char *out, size_t n)
 /* Set by a page of the channel list that wants to go on over the live picture ("--picture"): the viewer starts the
  * channel list's program with it once, when the first picture is on the panel */
 #define OFDM_OVER_ENV "OPEN_OFDM_OVER"
+/* Another program of the mod's ("channels"), beside the receiver's */
+static inline const char *ofdm_bin(char *out, size_t n, const char *name)
+{
+    char v[256];
+    ofdm_view_bin(v, sizeof v);
+    snprintf(out, n, "%.*s%s", (int)(strlen(v) - strlen("open_ofdm_view")), v, name);
+    return out;
+}
 
 /* The run directory of all mods */
 static inline const char *ofdm_run_root(void)

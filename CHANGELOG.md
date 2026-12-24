@@ -32,6 +32,12 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   keep all of it.
 - The characters of a font are made ready by a thread of their own, no longer by the picture's.
 
+- **Lossless recordings to a video on the goggles** (development, never run on goggles, not in the menu): with
+  `convert=1` in `dev.conf` the channel list has *Convert*, the last recording first, with progress and stop. It uses the
+  goggles' H.264 encoder for an MP4 if that can be had, else it makes a Motion JPEG `.mov`. The recording stays.
+  `tools/venc_probe` finds out whether the encoder can be had ([CONVERT.md](docs/CONVERT.md)).
+- `tools/cells.c` and the goggles share one reader of `.cells` files; the tool's videos are the same as before.
+
 ## [v0.2.3] – earlynerd's LNA fix, Goggles N3 (extremely experimental)
 
 > **Goggles N3 support is extremely experimental:** test-flown, but glitchy at times, and this exact build has not

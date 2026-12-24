@@ -47,14 +47,15 @@ For the N3 follow [docs/BUILD-N3.md](docs/BUILD-N3.md) instead. Before working o
 | `src/channels.c`, `src/pages.h` | the channel list app (**Apps → OpenOFDM**); its side menu's pages are one line each in `SIDE[]` |
 | `src/picture.c`, `view/look.h` | brightness, contrast, colour: the page *Picture* and the bar over the live picture; what they do to the pixels |
 | `src/osd_page.c`, `view/osd_*` | the OSD: the page *OSD*; fonts, `osd.conf`, hidden elements, drawing (`osd_skin.c` makes it ready beside the picture's thread) |
+| `src/convert.c` | the app that converts a lossless recording to a video (`view/convert_run.c`, `cells_convert.c`, `venc*.c`); behind `dev.conf convert=`, see `docs/CONVERT.md` |
 | `view/` | `open_ofdm_view`: OFDM receiver (E3T engine), DSP engine client, video decode, OSD, HUD, recording of cells |
 | `hook/` | images for the radio chip (Sparrow2): raw-IQ hook (E3T), 2-antenna DSP engine (`ap_ofdm.c`, `cp_ofdm.c`, `s2/`), `l1c/` |
 | `dsp/` | Python assembler, simulator and builder of the CEVA-XC DSP images (`dsp_boot.bin`, `dsp_rpc*.bin`) |
 | `ant4/`, `ant4u/` | 4-antenna DSP firmware from upstream with our changes / unchanged; `COMMIT` names the upstream commit, README the changes |
 | `assets/` | built images and the icon that the mod installs. Every `.bin` has its sources in `hook/`, `dsp/`, `ant4/` or `ant4u/` |
-| `tools/` | computer tools: `dvrfix.py`, `flight_report.py`, `latency.py`, `cells.c`, `pack.sh` (release zip); tests in `tools/test/` |
+| `tools/` | computer tools: `dvrfix.py`, `flight_report.py`, `latency.py`, `cells.c`, `venc_probe/` (for the goggles' USB shell), `pack.sh` (release zip); tests in `tools/test/` |
 | `test/` | host tests: `*_test.c`, `*.test.ts`, `test_ofdm_e2e.cpp`, Python replay |
-| `docs/` | `SETTINGS.md`, `TECHNICAL.md`, `MEASUREMENTS.md`, `TESTING.md`, `INSTALL.md`, `TINKERGLASS.md`; N3: `BUILD-N3.md`, `N3-*.md` |
+| `docs/` | `SETTINGS.md`, `TECHNICAL.md`, `MEASUREMENTS.md`, `TESTING.md`, `INSTALL.md`, `TINKERGLASS.md`, `CONVERT.md`; N3: `BUILD-N3.md`, `N3-*.md` |
 
 ## Build and test (Mac or Linux, no goggles)
 

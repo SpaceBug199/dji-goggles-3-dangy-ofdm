@@ -58,6 +58,7 @@
 #include "block_late.h"
 #include "doubt_guard.h"
 #include "cells_rec.h"
+#include "convert_run.h"
 #include "avi_rec.h"
 #include "rec_mode.h"
 #include "iq_rec.h"
@@ -4854,6 +4855,7 @@ int main(int argc, char **argv) {
     const char *const l1c_std = ofdm_file(l1c_b, sizeof l1c_b, "assets/l1c_ofdm.bin"), *const rpc_std = ofdm_file(rpc_b, sizeof rpc_b, "assets/dsp_rpc.bin");
     const char *ap_path = ap_std, *cp_path = cp_std, *l1c_path = l1c_std, *rpc_path = rpc_std;
     const char *boot_path = ofdm_file(boot_b, sizeof boot_b, "assets/dsp_boot.bin");
+    if (argc >= 2 && strcmp(argv[1], "convert") == 0) return convert_main(argc - 2, argv + 2);
     if (argc >= 2 && strcmp(argv[1], "c2d-test") == 0) return screen_c2d_test();
     if (argc >= 2 && strcmp(argv[1], "stock") == 0) return radio_stock(1) == 0 ? 0 : 1;
     if (argc >= 3 && strcmp(argv[1], "load") == 0) return radio_load(argv[2], &g_stop) == 0 ? 0 : 1;

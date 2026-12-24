@@ -53,8 +53,8 @@ static unsigned look(const char *dir, const char *name, const ofdm_mode_t *m, ui
     I.files = &one; I.n_files = 1; I.at = 0; I.skipped = 0;
     unsigned n = 0;
     uint32_t last = 0;
-    for (const cells_rec_t *h; (h = next()); n++) {
-        CHECK(mode_of(h) == m && h->period_ns == cells_period_ns(m));
+    for (const cells_rec_t *h; (h = cells_next(&I)); n++) {
+        CHECK(cells_mode_of(h) == m && h->period_ns == cells_period_ns(m));
         CHECK(!n || h->seq > last);
         last = h->seq;
         const uint32_t k = h->seq - first;
@@ -63,8 +63,8 @@ static unsigned look(const char *dir, const char *name, const ofdm_mode_t *m, ui
         cells_back(h, m, back, 1);
         CHECK(memcmp(in, back, len) == 0);
         if (g_grades) CHECK(h->version == 2 && h->grade_n > 0 && h->marks == 1 + OFDM_CONCEAL_CELLS && h->engine == 3 &&
-                            !strcmp(h->image, "ap_ofdm4fd2.bin") && marks_of(h, MARKS_AS_RECORDED) == OFDM_CONCEAL_CELLS);
-        else CHECK(h->version == 1 && h->grade_n == 0 && marks_of(h, MARKS_AS_RECORDED) == OFDM_CONCEAL_SIGNS);
+                            !strcmp(h->image, "ap_ofdm4fd2.bin") && cells_marks_of(h, CELLS_MARKS_AS_RECORDED) == OFDM_CONCEAL_CELLS);
+        else CHECK(h->version == 1 && h->grade_n == 0 && cells_marks_of(h, CELLS_MARKS_AS_RECORDED) == OFDM_CONCEAL_SIGNS);
         const ofdm_osd_t *o = screen(k);
         CHECK(h->osd_cols == (o->cols ? 50 : 0));
         if (h->osd_cols) for (int r = 0; r < 18; r++) CHECK(!memcmp((const uint8_t *)h + h->osd_at + r * 100, o->cell[r], 100));
@@ -104,7 +104,7 @@ static int y4m_of(const char *cells, const char *y4m, char *head, size_t cap, lo
         const int fd = open(y4m, O_CREAT | O_TRUNC | O_WRONLY, 0644);
         if (fd < 0) _exit(3);
         dup2(fd, 1); close(fd);
-        _exit(video("-", 1, 0, 0, 1, "16", MARKS_AS_RECORDED, 0, NULL));
+        _exit(video("-", 1, 0, 0, 1, "16", CELLS_MARKS_AS_RECORDED, 0, NULL));
     }
     int st = -1;
     if (pid < 0 || waitpid(pid, &st, 0) != pid) return -1;
@@ -145,7 +145,7 @@ static int rate_test(const char *dir) {
             if (keep == 2) {                                   /* read as its period, not as marks, engine and grades */
                 char *one = cells;
                 I.files = &one; I.n_files = 1; I.at = 0; I.skipped = 0; I.f = NULL;
-                const cells_rec_t *h = next();
+                const cells_rec_t *h = cells_next(&I);
                 CHECK(h && h->period_ns == R[i].ns && !h->marks && !h->engine && !h->grade_n);
                 if (I.f) { fclose(I.f); I.f = NULL; }
             }
@@ -164,7 +164,7 @@ int main(int argc, char **argv) {
     if (argc != 2) return 2;
     const char *dir = argv[1];
     char name[64], path[300];
-    if (!(I.rec = malloc(REC_MAX))) return 1;
+    if (!(I.rec = malloc(CELLS_REC_MAX))) return 1;
     cells_rec_stats_t s;
     int file = 0;
     for (int i = 0; i < OFDM_NUM_MODES; i++) {                /* past the buffer's end several times */
@@ -241,19 +241,19 @@ int main(int argc, char **argv) {
     const unsigned left = look(dir, "OFDM_0001.cells", OFDM_MODES[0], 0);
     CHECK(left == 99);
 
-    grid_t g = { .T = 16667.0 };                              /* jitter of 4 ms either way, 100 ppm, 7 pictures missing */
+    cells_grid_t g = { .T = 16667.0 };                              /* jitter of 4 ms either way, 100 ppm, 7 pictures missing */
     uint32_t r = 5;
     long long at = 0;
     for (int k = 0; k < 20000; k++) {
         if (k >= 5000 && k <= 5006) continue;
-        at = place(&g, 1e9 + k * 16667.0 * 1.0001 + (double)(rnd(&r) % 8000u) - 4000.0);
+        at = cells_place(&g, 1e9 + k * 16667.0 * 1.0001 + (double)(rnd(&r) % 8000u) - 4000.0);
         CHECK(at == k);
     }
-    g = (grid_t){ .T = 1e6 / 90.0 };                        /* 540p90: the same at 11.1 ms */
+    g = (cells_grid_t){ .T = 1e6 / 90.0 };                        /* 540p90: the same at 11.1 ms */
     r = 7;
     for (int k = 0; k < 20000; k++) {
         if (k >= 5000 && k <= 5006) continue;
-        at = place(&g, 1e9 + k * (1e6 / 90.0) * 1.0001 + (double)(rnd(&r) % 8000u) - 4000.0);
+        at = cells_place(&g, 1e9 + k * (1e6 / 90.0) * 1.0001 + (double)(rnd(&r) % 8000u) - 4000.0);
         CHECK(at == k);
     }
     CHECK(rate_test(dir) == 0);

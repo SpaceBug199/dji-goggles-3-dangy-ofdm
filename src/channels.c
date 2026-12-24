@@ -52,6 +52,8 @@ static const char *const PAGE[2][3][4] = {
 static const int PAGE_COLS[2] = { 3, 2 };
 
 /* The side list, top to bottom: the scan, the band pages, then pages of their own (pages.h), one line each */
+enum { PAGE_CONVERT = PAGE_EXIT + 1 };        /* convert.c, a program of its own, takes over */
+static int convert_open(tg_ui *ui, const page_env_t *env) { (void)ui; (void)env; return PAGE_CONVERT; }
 typedef struct {
     const char *label;
     int     band;       /* the band page it shows in PAGE, 1 on; 0: none */
@@ -63,8 +65,10 @@ static const side_t SIDE[] = {
     { "Lowband",  2, NULL },
     { "Picture",  0, picture_page },
     { "OSD",      0, osd_page },
+    { "Convert",  0, convert_open },            /* the last one: only with convert= in dev.conf (docs/CONVERT.md) */
 };
 #define NSIDE ((int)(sizeof SIDE / sizeof SIDE[0]))
+static int g_side = NSIDE - 1;              /* how many of them are shown */
 static int side_of_band(int page) {
     for (int k = 0; k < NSIDE; k++) if (SIDE[k].band == page + 1) return k;
     return 0;
@@ -236,7 +240,7 @@ static void draw(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH]) {
 #endif
 
     /* sidebar: the page in view is marked, the focused row filled; a rule above the pages that are no band */
-    for (int k = 0; k < NSIDE; k++) {
+    for (int k = 0; k < g_side; k++) {
         const side_t *e = &SIDE[k];
         const int y = OY + BAR_H + 40 + k * 96, on = v->focus == 0 && v->side == k;
         const int shown = (k == 0 && v->scanning) || (e->band && v->page == e->band - 1);
@@ -735,6 +739,7 @@ int main(int argc, char **argv) {
         char dev_p[300], dev_t[2048], g[16];
         snprintf(dev_p, sizeof dev_p, "%s/%s", data_dir && data_dir[0] ? data_dir : "/tmp", OFDM_DEV_FILE);
         if (tgc_read(dev_p, dev_t, sizeof dev_t) >= 0 && ofdm_conf_value(dev_t, "gain", g, sizeof g)) gain = atoi(g);
+        if (tgc_read(dev_p, dev_t, sizeof dev_t) >= 0 && ofdm_conf_value(dev_t, "convert", g, sizeof g) && g[0] && strcmp(g, "0")) g_side = NSIDE;
     }
     view_t v = { .saved_freq = conf_path[0] ? read_saved_freq(conf_path) : TG_OPEN_OFDM_DEFAULT_FREQ,
                  .gain = gain, .band = band, .total = NUM_CH, .open_found = open_found };
@@ -748,7 +753,7 @@ int main(int argc, char **argv) {
     else grid_enter(&v);
     v.side = side_of_band(v.page);
 
-    int launch = straight ? last : -1;
+    int launch = straight ? last : -1, convert = 0;
     if (launch < 0 && !camera_view_first()) return 0;
     tg_ui *ui = launch >= 0 ? NULL : open_list(analog_dir);
     if (launch < 0) {
@@ -766,12 +771,13 @@ int main(int argc, char **argv) {
         if (k == TG_UI_EXIT) break;
         if (v.focus == 0) {
             if (k == TG_UI_UP && v.side > 0) v.side--;
-            else if (k == TG_UI_DOWN && v.side < NSIDE - 1) v.side++;
+            else if (k == TG_UI_DOWN && v.side < g_side - 1) v.side++;
             else if (k == TG_UI_BACK) break;
             else if (k == TG_UI_OK || k == TG_UI_RIGHT) {
                 if (SIDE[v.side].open) {
                     const int r = SIDE[v.side].open(ui, &env);
                     if (r == PAGE_EXIT) break;
+                    if (r == PAGE_CONVERT) { convert = 1; break; }
                     if (r == PAGE_WATCH && last >= 0) launch = last;
                 } else if (v.side == 0) {
                     if (k == TG_UI_OK && radio_free(analog_dir, ui)) launch = do_scan(ui, &v, rows, scan_path);
@@ -790,6 +796,11 @@ int main(int argc, char **argv) {
     if (launch >= 0 && !radio_free(analog_dir, ui)) launch = -1;
     if (ui) tg_ui_close(ui);
 
+    if (convert) {
+        char b[256];
+        execl(ofdm_bin(b, sizeof b, "convert"), "convert", "--from-channels", (char *)NULL);
+        return 1;
+    }
     if (launch < 0) return 0;
     /* Of the scan's guess only "wide" is handed on, and not over the setting: the viewer tests for narrow itself, more
      * carefully than one short look, and a wrong one here would hold for the whole flight */
