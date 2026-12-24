@@ -23,7 +23,7 @@
 static const char *const OFDM_DEV_KEYS[] = {
     "rx_log", "pair", "ant_fast", "look_short", "c2d", "panel_rows", "panel_90", "direct", "gain", "weights",
     "follow", "follow_fast", "steady", "follow_fix", "hide", "conceal", "rec_switch", "lost", "testmode", "watch_storm", "fly_keep", "soft_reacq", "carrier_marks", "agc_max", "lo_offset", "hide_odd", "iq_rec", "iq_ant", "iq_gain",
-    "iq_ram_mb", "iq_bits", NULL
+    "iq_ram_mb", "iq_bits", "convert", NULL
 };
 
 static inline int ofdm_dev_key(const char *key) {
