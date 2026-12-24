@@ -3,6 +3,12 @@
 All notable changes to OpenOFDM. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions marked `-experimental` are test builds: fly them only where losing the picture is safe.
 
+## [Unreleased]
+
+- **OPENOFDM while Analog is just starting**: the channel list looks again for Analog before each try to get the screen,
+  and asks to switch. Before, Analog coming up after the first look (some seconds after power-on) ended in "video plane
+  busy". Not tried on the goggles yet.
+
 ## [v0.2.3] – earlynerd's LNA fix, Goggles N3 (extremely experimental)
 
 > **Goggles N3 support is extremely experimental:** test-flown, but glitchy at times, and this exact build has not
