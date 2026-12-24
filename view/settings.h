@@ -73,7 +73,7 @@ typedef struct {
     int iq_ant;     /* dev.conf iq_ant=0..3: the ring's antenna to record; -1 (default) the strongest at the start */
     int iq_gain;    /* dev.conf iq_gain=<dB>: fixed receive gain; OFDM_IQ_GAIN_AUTO (default) the E3T AGC, every change logged */
     int iq_ram_mb;  /* dev.conf iq_ram_mb=32..256: the recorder's queue in RAM (0: its default, 48; at least 4 writes of 8 MB) */
-    int iq_bits;    /* dev.conf iq_bits=6: 6+6 bits (40.5 MB/s, for a card that is too slow); 8 (default) 8+8 bits, 54 MB/s */
+    int iq_bits;    /* dev.conf iq_bits=6: 6+6 bits (40.5 MB/s, for a card that is too slow); 8 (default) 8+8 bits at 30.72 MS/s, 61.4 MB/s */
     int dev;        /* 1 = dev.conf was there */
     int read;       /* 1 = the file was there; else all of this is defaults */
 } ofdm_settings_t;

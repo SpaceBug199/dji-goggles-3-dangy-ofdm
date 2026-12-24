@@ -56,21 +56,24 @@ For range and receiver work without flying these goggles: they lie beside you an
 goggles (HDZero with its DVR). **Engine → IQ recorder** (or `iq_rec=1` in `dev.conf`), then open the channel. The
 status page says `IQ RECORDING`, the file, its length, the gain and frames dropped; BACK or the Record button stops it.
 
-- One antenna (`iq_ant`, default the strongest at the start), the radio's own 27.000 MS/s with its +500 kHz NCO (the
-  channel at 0 Hz), 8+8-bit I/Q: **54 MB/s**, 3.2 GB a minute. A 256 GB card holds about 75 minutes.
+- One antenna (`iq_ant`, default the strongest at the start), the radio ring's 30.72 MS/s as they are, with its
+  +500 kHz NCO (the channel at 0 Hz), 8+8-bit I/Q: **61.4 MB/s**, 3.7 GB a minute. A 256 GB card holds about 68 minutes.
+  (Not the radio's own 27 MS/s: with L1C's rate word at 27000000 the ring never starts, measured 2026-12-23.)
 - Files in `OpenOFDM/` on the card: `IQ_NNNN.iqp` (and `IQ_NNNN_2.iqp`, ... every 3.9 GB: one stream, `cat` joins them)
   and `IQ_NNNN.json` (frequency, antenna, gain, start time UTC, every gain change with its sample, what was lost).
 - An `.iqp` is the radio's frames back to back, as `OFDM_DUMP` writes them: a 16-byte header (`struct iqp_frame_hdr`,
   [`view/iq_pack.h`](../view/iq_pack.h)) with the frame's shift and the samples lost before it, then int8 I, int8 Q a
-  sample. `open_ofdm_view --replay IQ_0001.iqp` reads that format with E3T (host test: the IQ88 frames decode; the replay command itself not yet run on a recording).
+  sample (fmt 12, `IQ88_30M`). `open_ofdm_view --replay IQ_0001.iqp` reads that format with E3T, resampling to 27 MS/s
+  (host test: the 30.72 MS/s IQ88 frames decode; the replay command itself not yet run on a recording).
 - [`tools/iq2cs16.py`](../tools/iq2cs16.py) makes plain samples of it, lost ones as zeros so the time is kept:
-  `-f demod` is `open_ofdm_view demod-batch <file> --ant1 --offset 0` input (8 bytes a sample, the antenna in both
-  slots), `-f cs16` / `cs8` / `cf32` for other tools; `--start`/`--seconds` cut a window, `--info` only summarizes.
+  `-f demod` is `open_ofdm_view demod-batch <file> --ant1 --offset 0` input (8 bytes a sample at 27 MS/s, resampled
+  225/256, the antenna in both slots), `-f cs16` / `cs8` / `cf32` at the file's 30.72 MS/s for other tools; `--start`/`--seconds` cut a window, `--info` only summarizes.
 - The log has a line every 2 s: `iq rec: card .. MB/s, radio .. MS/s; queue .. of .. MB (fullest ..); dropped ..`.
-  Frames are dropped only when the card stands still longer than the queue holds (`iq_ram_mb`, 48 MB: 0.9 s); if it keeps
-  dropping, the card is too slow for 54 MB/s: try `iq_bits=6` (40.5 MB/s).
-- Not tested on the goggles yet: whether the radio keeps 54 MB/s over USB (the log's `fmt 8` and `radio 27.00 MS/s`),
-  and the card's speed.
+  Frames are dropped only when the card stands still longer than the queue holds (`iq_ram_mb`, 48 MB: 0.8 s); if it keeps
+  dropping, the card is too slow for 61.4 MB/s: try `iq_bits=6` (6+6 bits resampled to 27 MS/s on the radio's second
+  core, 40.5 MB/s; that single-antenna path is untested on the goggles).
+- Check in the log: `the radio sends fmt 12 (8+8 bits, 30.72 MS/s)`, then `usb/2s=` about 3870 frames and
+  `radio 30.72 MS/s`. Not yet seen on the goggles (2026-12-23 fix built offline): the stream at 61.4 MB/s, the card's speed.
 
 ## What to send
 

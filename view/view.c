@@ -1887,7 +1887,7 @@ static int run_replay(const char *path, uint32_t in_hz, int band_sel, double off
             const int pair = ff == IQP_FMT_PAIR55;
             if (pair && band_sel < 0) band_sel = OFDM_BAND_WIDE;
             if (pair) rate = RADIO_RATE_OFDM27;
-            else if (ff == IQP_FMT_IQ44_30M) rate = RADIO_RATE_OFDM30;
+            else if (ff == IQP_FMT_IQ44_30M || ff == IQP_FMT_IQ88_30M) rate = RADIO_RATE_OFDM30;
             else if (ff == IQP_FMT_IQ44_27M || ff == IQP_FMT_IQ66_27M || ff == IQP_FMT_IQ88_27M) rate = RADIO_RATE_OFDM27;
         }
         rewind(f);
@@ -1905,7 +1905,7 @@ static int run_replay(const char *path, uint32_t in_hz, int band_sel, double off
                 size_t take = (got + h.n <= cap) ? h.n : (cap - got);
                 if (fmt == IQP_FMT_IQ66_27M && take < h.n) take &= ~1u;
                 if (take > 0) {
-                    if (fmt == IQP_FMT_IQ88_27M)      ofdm_unpack_iq88(tmp, take, h.shift, iq + 2u * got);
+                    if (IQP_IS_IQ88(fmt))             ofdm_unpack_iq88(tmp, take, h.shift, iq + 2u * got);
                     else if (fmt == IQP_FMT_IQ66_27M) ofdm_unpack_iq66(tmp, take, h.shift, iq + 2u * got);
                     else                              ofdm_unpack_iq44(tmp, take, h.shift, iq + 2u * got);
                     got += take;
@@ -1954,7 +1954,7 @@ static int run_replay(const char *path, uint32_t in_hz, int band_sel, double off
             } else
 #endif
             if (rs.up == 1 && rs.down == 1 && rs.cycles_per_sample == 0.0) {
-                if (fmt == IQP_FMT_IQ88_27M)
+                if (IQP_IS_IQ88(fmt))
                     ofdm_frontend_push_iq88_direct(fe, &rs, fr->u.bytes + sizeof fr->u.h, fr->u.h.n, fr->u.h.shift, on_replay_frame, &rctx);
                 else if (fmt == IQP_FMT_IQ66_27M)
                     ofdm_frontend_push_iq66_direct(fe, &rs, fr->u.bytes + sizeof fr->u.h, fr->u.h.n, fr->u.h.shift, on_replay_frame, &rctx);
@@ -1962,7 +1962,7 @@ static int run_replay(const char *path, uint32_t in_hz, int band_sel, double off
                     ofdm_frontend_push_iq44_direct(fe, &rs, fr->u.bytes + sizeof fr->u.h, fr->u.h.n, fr->u.h.shift, on_replay_frame, &rctx);
                 tb = ta;
             } else {
-                size_t n = (fmt == IQP_FMT_IQ88_27M)
+                size_t n = IQP_IS_IQ88(fmt)
                          ? ofdm_resampler_process_iq88(&rs, fr->u.bytes + sizeof fr->u.h, fr->u.h.n, fr->u.h.shift, y)
                          : (fmt == IQP_FMT_IQ66_27M)
                          ? ofdm_resampler_process_iq66(&rs, fr->u.bytes + sizeof fr->u.h, fr->u.h.n, fr->u.h.shift, y)
@@ -2211,7 +2211,7 @@ static void *fe_worker_fn(void *arg) {
             g_rx->came(w->fe, w->came_us[idx]);
             if (ant_sw) g_rx->antenna_changed(w->fe);
             if (w->direct_iq44) {
-                if (w->iq_fmt == IQP_FMT_IQ88_27M)      g_rx->push_iq88_direct(w->fe, w->rs, iq_data, n, iq_sh, on_live_frame, w->pic);
+                if (IQP_IS_IQ88(w->iq_fmt))           g_rx->push_iq88_direct(w->fe, w->rs, iq_data, n, iq_sh, on_live_frame, w->pic);
                 else if (w->iq_fmt == IQP_FMT_IQ66_27M) g_rx->push_iq66_direct(w->fe, w->rs, iq_data, n, iq_sh, on_live_frame, w->pic);
                 else                                    g_rx->push_iq44_direct(w->fe, w->rs, iq_data, n, iq_sh, on_live_frame, w->pic);
 #if defined(__aarch64__)
@@ -2459,7 +2459,7 @@ static void s2_load_test(live_ctx_t *ctx, const char *hook_path, int freq_mhz) {
 #endif
 
 /* ---- The IQ recorder (iq_rec.h): the radio's samples to the SD card, no picture ----
- * One antenna (dev.conf iq_ant, or the strongest at the start), the radio's own 27 MS/s, 8+8 bits (iq_bits=6: 6+6). The
+ * One antenna (dev.conf iq_ant, or the strongest at the start), the ring's 30.72 MS/s, 8+8 bits (iq_bits=6: 27, 6+6). The
  * gain: fixed (iq_gain) or the E3T AGC, whose every change the sidecar lists with its sample. Ends with BACK, a press of
  * Record (the UI's recorder word changes), a full card or a radio that stops. The status page every 0.5 s; the writer
  * logs the card's speed every 2 s */
@@ -2491,11 +2491,16 @@ static void iq_rec_live(live_ctx_t *lctx, int freq_mhz, int gain_db, int use_nco
     ant &= 3;
     char ant_name[16];
     snprintf(ant_name, sizeof ant_name, "ring %d", ant);
-    uint32_t flags = set->iq_bits == 6 ? RADIO_FLAGS_OFDM27_HW : RADIO_FLAGS_IQ88;
+    /* 8+8 bits: the ring's 30.72 MS/s as they are. 6+6: resampled to 27 MS/s on the radio's second core. (Not the radio's
+     * own 27 MS/s, RADIO_FLAGS_OFDM27_HW: its ring never starts, iq_pack.h IQP_F_IQ88) */
+    const int six = set->iq_bits == 6;
+    uint32_t flags = six ? RADIO_FLAGS_OFDM27_CP : RADIO_FLAGS_IQ88;
     if (!use_nco) flags &= ~IQP_F_NCO_500K;
-    const iq_rec_cfg_t cfg = { .ram_mb = (uint32_t)set->iq_ram_mb, .rate_hz = RADIO_RATE_OFDM27, .freq_mhz = freq_mhz, .ant = ant,
-                               .gain_db = gain, .gain_auto = !fixed, .nco_500k = use_nco, .ant_name = ant_name,
-                               .engine = "E3T hook, the radio's own 27 MS/s" };
+    const iq_rec_cfg_t cfg = { .ram_mb = (uint32_t)set->iq_ram_mb, .rate_hz = six ? RADIO_RATE_OFDM27 : RADIO_RATE_OFDM30,
+                               .freq_mhz = freq_mhz, .ant = ant, .gain_db = gain, .gain_auto = !fixed, .nco_500k = use_nco,
+                               .ant_name = ant_name,
+                               .engine = six ? "E3T hook, 30.72 MS/s resampled to 27 on the radio's second core"
+                                             : "E3T hook, the radio's 30.72 MS/s ring as it is" };
     if (iq_rec_begin(&cfg) < 0) {
         fprintf(stderr, "open_ofdm: iq recorder: the last recording still writes\n");
         draw_status_screen(lctx, "IQ RECORDER BUSY", HUD_RED, "The last recording still writes - press BACK and try again", NULL);
@@ -2526,8 +2531,8 @@ static void iq_rec_live(live_ctx_t *lctx, int freq_mhz, int gain_db, int use_nco
             const unsigned fmt = f->u.h.fmt & IQP_FMT_MASK;
             if ((int)fmt != fmt_seen) {
                 fprintf(stderr, "open_ofdm: iq recorder: the radio sends fmt %u (%s), %u samples a frame%s\n", fmt,
-                        fmt == IQP_FMT_IQ88_27M ? "8+8 bits" : fmt == IQP_FMT_IQ66_27M ? "6+6 bits" : "not 27 MS/s I/Q",
-                        f->u.h.n, set->iq_bits == 8 && fmt != IQP_FMT_IQ88_27M ? ": not the 8+8 bits asked for (a hook of before?)" : "");
+                        fmt == IQP_FMT_IQ88_30M ? "8+8 bits, 30.72 MS/s" : fmt == IQP_FMT_IQ66_27M ? "6+6 bits, 27 MS/s" : "not what was asked for",
+                        f->u.h.n, set->iq_bits == 8 && fmt != IQP_FMT_IQ88_30M ? ": not the 8+8 bits asked for (a hook of before?)" : "");
                 fmt_seen = (int)fmt;
             }
             const size_t len = sizeof f->u.h + iqp_payload_bytes(f->u.h.fmt, f->u.h.n);
@@ -3469,7 +3474,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
                                                       wk.buf_f16[slot], wk.buf_f16[slot] + wk.cap / 2u);
                 } else if (wk.use_f16) {
                     const uint8_t sfmt = f->u.h.fmt & IQP_FMT_MASK;
-                    wk.len[slot] = (sfmt == IQP_FMT_IQ88_27M)
+                    wk.len[slot] = IQP_IS_IQ88(sfmt)
                                  ? ofdm_resampler_process_iq88_f16(&rs, f->u.bytes + sizeof(struct iqp_frame_hdr), n, f->u.h.shift, wk.buf_f16[slot])
                                  : (sfmt == IQP_FMT_IQ66_27M)
                                  ? ofdm_resampler_process_iq66_f16(&rs, f->u.bytes + sizeof(struct iqp_frame_hdr), n, f->u.h.shift, wk.buf_f16[slot])
@@ -3477,7 +3482,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
 #endif
                 } else {
                     const uint8_t sfmt = f->u.h.fmt & IQP_FMT_MASK;
-                    wk.len[slot] = (sfmt == IQP_FMT_IQ88_27M)
+                    wk.len[slot] = IQP_IS_IQ88(sfmt)
                                  ? ofdm_resampler_process_iq88(&rs, f->u.bytes + sizeof(struct iqp_frame_hdr), n, f->u.h.shift, wk.buf[slot])
                                  : (sfmt == IQP_FMT_IQ66_27M)
                                  ? ofdm_resampler_process_iq66(&rs, f->u.bytes + sizeof(struct iqp_frame_hdr), n, f->u.h.shift, wk.buf[slot])

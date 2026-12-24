@@ -81,8 +81,8 @@ everything is as released. A key in `dev.conf` also wins over the same key of th
 | `iq_rec` | `0`, `1` | `1`: the IQ recorder instead of a picture, as Engine `IQ recorder` ([TESTING.md](TESTING.md#iq-recorder)). Goggles 3 only |
 | `iq_ant` | `0`..`3`, default the strongest at the start | IQ recorder: the radio ring's antenna that is recorded |
 | `iq_gain` | dB `-40`..`40`, default `auto` | IQ recorder: a fixed receive gain; `auto` is E3T's AGC, every change in the sidecar `.json` with its sample |
-| `iq_bits` | `8` (default), `6` | IQ recorder: `6` sends 6+6 bits (40.5 MB/s) for a card that cannot take 54 MB/s |
-| `iq_ram_mb` | `32`..`256`, default `48` | IQ recorder: the queue in RAM, how long the card may stand still (48 MB: 0.9 s; the goggles have about 90 MB free) |
+| `iq_bits` | `8` (default), `6` | IQ recorder: `8` is 30.72 MS/s, 61.4 MB/s; `6` sends 6+6 bits at 27 MS/s (40.5 MB/s, resampled on the radio's second core, untested) for a card that cannot keep up |
+| `iq_ram_mb` | `32`..`256`, default `48` | IQ recorder: the queue in RAM, how long the card may stand still (48 MB: 0.8 s; the goggles have about 90 MB free) |
 | `testmode` | `0`, `1` | **What do these do?** also runs the test plan `data/open_ofdm/testplan.txt` ([`testplan.h`](../src/testplan.h)): OK is *Next test*, RIGHT *Restart tests*. A test's keys that the menu does not have, and its `engine`, are written into `dev.conf` |
 
 ## Known problems

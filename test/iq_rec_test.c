@@ -45,9 +45,21 @@ static void test_pack(void) {
         CHECK(out[2 * N] == 0x5a);                           /* nothing past the end */
         CHECK(pk == want_pk);
     }
+    /* a span after the ring's end may start between two words of the frame: the first sample alone, then whole words */
+    for (uint32_t n = 1; n <= 40; n += 13) {
+        static uint8_t o2[2 * N + 8] __attribute__((aligned(4)));
+        memset(o2, 0x5a, sizeof o2);
+        (void)iqp_pack_iq88(ring, n, 4u, o2 + 2);
+        int bad = 0;
+        for (uint32_t k = 0; k < n; k++) bad += (int8_t)o2[2 + 2 * k] != sat8(I[k] >> 4) || (int8_t)o2[3 + 2 * k] != sat8(Qv[k] >> 4);
+        CHECK(bad == 0 && o2[0] == 0x5a && o2[1] == 0x5a && o2[2 + 2 * n] == 0x5a);
+    }
     /* the payload's size and what the shift means: int16 (2v+1) << (s-1) is within a step of the sample */
-    CHECK(iqp_payload_bytes(IQP_FMT_IQ88_27M, 15864u) == 31728u);
-    CHECK(iqp_frame_bytes(IQP_FMT_IQ88_27M, 15864u) == 31744u);
+    CHECK(iqp_payload_bytes(IQP_FMT_IQ88_30M, 15864u) == 31728u);
+    CHECK(iqp_frame_bytes(IQP_FMT_IQ88_30M, 15864u) == 31744u);
+    CHECK(iqp_payload_bytes(IQP_FMT_IQ88_27M, 15864u) == 31728u && IQP_IS_IQ88(IQP_FMT_IQ88_30M) && !IQP_IS_IQ88(IQP_FMT_IQ44_30M));
+    CHECK(iqp_pick_shift(IQP_FMT_IQ88_30M, 900u, 99u) == iqp_pick_shift(IQP_FMT_IQ88_27M, 900u, 99u));
+    CHECK((IQP_FMT_IQ88_30M & IQP_FMT_MASK) == IQP_FMT_IQ88_30M);
     CHECK(IQP_F_IQ88 == IQP_F_IQ44 && !(IQP_F_IQ88 & (IQP_F_OFDM30 | IQP_F_OFDM27_HW | IQP_F_OFDM27_CP)));
 }
 
@@ -56,7 +68,7 @@ static void test_pack(void) {
 static uint8_t g_frame[sizeof(struct iqp_frame_hdr) + 2u * FN];
 
 static size_t make_frame(uint16_t seq, uint32_t lost, uint8_t shift) {
-    struct iqp_frame_hdr h = { IQP_MAGIC, seq, IQP_FMT_IQ88_27M, shift, FN, 900u, lost };
+    struct iqp_frame_hdr h = { IQP_MAGIC, seq, IQP_FMT_IQ88_30M, shift, FN, 900u, lost };
     memcpy(g_frame, &h, sizeof h);
     for (uint32_t k = 0; k < 2u * FN; k++) g_frame[sizeof h + k] = (uint8_t)(seq * 7u + k);
     return sizeof g_frame;
@@ -89,7 +101,7 @@ int main(void) {
     snprintf(dir, sizeof dir, "%s/iq_rec_XXXXXX", tmp && *tmp ? tmp : "/tmp");
     if (!mkdtemp(dir)) { perror("mkdtemp"); return 1; }
     iq_rec_cfg_t cfg = { .dir = dir, .any_disk = 1, .ram_mb = 1, .chunk = 64u << 10, .part_bytes = 300u << 10,
-                         .rate_hz = 27000000u, .freq_mhz = 5800, .ant = 2, .gain_db = 12, .gain_auto = 1, .nco_500k = 1,
+                         .rate_hz = 30720000u, .freq_mhz = 5800, .ant = 2, .gain_db = 12, .gain_auto = 1, .nco_500k = 1,
                          .ant_name = "ring 2", .engine = "test" };
 
     /* not recording yet: not taken, not counted as lost */
@@ -164,7 +176,7 @@ int main(void) {
     for (size_t at = 0; at + sizeof(struct iqp_frame_hdr) <= all_n; at += sizeof g_frame, frames++) {
         struct iqp_frame_hdr h;
         memcpy(&h, all + at, sizeof h);
-        ok &= h.magic == IQP_MAGIC && h.n == FN && (h.fmt & IQP_FMT_MASK) == IQP_FMT_IQ88_27M;
+        ok &= h.magic == IQP_MAGIC && h.n == FN && (h.fmt & IQP_FMT_MASK) == IQP_FMT_IQ88_30M;
         ok &= all[at + sizeof h + 5] == (uint8_t)(h.seq * 7u + 5u);           /* its own payload */
         if (frames == 0) ok &= h.lost == 0;
         if (h.lost > 1000u && after_stall < 0) after_stall = (int)frames;
@@ -179,8 +191,8 @@ int main(void) {
     size_t jn;
     char *j = (char *)slurp(path, &jn);
     CHECK(j && strstr(j, "\"complete\": true"));
-    CHECK(j && strstr(j, "\"sample_format\": \"IQ88_27M\""));
-    CHECK(j && strstr(j, "\"rate_hz\": 27000000"));
+    CHECK(j && strstr(j, "\"sample_format\": \"IQ88_30M\""));
+    CHECK(j && strstr(j, "\"rate_hz\": 30720000"));
     CHECK(j && strstr(j, "\"freq_mhz\": 5800"));
     CHECK(j && strstr(j, "{\"sample\": 0, \"frame\": 0, \"gain_db\": 12}"));
     char g2[96];

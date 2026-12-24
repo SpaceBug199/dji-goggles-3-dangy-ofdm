@@ -1279,7 +1279,7 @@ static uint32_t pk_span(const uint32_t *src, uint32_t stride, uint32_t n, uint32
     }
 #endif
 #if !PK_N3
-    if (fmt == IQP_FMT_IQ88_27M) return iqp_pack_iq88(src, n, shift, dst);
+    if (fmt == IQP_FMT_IQ88_30M) return iqp_pack_iq88(src, n, shift, dst);
 #endif
     if (fmt == IQP_FMT_IQ44_30M || fmt == IQP_FMT_IQ44_27M) {
         if (shift > IQP_SHIFT_MAX_IQ44) shift = IQP_SHIFT_MAX_IQ44;
@@ -1347,7 +1347,7 @@ static uint32_t pk_pack(uint32_t *rd, uint32_t n, uint32_t stride, uint32_t fmt,
                                    fmt, shift, dst);
         if (p > pk) pk = p;
         dst += (fmt == IQP_FMT_IQ66_27M) ? ((span >> 1) * 3u)
-             : span * (fmt == IQP_FMT_IQ8X4 ? 8u : (fmt == IQP_FMT_PH8X2 || fmt == IQP_FMT_IQ88_27M) ? 2u : 1u);
+             : span * (fmt == IQP_FMT_IQ8X4 ? 8u : (fmt == IQP_FMT_PH8X2 || fmt == IQP_FMT_IQ88_30M) ? 2u : 1u);
         n   -= span;
         off += span * step;
         if (off >= PK_RING_LEN) off = 0u;
@@ -1457,12 +1457,6 @@ COLD static void pk_args(uint32_t *ant_mask, uint32_t *n, uint32_t flags, uint32
     if ((*hw27 || *cp_on) && !n3_mrc) {
         *fmt = IQP_FMT_IQ66_27M;
         uint32_t max_n = (((CP_OUT_SLOT_MAX - (uint32_t)sizeof(struct iqp_frame_hdr)) / 3u) * 2u) & ~1u;
-#if !PK_N3
-        if (*hw27 && (flags & IQP_F_IQ88)) {    /* the IQ recorder: 8+8 bits, in the 32 KiB frame buffer */
-            *fmt = IQP_FMT_IQ88_27M;
-            max_n = (PK_FAST_LEN - (uint32_t)sizeof(struct iqp_frame_hdr)) / 2u;
-        }
-#endif
         if (*n > max_n) *n = max_n;
         *n &= ~1u;
         if (*n < 2u) *n = 2u;
@@ -1476,13 +1470,17 @@ COLD static void pk_args(uint32_t *ant_mask, uint32_t *n, uint32_t flags, uint32
                (flags & IQP_F_IQ44) ? IQP_FMT_IQ44 :
                ((flags & IQP_F_FOUR) && *ant_mask == 0x0fu) ? IQP_FMT_IQ8X4 :
                ((flags & IQP_F_COMBINE) && *ant_mask == 0x0fu) ? IQP_FMT_PH8X2 : IQP_FMT_PHASE8;
-        const uint32_t bpp = (*fmt == IQP_FMT_IQ8X4) ? 8u : (*fmt == IQP_FMT_PH8X2) ? 2u : 1u;
+#if !PK_N3
+        /* the IQ recorder: the ring's 30.72 MS/s at 8+8 bits (iq_pack.h IQP_F_IQ88) */
+        if (*fmt == IQP_FMT_IQ44_30M && (flags & IQP_F_IQ88) && !(flags & IQP_F_OFDM27_CP)) *fmt = IQP_FMT_IQ88_30M;
+#endif
+        const uint32_t bpp = (*fmt == IQP_FMT_IQ8X4) ? 8u : (*fmt == IQP_FMT_PH8X2 || *fmt == IQP_FMT_IQ88_30M) ? 2u : 1u;
         const uint32_t pre = (*fmt == IQP_FMT_PH8X2) ? IQP_PH8X2_PRELUDE : 0u;
         uint32_t total = (*n * bpp + pre + (uint32_t)sizeof(struct iqp_frame_hdr)) & ~1023u;
         if (total < 1024u) total = 1024u;
         *n = (total - pre - (uint32_t)sizeof(struct iqp_frame_hdr)) / bpp;
     }
-    *stride = (*fmt == IQP_FMT_IQ44_20M) ? 3u : (*fmt == IQP_FMT_IQ44_30M || *fmt == IQP_FMT_IQ44_27M || *fmt == IQP_FMT_IQ88_27M || *fmt == IQP_FMT_IQ66_27M) ? 2u : ((flags >> 12) & 15u);
+    *stride = (*fmt == IQP_FMT_IQ44_20M) ? 3u : (*fmt == IQP_FMT_IQ44_30M || *fmt == IQP_FMT_IQ44_27M || *fmt == IQP_FMT_IQ88_30M || *fmt == IQP_FMT_IQ66_27M) ? 2u : ((flags >> 12) & 15u);
     if (*stride != 1u && *stride != 3u && *stride != 4u) *stride = 2u;
 #ifdef HOOK_PAIR
     if (*fmt == IQP_FMT_PAIR55) *stride = 2u;
@@ -2133,7 +2131,7 @@ COLD static void run_iq_stream_packed(void *dev, uint32_t frames, uint32_t ant_m
         uint8_t *const buf = cp_on ? (uint8_t *)(uintptr_t)(cp_slot ? CP_OUT_SLOT1 : CP_OUT_SLOT0) : buf_base;
         struct iqp_frame_hdr *fh = (struct iqp_frame_hdr *)buf;
         const uint32_t shift_max = (fmt == IQP_FMT_IQ66_27M) ? IQP_SHIFT_MAX_IQ66
-                                 : (fmt == IQP_FMT_IQ88_27M) ? IQP_SHIFT_MAX_IQ88 : IQP_SHIFT_MAX_IQ44;
+                                 : (fmt == IQP_FMT_IQ88_30M) ? IQP_SHIFT_MAX_IQ88 : IQP_SHIFT_MAX_IQ44;
 #if PK_N3
         if (fe) {
             /* The DSP front end: started for the frame's whole blocks, then (while it works) the level and the next weights

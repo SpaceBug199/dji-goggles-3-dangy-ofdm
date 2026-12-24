@@ -46,6 +46,8 @@
 #define IQP_FMT_IQ44_30M 6u   /* OpenOFDM wideband: bw=5 tap=1 direct (30.72 MS/s) 4+4-bit I/Q */
 #define IQP_FMT_IQ44_27M 7u   /* OpenOFDM wideband: bw=5 CP-resampled (30.72 -> 27.00 MS/s) 4+4-bit I/Q */
 #define IQP_FMT_IQ88_27M 8u   /* OpenOFDM wideband: bw=5 CP-resampled (30.72 -> 27.00 MS/s) 8+8-bit I/Q */
+#define IQP_FMT_IQ88_30M 12u  /* the IQ recorder: bw=5 direct (30.72 MS/s, the ring as it is) 8+8-bit I/Q, one antenna */
+#define IQP_IS_IQ88(f)   ((f) == IQP_FMT_IQ88_27M || (f) == IQP_FMT_IQ88_30M)   /* [int8 I, int8 Q] a sample */
 #define IQP_FMT_IQ66_27M 9u   /* OpenOFDM wideband: 27.00 MS/s (native RXDFE or CP-resampled) 6+6-bit packed I/Q */
 #define IQP_FMT_IQ8_MRC4 11u  /* four antennas combined on CP: 16-byte prelude (4 x uint32 ant_p), then [I Q] int8 a sample: the goggles filter it and take the phase */
 #define IQP_IQ8_MRC4_PRELUDE 16u
@@ -109,9 +111,11 @@ struct iqp_frame_hdr {
 /* Goggles N3, the DSP as the front end (hook/fe27_run.h): IQP_FMT_IQ66_27M, not IQ44_27M. Every bit is taken (0x0040 is
  * IQP_F_COMBINE, below): it shares IQP_F_IQ44's, which the view never sets and the hook reads only without IQP_F_OFDM30 */
 #define IQP_F_FE66      IQP_F_IQ44
-/* Goggles 3, the IQ recorder: with IQP_F_OFDM27_HW (one antenna, the radio's own 27 MS/s), IQP_FMT_IQ88_27M instead of
- * IQ66 (54 MB/s, 2 bytes a sample). The same bit again: the hook reads IQP_F_IQ44 only without OFDM30, which the 27 MS/s
- * flags always carry. A hook of before ignores it and sends IQ66: the stream's status says which */
+/* Goggles 3, the IQ recorder: with IQP_F_OFDM30 and without IQP_F_OFDM27_CP (one antenna, the ring's 30.72 MS/s as they
+ * are), IQP_FMT_IQ88_30M instead of IQ44_30M (61.4 MB/s, 2 bytes a sample). The same bit again: the hook reads IQP_F_IQ44
+ * for its own format only without OFDM30, and FE66 only on the N3, with OFDM27_CP. A hook of before ignores it and sends
+ * IQ44_30M: the stream's status says which. (Not with the radio's own 27 MS/s, IQP_F_OFDM27_HW: with its rate word at
+ * 27000000 the stock L1C never starts the ring's DMA, measured 2026-12-23: write pointer 0 after 500 ms) */
 #define IQP_F_IQ88      IQP_F_IQ44
 #define IQP_F_FOUR      0x0080u   /* with ant mask 0x0f: all four antennas at once (the dump engine's 8-bit I/Q for a mask of
                                      three or four), IQP_FMT_IQ8X4, combined by the goggles */
@@ -277,7 +281,7 @@ static inline uint32_t iqp_pick_shift(uint32_t fmt, uint32_t peak, uint32_t cur)
      * max(|I|,|Q|), about 3.4 sigma) in 6..14 steps, sigma 1.8..4.1: a 4-bit quantizer with saturation is best at
      * sigma ~3 (SQNR ~19.4 dB) and above 15.5 dB in that range. The old 9.5..23.75 (peak ~14, sigma 4.1 at the target,
      * up to 7) clipped: 16 dB at the target, 9 dB at its top, the N3's EVM floor of -14..-17 dB (2026-12-20) */
-    const int ofdm88 = (fmt == IQP_FMT_IQ88_27M);
+    const int ofdm88 = IQP_IS_IQ88(fmt);
     const int ofdm66 = (fmt == IQP_FMT_IQ66_27M);
     const int ofdm44 = (fmt == IQP_FMT_IQ44_20M || fmt == IQP_FMT_IQ44_30M || fmt == IQP_FMT_IQ44_27M);
     /* (the Goggles 3 keeps the target it flew with: 19, hysteresis hi/4; OFDM_N3 board.h) */
@@ -513,7 +517,7 @@ static inline uint32_t iqp_payload_bytes(uint32_t fmt, uint32_t n)
 #endif
     if (f == IQP_FMT_IQ8X4)    return n * 8u;
     if (f == IQP_FMT_PH8X2)    return n * 2u + IQP_PH8X2_PRELUDE;
-    if (f == IQP_FMT_IQ88_27M) return n * 2u;
+    if (IQP_IS_IQ88(f))        return n * 2u;
     if (f == IQP_FMT_IQ66_27M) return ((n + 1u) / 2u) * 3u;
     return n;
 }
@@ -554,25 +558,39 @@ static inline __attribute__((always_inline)) uint32_t iqp_b88_sat(uint32_t w, ui
     return iqp_sat8(iv) | (iqp_sat8(qv) << 8);
 }
 
-/* n samples of IQP_FMT_IQ88_27M from ring records of two words (the antenna's word first, as the IQ66 packer reads
- * them) into dst (2-byte aligned). Returns the level: max(|I|, |Q|) of every 16th sample, on the 16-bit scale */
+/* n samples of IQP_FMT_IQ88_30M from ring records of two words (the antenna's word first, as the IQ66 packer reads
+ * them) into dst (2-byte aligned). Returns the level: max(|I|, |Q|) of every 16th sample, on the 16-bit scale.
+ * Four samples (one 32-byte cache line of the ring) a step, the line eight steps ahead fetched first and two samples
+ * a word stored (pk_pack empties the cache before each span, so a line fetched past the writer is never read stale).
+ * Without the fetch the radio core spent 29.6 cycles a sample here, more than the 20 it has at 30.72 MS/s, and 37 % of
+ * the samples were lost to the ring (2026-12-23). */
 static inline uint32_t iqp_pack_iq88(const uint32_t *src, uint32_t n, uint32_t shift, uint8_t *dst)
 {
     if (shift > IQP_SHIFT_MAX_IQ88) shift = IQP_SHIFT_MAX_IQ88;
-    uint16_t *const d = (uint16_t *)(void *)dst;
     uint32_t pk = 0u, k = 0u;
-    for (; k + 4u <= n; k += 4u) {
-        const uint32_t w0 = src[2u * k], w1 = src[2u * k + 2u], w2 = src[2u * k + 4u], w3 = src[2u * k + 6u];
-        if ((k & 15u) == 0u) IQP_PEAK_UPDATE(pk, w0);
-        d[k]      = (uint16_t)iqp_b88_sat(w0, shift);
-        d[k + 1u] = (uint16_t)iqp_b88_sat(w1, shift);
-        d[k + 2u] = (uint16_t)iqp_b88_sat(w2, shift);
-        d[k + 3u] = (uint16_t)iqp_b88_sat(w3, shift);
+    if (n && ((uintptr_t)dst & 2u)) {           /* a span after the ring's end may start between two words */
+        IQP_PEAK_UPDATE(pk, src[0]);
+        *(uint16_t *)(void *)dst = (uint16_t)iqp_b88_sat(src[0], shift);
+        src += 2; dst += 2; n--;
     }
+    uint32_t *d = (uint32_t *)(void *)dst;
+    for (const uint32_t *const end = src + 2u * (n & ~15u); src != end;) {
+        IQP_PEAK_UPDATE(pk, src[0]);
+        for (const uint32_t *const e4 = src + 32u; src != e4;) {
+            __builtin_prefetch((const uint8_t *)src + 256, 0, 0);
+            d[0] = iqp_b88_sat(src[0], shift) | (iqp_b88_sat(src[2], shift) << 16);
+            d[1] = iqp_b88_sat(src[4], shift) | (iqp_b88_sat(src[6], shift) << 16);
+            src += 8;
+            d += 2;
+        }
+    }
+    k = n & ~15u;
+    src -= 2u * k;
+    uint16_t *const h = (uint16_t *)(void *)dst;
     for (; k < n; k++) {
         const uint32_t w = src[2u * k];
         if ((k & 15u) == 0u) IQP_PEAK_UPDATE(pk, w);
-        d[k] = (uint16_t)iqp_b88_sat(w, shift);
+        h[k] = (uint16_t)iqp_b88_sat(w, shift);
     }
     return pk;
 }

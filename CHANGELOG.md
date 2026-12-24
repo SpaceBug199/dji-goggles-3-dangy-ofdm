@@ -3,6 +3,13 @@
 All notable changes to OpenOFDM. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions marked `-experimental` are test builds: fly them only where losing the picture is safe.
 
+## [Unreleased]
+
+- **IQ recorder** (`engine=IQ recorder` in `dev.conf`): records again. It asked for the radio's own 27 MS/s, where the
+  radio's ring never starts and no frame came. Now it records the ring's 30.72 MS/s as they are, 8+8 bits, 61.4 MB/s
+  (`IQP_FMT_IQ88_30M`), with a faster packer. `tools/iq2cs16.py` resamples to 27 MS/s for `demod-batch`
+  ([TESTING.md](docs/TESTING.md#iq-recorder)).
+
 ## [v0.2.3] – earlynerd's LNA fix, Goggles N3 (extremely experimental)
 
 > **Goggles N3 support is extremely experimental:** test-flown, but glitchy at times, and this exact build has not
