@@ -77,6 +77,8 @@ int main(void) {
     s = dev("testmode=1\n");                CHECK(s.testmode && s.engine == DSP4);
     /* the panel at 90 Hz for 540p90: off as released, and only dev.conf turns it on */
     CHECK(!with("").panel_90 && !with("panel_90=1\n").panel_90 && dev("panel_90=1\n").panel_90 && !dev("panel_90=0\n").panel_90);
+    /* the panel's clock follows the camera: the same */
+    CHECK(!with("").panel_follow && !with("panel_follow=1\n").panel_follow && dev("panel_follow=1\n").panel_follow && !dev("panel_follow=0\n").panel_follow);
     s = both("testmode=1\n", "");           CHECK(!s.testmode);
     /* the raw switches of before, in dev.conf: they replace the default Faster */
     s = dev("follow=1\n");                  CHECK(s.follow == 1 && s.follow_fast == 0 && s.rx_log == 0);

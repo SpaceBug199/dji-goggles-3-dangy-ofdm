@@ -38,6 +38,8 @@ typedef struct {
     int match_first; /* with match: the panel is set before the pictures are shown and the recorder starts (panel_first.h) */
     int video_mode; /* 0 Auto (what the VTX says), 1 720p60, 2 1080p30, 3 540p90: decoded so until the VTX names another */
     int panel_90;   /* with match: 540p90 too gets the camera's rate, 90 Hz (gl_can); never tried on the goggles, dev.conf only */
+    int panel_follow; /* with match: the panel's clock follows the camera (gl_follow, trim.h); never tried on the goggles, dev.conf only.
+                     * Read once, at the start */
     int osd_font;   /* OSD_FONT_* (osd_font.h): 1 = Betaflight's symbols, 2 = its letters too */
     int warnings;   /* WARNINGS_* (hud_warn.h) */
     int rec_switch; /* 1 = the OSD's "&0".."&9" is the pilot's record switch (always, but dev.conf rec_switch=0) */

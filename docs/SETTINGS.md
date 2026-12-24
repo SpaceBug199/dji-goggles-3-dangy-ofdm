@@ -67,6 +67,7 @@ everything is as released. A key in `dev.conf` also wins over the same key of th
 | `c2d` | `Off`, `4 strips`, `9 strips`, `15 strips` | The 2D unit stretches the picture. Never run on the goggles |
 | `panel_rows` | `0`, `1` | With Panel at camera rate: the panel reads its rows faster. Simulated |
 | `panel_90` | `0`, `1` | With Panel at camera rate: 540p90 gets the panel at 90 Hz too (2243x1177), instead of its 100 Hz. Simulated, never tried on the goggles. Ignored on the N3 (fixed 60 Hz LCD) |
+| `panel_follow` | `0`, `1` | With Panel at camera rate: the panel's pixel clock follows the camera, by at most 250 millionths, so the delay does not creep and the panel is not set again for that ([TECHNICAL.md](TECHNICAL.md#the-panels-clock-viewgenlockh-viewtrimc)). It writes one register through `/dev/mem`. Read when the viewer starts (leave with BACK and open the channel again). Simulated, never tried on the goggles. Ignored on the N3 |
 | `direct` | `0`, `1` | Writes every row into the shown picture. Bench only |
 | `gain` | dB (`12`) | The receiver's gain at the start and for the scan |
 | `agc_max` | dB (`43`), default the firmware's top, 45 | DSP 4 antennas: the AGC goes no higher. At +45 dB the carriers around the DC hole can come wrong in every symbol: diagonal stripes of broken blocks. Never run on the radio |
