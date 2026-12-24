@@ -33,7 +33,7 @@
   "build": {
     "preload": { "src": ["entry.c", "clip_poll.c", "stock_ui.c", "aircraft.c", "record.c", "rec_times.c", "movtime.c", "see_through.c"] },
     "bins": {
-      "channels": { "src": ["channels.c"], "use": ["ui"] },
+      "channels": { "src": ["channels.c", "osd_page.c"], "libs": ["m"], "use": ["ui"] },
       "explain": { "src": ["explain.c"], "use": ["ui"] },
       "open_ofdm_view": { "src": ["view/*.c"], "libs": ["dl", "m"], "cflags": ["-O3", "-ffast-math", "-mcpu=cortex-a55+fp16+dotprod", "-fno-math-errno", "-fno-trapping-math"] }
     },

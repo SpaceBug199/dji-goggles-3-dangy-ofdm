@@ -2,6 +2,7 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
+#include "osd_card.h"
 #include "osd_skin.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -12,8 +13,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define CARD     "/mnt/media_rw/sdcard0"
-#define FONTS    "OpenOFDM/fonts"
 #define LOOK_MS  100u
 #define CONF_EVERY 10u                  /* looks: osd.conf once a second */
 #define FC_WAIT  20u                    /* looks: so long the VTX has to name the flight controller (it does so with each picture) */
@@ -29,7 +28,7 @@ static struct {
     uint64_t          size;             /* w, h, cols, rows; 16 bits each; 0: no OSD yet */
     uint32_t          fc;
     const osd_skin_t *ready, *held;
-} S = { .card = CARD, .ready = &k_plain, .held = &k_plain };
+} S = { .card = OSD_CARD, .ready = &k_plain, .held = &k_plain };
 
 const osd_skin_t *osd_skin_hold(int w, int h, const ofdm_osd_t *o) {
     if (o->cols > 0 && o->rows > 0) {
@@ -65,38 +64,7 @@ typedef struct {
     osd_skin_t *old;                    /* handed over before, the picture's thread may still have it */
 } osd_worker_t;
 
-/* The card's folder, not the empty directory that stays when it is not mounted: as cells_rec.c's */
-static int card_there(const char *card) {
-    struct stat a, b;
-    char up[220];
-    snprintf(up, sizeof up, "%s/..", card);
-    return stat(card, &a) == 0 && stat(up, &b) == 0 && a.st_dev != b.st_dev;
-}
-static int (*g_card_there)(const char *) = card_there;     /* host tests put theirs */
-
-/* A whole file, opened no longer than it takes: an open one would keep the card from being lent to a computer. NULL: errno */
-static uint8_t *read_whole(const char *path, size_t *n) {
-    struct stat st;
-    const int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
-    if (fd < 0) return NULL;
-    uint8_t *b = NULL;
-    if (fstat(fd, &st) == 0) {
-        if (!S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > (off_t)OSD_FILE_MAX) errno = EFBIG;
-        else b = (uint8_t *)malloc((size_t)st.st_size);
-    }
-    size_t at = 0;
-    while (b && at < (size_t)st.st_size) {
-        const ssize_t r = read(fd, b + at, (size_t)st.st_size - at);
-        if (r < 0 && errno == EINTR) continue;
-        if (r <= 0) { if (!r) errno = EIO; free(b); b = NULL; break; }
-        at += (size_t)r;
-    }
-    const int e = errno;
-    close(fd);
-    errno = e;
-    *n = at;
-    return b;
-}
+static int (*g_card_there)(const char *) = osd_card_there;     /* host tests put theirs */
 
 /* The font for this flight controller off the card, if there is one, into k->file. Another flight controller's goes */
 static void font_look(osd_worker_t *k) {
@@ -115,8 +83,8 @@ static void font_look(osd_worker_t *k) {
         char path[300];
         const char *why = NULL;
         size_t n = 0;
-        snprintf(path, sizeof path, "%s/%s/%s", S.card, FONTS, names[i]);
-        uint8_t *b = read_whole(path, &n);
+        snprintf(path, sizeof path, "%s/%s/%s", S.card, OSD_FONTS, names[i]);
+        uint8_t *b = osd_read_whole(path, &n);
         if (!b) {
             if (errno != ENOENT && !k->told) fprintf(stderr, "open_ofdm: OSD font %s: %s\n", names[i], strerror(errno));
             continue;
@@ -132,7 +100,7 @@ static void font_look(osd_worker_t *k) {
         fprintf(stderr, "open_ofdm: OSD font %s: %d characters of %dx%d\n", names[i], k->file.n, k->file.gw, k->file.gh);
         return;
     }
-    if (!k->told) fprintf(stderr, "open_ofdm: no OSD font for this flight controller in %s/: the built-in one\n", FONTS);
+    if (!k->told) fprintf(stderr, "open_ofdm: no OSD font for this flight controller in %s/: the built-in one\n", OSD_FONTS);
     k->told = 1;
 }
 
@@ -148,7 +116,7 @@ static void look_once(osd_worker_t *k) {
     if (!k->n) k->look = OSD_LOOK_DEFAULT;
     if (k->n % CONF_EVERY == 0 && S.conf[0]) {
         size_t n = 0;
-        uint8_t *b = read_whole(S.conf, &n);
+        uint8_t *b = osd_read_whole(S.conf, &n);
         memset(k->conf, 0, sizeof k->conf);
         if (b) memcpy(k->conf, b, n < sizeof k->conf - 1 ? n : sizeof k->conf - 1);
         free(b);

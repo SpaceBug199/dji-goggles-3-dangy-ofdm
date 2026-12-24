@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * channels.c — OpenOFDM channel picker for the tinkerglass console: a dark status bar, a dark panel with cyan
- * accent rules, a sidebar (Scan Now, Raceband, Lowband) and the band's channel grid (R1-R4 | R5-R8 | E1 F1 F2 F4, or
+ * accent rules, a sidebar (Scan Now, Raceband, Lowband, OSD) and the band's channel grid (R1-R4 | R5-R8 | E1 F1 F2 F4, or
  * L1-L4 | L5-L8) with each channel's status mark and signal bars. Drawn entirely with our own code and primitives.
  */
 #ifndef _GNU_SOURCE
@@ -25,6 +25,7 @@
 #include "tg_ui.h"
 #include "tgc.h"
 #include "paths.h"
+#include "osd_page.h"
 #include "analog.h"
 #include "view/ch_memo.h"
 #include "view/ofdm_channels.h"
@@ -60,7 +61,8 @@ static const char *const PAGE[2][3][4] = {
     { { "L1", "L2", "L3", "L4" }, { "L5", "L6", "L7", "L8" }, { NULL, NULL, NULL, NULL } },
 };
 static const int PAGE_COLS[2] = { 3, 2 };
-static const char *const SIDE[3] = { "Scan Now", "Raceband", "Lowband" };
+static const char *const SIDE[4] = { "Scan Now", "Raceband", "Lowband", "OSD" };
+#define SIDE_OSD 3                      /* a page of its own: osd_page.c */
 
 static int ch_of_label(const char *l) {
     if (!l) return -1;
@@ -264,7 +266,7 @@ static void draw(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH]) {
 #endif
 
     /* sidebar: the page in view is marked, the focused row filled */
-    for (int k = 0; k < 3; k++) {
+    for (int k = 0; k < 4; k++) {
         const int y = OY + BAR_H + 40 + k * 96;
         const int shown = (k == 0 && v->scanning) || (k > 0 && v->page == k - 1);
         if (v->focus == 0 && v->side == k) tg_ui_rect(ui, PAN_X + 2, y, SIDE_W - 2, 84, 0, C_SEL);
@@ -765,14 +767,17 @@ int main(int argc, char **argv) {
         if (k == TG_UI_EXIT) break;
         if (v.focus == 0) {
             if (k == TG_UI_UP && v.side > 0) v.side--;
-            else if (k == TG_UI_DOWN && v.side < 2) v.side++;
+            else if (k == TG_UI_DOWN && v.side < SIDE_OSD) v.side++;
             else if (k == TG_UI_BACK) break;
             else if (k == TG_UI_OK || k == TG_UI_RIGHT) {
                 if (v.side == 0) {
                     if (k == TG_UI_OK && radio_free(analog_dir, ui)) launch = do_scan(ui, &v, rows, scan_path);
+                } else if (v.side == SIDE_OSD) {
+                    const page_env_t env = { .data_dir = data_dir ? data_dir : "" };
+                    if (osd_page(ui, &env) == PAGE_EXIT) break;
                 } else { v.page = v.side - 1; grid_enter(&v); }
             }
-            if (v.side > 0) v.page = v.side - 1;      /* the band under the cursor is shown */
+            if (v.side > 0 && v.side < SIDE_OSD) v.page = v.side - 1;      /* the band under the cursor is shown */
         } else {
             if (k == TG_UI_UP) grid_step(&v, 0, -1);
             else if (k == TG_UI_DOWN) grid_step(&v, 0, 1);

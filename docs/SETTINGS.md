@@ -70,7 +70,15 @@ copy your own to the folder `OpenOFDM/fonts` on the SD card.
   can go then. Without a card, without a file or with one that is not right, the built-in Betaflight font is used; the
   log says why (`open_ofdm: OSD font …`). A missing one is looked for again every 2 seconds.
 
-`/data/tinkerglass/data/open_ofdm/osd.conf` has the OSD's fine settings, one `key=value` a line, read once a second:
+## The OSD page
+
+**Apps → OpenOFDM → OSD** (below the bands in the channel list) has all of the OSD's settings, with a sample of what they
+do: on or off, characters, font file, size, place, brightness, the black edge, and which elements and areas are hidden.
+LEFT and RIGHT change a value; it is stored at once. The sample is a drawn Betaflight OSD, not your quad's.
+
+On, off and the characters are the menu's settings. The others are kept in
+`/data/tinkerglass/data/open_ofdm/osd.conf`, one `key=value` a line, which can be written by hand too; the picture follows
+it within about a second:
 
 | Key | Values (default) | What it does |
 |---|---|---|

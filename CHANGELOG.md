@@ -14,8 +14,9 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   `OpenOFDM/fonts`: the letters, symbols and icons of your flight controller, chosen by what the VTX says it is
   ([OSD fonts](docs/SETTINGS.md#osd-fonts)). `tools/osd_png2bmp.py` converts Walksnail and msp-osd fonts. Not tried on
   the goggles yet.
-- The OSD's **size** (also as large as on the HDZero goggles), **position**, **brightness** and **outline** can be set, in
-  `osd.conf` ([OSD fonts](docs/SETTINGS.md#osd-fonts)). As before without it.
+- **OSD page** in the channel list (**Apps → OpenOFDM → OSD**) with a sample
+  ([The OSD page](docs/SETTINGS.md#the-osd-page)). New there: **size** (also as large as on the HDZero goggles),
+  **position**, **brightness** and the black **edge**. Without a change the OSD is as before. Not tried on the goggles yet.
 - **Elements of the OSD can be hidden** (GPS position, altitude, battery, ...), and whole areas of it. Lossless recordings
   keep all of it.
 - The characters of a font are made ready by a thread of their own, no longer by the picture's.
