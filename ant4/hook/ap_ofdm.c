@@ -25,6 +25,10 @@
 #include "s2/s2_ofdm_demod.h"
 #include "s2/s2_cp_mrc.h"
 #include "s2/s2_restart.h"
+#ifdef S2_AP_RELOCK
+#include "s2/s2_relock.h"
+static struct s2_relock g_relock;
+#endif
 #include "s2/s2_track_guard.h"
 #include "s2/s2_cp_follow.h"
 #include "s2/s2_rxlog.h"
@@ -3455,6 +3459,13 @@ static void handle_usb_cmd(const struct s2_usb_cmd *c)
         g_ofdm_dem.need_lock_flag = 1u;
         struct s2_catchup     cu = { catchup, 1u };
         struct s2_keep        kp = { keepsh, 0u, 0u, 0 };
+#ifdef S2_AP_RELOCK
+        s2_relock_stop(&g_relock);
+        g_relock.on    = (ants == 4u && do_auto_fe && !(c->a0 & S2_DEMOD_NO_RELOCK)) ? 1u : 0u;
+        g_relock.known = g_relock.used = g_relock.good_run = 0u;
+        g_relock.found = g_relock.moved = g_relock.held = 0u;
+        g_s2_shift_hint = 0;
+#endif
         struct s2_track_guard tg = { 0u, 0u, 0u, 0u, 0u, 0u };
         const uint32_t        track_asked = track;     /* what the host asked: the guard's dropped bits come back to it */
         {
@@ -3668,6 +3679,9 @@ static void handle_usb_cmd(const struct s2_usb_cmd *c)
                 if (drc != 0) { stream_err = drc; break; }
 
                 if (!g_dem_gtbls_uploaded) {
+#ifdef S2_AP_RELOCK
+                    g_s2_shift_hint = s2_relock_shift(&g_relock, &fe);
+#endif
                     drc = s2_demod_lock_and_gather_bank(mb, cur_b, ants, &dsp_cyc, &ap_cyc);
                     if (drc != 0) { stream_err = drc; break; }
                     s2_keep_detected(&kp, do_auto_fe ? fe.nco_hz : 0);
@@ -3807,8 +3821,23 @@ static void handle_usb_cmd(const struct s2_usb_cmd *c)
                         jump_reanchor  = 1;
                     }
                 }
+                int relock_found = 0;
+#ifdef S2_AP_RELOCK
+                s2_relock_note(&g_relock, good_k, fe.cp_coh_q10 >= cp_lock_thr && g_ofdm_dem.evm_avg < 0.30f,
+                               g_ofdm_dem.sh, &fe);
+                if (ring_lapped || host_reacq) {
+                    s2_relock_stop(&g_relock);
+                } else {
+                    const uint32_t wp = s2_rxdfe_write_ptr();
+                    if (wp >= rx_ring_base && wp < rx_ring_base + rx_ring_len)
+                        relock_found = s2_relock_chunk(&g_relock, &fe, rx_ring_base, ring_mask,
+                                                       ((wp - rx_ring_base) >> 3) & ring_mask, rd_samp, &low_cp_chunks,
+                                                       no_good_chunks, g_ofdm_dem.evm_avg, g_ofdm_dem.locked);
+                }
+                g_s2_relock_counts = s2_relock_counts(&g_relock);
+#endif
                 /* SHARERAM RMS + CP coherence/early-late tick runs every 4 chunks (5 ms) or on ring_lapped / jump! */
-                if (ring_lapped || jump_reanchor || host_reacq || ((k & 3u) == 0u)) {
+                if (relock_found || ring_lapped || jump_reanchor || host_reacq || ((k & 3u) == 0u)) {
                     if (g_ap_cp_mrc_on) {
                         volatile struct s2_cp_mrc_ctrl *mc = s2_cp_mrc_ctrl_ap();
                         fe.cp_build_us = mc->last_build_cyc / 416u;
@@ -3831,7 +3860,7 @@ static void handle_usb_cmd(const struct s2_usb_cmd *c)
                                            (g_ofdm_dem.evm_avg > 0.25f && no_good_chunks >= 8u);
                     const uint32_t max_low_cp  = (g_ofdm_dem.weights_valid && g_ofdm_dem.sym_in >= 2048u)
                                                ? (severe_isi ? 32u : 400u) : 24u;
-                    if (!ring_lapped && !jump_reanchor && !host_reacq && g_ofdm_dem.locked &&
+                    if (!relock_found && !ring_lapped && !jump_reanchor && !host_reacq && g_ofdm_dem.locked &&
                         no_good_chunks < max_no_good && low_cp_chunks < max_low_cp) {
                         uint32_t dummy_rd = rd_samp;
                         fe.allow_acq = 0u; /* Never waste CP-acq time while locked/coasting! */
@@ -3880,6 +3909,21 @@ static void handle_usb_cmd(const struct s2_usb_cmd *c)
                         int acq_ok = 0;
                         int did_acq = 0;
                         uint32_t t_acq_done = 0u;
+#ifdef S2_AP_RELOCK
+                        if (relock_found) {
+                            rd_samp       = g_relock.at;
+                            fe.nco_hz     = fe.nco_init_hz - g_relock.cfo_hz;
+                            fe.cfo_resid_hz = g_relock.cfo_hz;
+                            fe.cp_coh_q10 = cp_acq_thr;
+                            fe.state      = 2u;
+                            fe.loss_ticks = 0u;
+                            fe.lock_ticks = 2u;
+                            fe.acq_cd     = 64u;
+                            relock_cd     = 0u;
+                            acq_ok        = 1;
+                            t_acq_done    = cm7_cycles();
+                        } else
+#endif
                         if (relock_cd == 0u && (ring_lapped || jump_reanchor || host_reacq || fe.acq_cd == 0u)) {
                             fe.state = 1u;
                             acq_ok   = s2_auto_cp_acquire(&fe, rx_ring_base, ring_mask, fe_base, &rd_samp, wr_s_fe);

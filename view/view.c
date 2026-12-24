@@ -4673,6 +4673,10 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                     "coh=%u/1024 slip=%+d(cnt=%u rev=%u) agc=%u ovr=%u\n",
                     tm.state, tm.gain_a2, tm.rms_a2, tm.peak_a2, tm.gain_a3, tm.rms_a3, tm.peak_a3, tm.nco_hz, tm.cfo_resid_hz,
                     tm.cp_coh_q10, tm.slip_total, tm.slip_count, tm.slip_rev, tm.agc_updates, tm.overruns);
+        if (have_tm && (tm.reserved_d1 & 0x80000000u))      /* s2_relock_counts() */
+            fprintf(stderr, "open_ofdm (s2): search for a weak signal: %u places found, gone there %u, already there %u, "
+                    "carriers %s (each counts to 255)\n", tm.reserved_d1 & 0xffu, (tm.reserved_d1 >> 8) & 0xffu,
+                    (tm.reserved_d1 >> 16) & 0xffu, (tm.reserved_d1 & (1u << 24)) ? "known" : "not known");
         if (lctx.freq_mhz == freq_mhz && !div_restart) break;
     }
     cells_rec_end();
@@ -4909,6 +4913,12 @@ static int n3_s2_test_keys(void) {
         else if (sscanf(ln, " s2_trim = %d", &v) == 1) g_n3_s2_trim = !!v;
         else if (sscanf(ln, " s2_plain = %d", &v) == 1) g_n3_s2_plain = !!v;
         else if (sscanf(ln, " s2_level = %d", &v) == 1) g_n3_s2_level = !!v;
+        else if (sscanf(ln, " relock = %d", &v) == 1) {     /* 0: the radio without its search for a weak signal */
+            s2_stream_opts_t o;
+            s2_radio_get_opts(&o);
+            o.no_relock = !v;
+            s2_radio_set_opts(&o);
+        }
         else if (sscanf(ln, " rf_pins = %d", &v) == 1) s2_radio_set_rf_pins(v);
         else if (sscanf(ln, " adc_dji = %d", &v) == 1) s2_radio_set_adc_dji(v);
         else if (sscanf(ln, " lna = %d", &v) == 1) s2_radio_set_lna(v);

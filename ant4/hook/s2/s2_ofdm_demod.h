@@ -537,6 +537,12 @@ static S2_DEMOD_NOINLINE void s2_ofdm_demod_shift_ref(struct s2_ofdm_demod *d, i
     d->g_baked -= omega;
 }
 
+#ifdef S2_AP_RELOCK
+/* The shift from before a loss (s2_relock.h) + 100, 0: none. It stays unless another one is clearly better: a few symbols of a
+ * weak signal say little */
+static int g_s2_shift_hint;
+#endif
+
 /* Auto-detect integer FFT bin shift sh in [-6..+6] from occupied-vs-DC-hole spectrum (supports multi-pass accum) */
 static inline int s2_ofdm_demod_detect_shift_ex(struct s2_ofdm_demod *d, const int16_t *fft_syms,
                                                 uint32_t n_syms, int reset_pwr, int finalize)
@@ -558,6 +564,9 @@ static inline int s2_ofdm_demod_detect_shift_ex(struct s2_ofdm_demod *d, const i
     if (!finalize) return d->sh;
     int best_d = -1;
     float best_score = -1e30f;
+#ifdef S2_AP_RELOCK
+    float hint_score = 0.0f, hint_level = 0.0f;
+#endif
     int skip_lo = 0, skip_n = 0;
     if (d->dc_skip) {
         const int c = (d->dc_q8 + 128) >> 8;
@@ -586,7 +595,16 @@ static inline int s2_ofdm_demod_detect_shift_ex(struct s2_ofdm_demod *d, const i
             best_score = score;
             best_d     = sh;
         }
+#ifdef S2_AP_RELOCK
+        if (sh + 100 == g_s2_shift_hint) {
+            hint_score = score;
+            hint_level = occ / (float)n_occ;
+        }
+#endif
     }
+#ifdef S2_AP_RELOCK
+    if (g_s2_shift_hint && best_score - hint_score < 0.05f * hint_level) best_d = g_s2_shift_hint - 100;
+#endif
     d->sh = best_d;
     d->locked = 1;
     d->need_lock_flag = 1u;

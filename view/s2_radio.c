@@ -985,6 +985,7 @@ int s2_radio_start(int two_ant, int auto_fe) {
                 | (g_s2_opts.keep_shift ? S2_DEMOD_KEEP_SHIFT : 0u)
                 | (g_s2_opts.skip_ahead ? S2_DEMOD_SKIP_AHEAD : 0u)
                 | (g_s2_opts.agc_peaks  ? S2_DEMOD_AGC_PEAKS  : 0u)
+                | (g_s2_opts.no_relock  ? S2_DEMOD_NO_RELOCK  : 0u)
                 | (do_hold              ? S2_DEMOD_GAIN_HOLD  : 0u)
                 | (dc_hole              ? S2_DEMOD_DC_HOLE    : 0u);
     uint32_t a3 = (24u << 16) | 1056u;
