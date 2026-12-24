@@ -174,8 +174,8 @@ static inline void kit_choice(tg_ui *ui, int left, int right, int y, int h, cons
     snprintf(t, sizeof t, "%s", s);
     for (size_t n = strlen(t); n > 4 && kit_w(ui, font, t) > right - left - 80; n--) snprintf(t + n - 4, 4, "...");
     const int w = kit_w(ui, font, t);
-    kit_tri(ui, right - 12, y + h / 2, 13, KIT_RIGHT, on ? K_ACCENT : K_LINE);
-    kit_tri(ui, right - 40 - w - 28, y + h / 2, 13, KIT_LEFT, on ? K_ACCENT : K_LINE);
+    kit_tri(ui, right - 12, y + h / 2, 13, KIT_RIGHT, on ? K_ACCENT : K_MUTED);
+    kit_tri(ui, right - 40 - w - 28, y + h / 2, 13, KIT_LEFT, on ? K_ACCENT : K_MUTED);
     tg_ui_text(ui, font, right - 40 - w, kit_mid(ui, font, y, h), t, c);
 }
 

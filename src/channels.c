@@ -340,9 +340,12 @@ static int do_scan(tg_ui *ui, view_t *v, ch_row_t rows[NUM_CH], const char *scan
     int st = 0, whole = 0;      /* whole: it ran to its end; if not, the file may be an earlier scan's */
     for (;;) {
         pid_t w = waitpid(pid, &st, WNOHANG);
-        v->done = load_rows(rows, tmp);
-        snprintf(v->status, sizeof v->status, v->done ? "Scanning: %d of %d channels" : "Getting the radio ready...", v->done, NUM_CH);
-        draw(ui, v, rows);
+        const int seen = load_rows(rows, tmp);
+        if (seen || !v->done) {                                /* at its end the file has gone to its place: nothing to draw from it */
+            v->done = seen;
+            snprintf(v->status, sizeof v->status, seen ? "Scanning: %d of %d channels" : "Getting the radio ready...", seen, NUM_CH);
+            draw(ui, v, rows);
+        }
         if (w == pid || w < 0) { whole = w == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0; break; }
         int k = tg_ui_key(ui, 150);
         if (k == TG_UI_BACK || k == TG_UI_EXIT) { kill(pid, SIGTERM); waitpid(pid, &st, 0); break; }
@@ -701,7 +704,7 @@ int main(int argc, char **argv) {
     }
     ch_row_t rows[NUM_CH];
     v.done = load_rows(rows, scan_path);
-    snprintf(v.status, sizeof v.status, v.done ? "Result of the last scan" : "Pick a channel, or scan for a signal");
+    snprintf(v.status, sizeof v.status, v.done ? "Last scan" : "Pick a channel, or scan for a signal");
 
     /* start on the last channel's page, in the grid */
     const int last = ofdm_ch_index(v.saved_freq);

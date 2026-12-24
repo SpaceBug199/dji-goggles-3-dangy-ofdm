@@ -109,7 +109,7 @@ static void op_done(op_t *p) {
 
 /* ---- the rows ---- */
 enum { R_ON, R_CHARS, R_FONT, R_SIZE, R_X, R_Y, R_BRIGHT, R_OUTLINE, R_ELEMENTS, R_AREAS, R_RESET, ROWS };
-static const char *const LABEL[ROWS] = { "OSD", "Characters", "Font file", "Size", "Left / right", "Up / down", "Brightness", "Black edge",
+static const char *const LABEL[ROWS] = { "OSD", "Characters", "Font file", "Size", "Horizontal offset", "Vertical offset", "Brightness", "Black edge",
                                          "Hide elements", "Hide areas", "Reset OSD" };
 
 /* The sizes in the order LEFT and RIGHT go through them: HDZero's, then percent */
@@ -153,7 +153,7 @@ static void row_text(const op_t *p, int r, char *out, size_t n) {
     out[0] = 0;
     if (r == R_ON) snprintf(out, n, "%s", p->on ? "On" : "Off");
     else if (r == R_CHARS) snprintf(out, n, "%s", CHARS[p->chars]);
-    else if (r == R_FONT) snprintf(out, n, "%s", l->font[0] ? l->font : "By flight controller");
+    else if (r == R_FONT) snprintf(out, n, "%s", l->font[0] ? l->font : "Flight controller");
     else if (r == R_SIZE) { if (l->size == OSD_SIZE_HDZERO) snprintf(out, n, "As HDZero"); else snprintf(out, n, l->size == OSD_SIZE_FULL ? "Full" : "%d %%", l->size); }
     else if (r == R_X) snprintf(out, n, l->x ? "%d %s" : "0", abs(l->x), l->x < 0 ? "left" : "right");
     else if (r == R_Y) snprintf(out, n, l->y ? "%d %s" : "0", abs(l->y), l->y < 0 ? "up" : "down");

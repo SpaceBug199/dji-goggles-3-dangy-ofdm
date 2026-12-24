@@ -239,7 +239,7 @@ static void draw_page(tg_ui *ui, const page_t *p, int keys) {
     kit_scroll(ui, K_X + LIST_W + 14, K_TOP, K_END - K_TOP, p->first, ROWS, p->n);
     draw_shot(ui, p);
     if (!keys) return;                                         /* the caller goes on below the picture */
-    const char *const label[ACTIONS] = { "Watch", !strcmp(p->how, "mjpeg") ? "Make a MOV" : p->it[p->sel].video ? "Make a new MP4" : "Make an MP4", "Delete" };
+    const char *const label[ACTIONS] = { "Watch", !strcmp(p->how, "mjpeg") ? "Export MOV" : p->it[p->sel].video ? "Export MP4 again" : "Export MP4", "Delete" };
     int y = K_TOP + SHOT_H + 20;
     for (int i = 0; i < ACTIONS; i++, y += ACT_H + 10) {
         const int on = p->act == i, bad = i == A_DELETE;
@@ -250,7 +250,7 @@ static void draw_page(tg_ui *ui, const page_t *p, int keys) {
     }
     if (p->said[0]) kit_text(ui, TG_FONT_BODY, K_X, K_FOOT, K_W, p->said, p->bad ? K_WARN : K_GOOD);
     else if (p->act < 0) kit_keys(ui, "OK|Watch|>|More|BACK|Close");
-    else kit_keys(ui, p->act == A_WATCH ? "OK|Watch|BACK|List" : p->act == A_CONVERT ? "OK|Make it|BACK|List" : "OK|Delete|BACK|List");
+    else kit_keys(ui, p->act == A_WATCH ? "OK|Watch|BACK|List" : p->act == A_CONVERT ? "OK|Export|BACK|List" : "OK|Delete|BACK|List");
     tg_ui_present(ui);
 }
 
@@ -271,15 +271,15 @@ static void draw_run(tg_ui *ui, const page_t *p, const now_t *w, int stopping) {
     char s[160];
     const int y = K_TOP + SHOT_H + 24, lh = tg_ui_line_height(ui, TG_FONT_BODY), hot = !strcmp(w->state, "wait");
     draw_page(ui, p, 0);
-    kit_text(ui, TG_FONT_STRONG, SIDE_X, y, SIDE_W, stopping ? "Stopping..." : !strcmp(w->kind, "MOV") ? "Making a MOV (Motion JPEG)" : "Making an MP4", K_TEXT);
+    kit_text(ui, TG_FONT_STRONG, SIDE_X, y, SIDE_W, stopping ? "Stopping..." : !strcmp(w->kind, "MOV") ? "Exporting MOV (Motion JPEG)" : "Exporting MP4", K_TEXT);
     snprintf(s, sizeof s, "%d %%", w->percent);
     kit_right(ui, TG_FONT_STRONG, SIDE_X + SIDE_W, y, s, K_TEXT);
     kit_bar(ui, SIDE_X, y + lh + 14, SIDE_W, 20, w->percent, 100, hot ? K_WARN : K_ACCENT);
     if (hot) snprintf(s, sizeof s, "Too hot: it goes on when the goggles cooled down.");
-    else if (w->left >= 0 && w->percent > 0) snprintf(s, sizeof s, w->left < 60 ? "%d s left" : "%d:%02d min left", w->left < 60 ? w->left : w->left / 60, w->left % 60);
+    else if (w->left >= 0 && w->percent > 0) snprintf(s, sizeof s, w->left < 60 ? "%d s left" : "%d min %02d s left", w->left < 60 ? w->left : w->left / 60, w->left % 60);
     else snprintf(s, sizeof s, "Working out how long it takes...");
     const int to = kit_wrap(ui, TG_FONT_BODY, SIDE_X, y + lh + 50, SIDE_W, 2, s, hot ? K_WARN : K_TEXT);
-    kit_wrap(ui, TG_FONT_BODY, SIDE_X, to + 12, SIDE_W, 2, "Leave the goggles on. The recording itself stays.", K_MUTED);
+    kit_wrap(ui, TG_FONT_BODY, SIDE_X, to + 12, SIDE_W, 2, "Keep the goggles on. The original recording stays.", K_MUTED);
     if (!stopping) kit_keys(ui, "BACK|Stop");
     tg_ui_present(ui);
 }
@@ -312,7 +312,7 @@ static int convert(tg_ui *ui, page_t *p) {
         draw_run(ui, p, &w, told != 0);
         const int k = tg_ui_key(ui, 300);
         if (!told && (k == TG_UI_EXIT || k == TG_UI_BACK)) {
-            const int stop = k == TG_UI_EXIT ? -1 : kit_ask(ui, "Stop the conversion?", "Nothing is kept of the unfinished video. The recording stays.", "Stop", "Go on", 1);
+            const int stop = k == TG_UI_EXIT ? -1 : kit_ask(ui, "Stop the export?", "The unfinished video is deleted. The original recording stays.", "Stop export", "Continue", 1);
             if (stop) { kill(pid, SIGTERM); told = tgc_mono_ms(); leave = stop < 0; }
         }
         if (told && tgc_mono_ms() - told > TERM_MS) kill(pid, SIGKILL);      /* (what it leaves goes at the next start) */
@@ -325,8 +325,8 @@ static int convert(tg_ui *ui, page_t *p) {
     tgc_log(!strcmp(w.state, "done") ? 'I' : 'W', "open_ofdm_convert", "%s: %s %s %s", file, w.state, w.file, w.why);
     p->bad = !!strcmp(w.state, "done");
     if (!p->bad) snprintf(p->said, sizeof p->said, "Done: %s is on the SD card, in the folder OpenOFDM.", w.file);
-    else if (!strcmp(w.state, "stopped")) snprintf(p->said, sizeof p->said, "Stopped. Nothing was kept of the video.");
-    else snprintf(p->said, sizeof p->said, "Not converted: %s.", w.why[0] ? w.why : "it ended without a word");
+    else if (!strcmp(w.state, "stopped")) snprintf(p->said, sizeof p->said, "Export stopped. The original recording stays.");
+    else snprintf(p->said, sizeof p->said, "Not exported: %s.", w.why[0] ? w.why : "it ended without a word");
     return leave ? -1 : 0;
 }
 
@@ -353,7 +353,7 @@ static int delete(tg_ui *ui, page_t *p) {                      /* -1: the page i
 }
 
 /* ---- the player's controls: a popup over its picture ---- */
-#define BAR_W   1560
+#define BAR_W   1240
 #define BAR_H   214
 #define BAR_X   ((TG_UI_W - BAR_W) / 2)
 #define BAR_Y   (TG_UI_H - BAR_H - 50)
@@ -367,7 +367,7 @@ static void draw_bar(tg_ui *ui, const play_now_t *w, int number, int shown) {
     kit_fill(ui, BAR_X, BAR_Y, BAR_W, BAR_H, 0);
     if (!shown) { tg_ui_present(ui); return; }
     const int x = BAR_X + 40, right = BAR_X + BAR_W - 40, y = BAR_Y + 22;
-    tg_ui_rect(ui, BAR_X, BAR_Y, BAR_W, BAR_H, K_R_BIG, 0xe60e1316u);
+    tg_ui_rect(ui, BAR_X, BAR_Y, BAR_W, BAR_H, K_R_BIG, 0xf50e1316u);
     if (w->paused || w->ended) { tg_ui_rect(ui, x + 2, y + 8, 10, 32, 3, K_WARN); tg_ui_rect(ui, x + 20, y + 8, 10, 32, 3, K_WARN); }
     else kit_tri(ui, x + 16, y + 24, 17, KIT_RIGHT, K_ACCENT);
     time_text(a, sizeof a, (int)w->at); time_text(b, sizeof b, (int)w->all);
@@ -375,15 +375,18 @@ static void draw_bar(tg_ui *ui, const play_now_t *w, int number, int shown) {
     const int tw = tg_ui_text(ui, TG_FONT_STRONG, x + 56, y, s, K_TEXT);
     snprintf(s, sizeof s, "OFDM_%04d", number);
     tg_ui_text(ui, TG_FONT_BODY, x + 56 + tw + 40, y, s, K_MUTED);
-    if (w->ended) snprintf(s, sizeof s, "End");
+    if (w->ended) snprintf(s, sizeof s, "Finished");
     else if (w->speed != 100) snprintf(s, sizeof s, w->speed < 100 ? w->speed == 25 ? "%s1/4 speed" : "%s1/2 speed" : w->speed == 200 ? "%s2x speed" : "%s4x speed", w->paused ? "Paused, " : "");
     else snprintf(s, sizeof s, "%s", w->paused ? "Paused" : "");
     kit_right(ui, TG_FONT_STRONG, right, y, s, K_WARN);
     kit_bar(ui, x, BAR_Y + 96, right - x, 16, (int)(w->at / 10), (int)(w->all / 10), K_ACCENT);
     const int dot = w->all > 0 ? (int)((right - x - 16) * (w->at > w->all ? w->all : w->at) / w->all) : 0;
     tg_ui_rect(ui, x + dot - 7, BAR_Y + 89, 30, 30, 15, K_TEXT);
-    kit_keys_at(ui, x, BAR_Y + 144, w->ended ? "OK|From the start|<|Back 5 sec|BACK|Recordings" : w->paused ? "OK|Play|<>|5 sec|^v|1 frame|BACK|Recordings" :
-                "OK|Pause|<>|5 sec|^v|Speed|BACK|Recordings");
+    /* each key keeps its place, whatever it does now */
+    static const int COL[4] = { 0, 250, 510, 790 };
+    const char *const key[4] = { w->ended ? "OK|Replay" : w->paused ? "OK|Play" : "OK|Pause", w->ended ? "<|5 sec" : "<>|5 sec",
+                                 w->ended ? NULL : w->paused ? "^v|1 frame" : "^v|Speed", "BACK|Recordings" };
+    for (int i = 0; i < 4; i++) if (key[i]) kit_keys_at(ui, x + COL[i], BAR_Y + 144, key[i]);
     tg_ui_present(ui);
 }
 static void say(const char *s) { if (write(1, s, strlen(s)) < 0) exit(0); }

@@ -781,7 +781,7 @@ static void ensure_screen(live_ctx_t *ctx, int w, int h) {
 #define HINT_WHOLE   "Waiting for the first whole picture..."
 #define HINT_LOOKING "Looking for the VTX..."
 static const char *hint_no_picture(char *out, size_t n, int freq_mhz) {
-    snprintf(out, n, "No picture yet. Check the VTX channel (%s), its power and that it is on.", ofdm_ch_label(freq_mhz));
+    snprintf(out, n, "No picture yet. Check that the VTX is on and set to %s.", ofdm_ch_label(freq_mhz));
     return out;
 }
 
@@ -2625,7 +2625,7 @@ static void iq_rec_live(live_ctx_t *lctx, int freq_mhz, int gain_db, int use_nco
         if (free_b > 0) snprintf(page.row[3], sizeof page.row[3], "%.1f GB free, %u min", free_b * 1e-9, mins);
         else snprintf(page.row[3], sizeof page.row[3], "%s", free_b == 0 ? "Full" : free_b == -2 ? "Lent to the computer: unplug USB" : "None");
         snprintf(page.row[4], sizeof page.row[4], "%s", last);
-        page.keys = want ? "OK|Stop and save|BACK|Save and exit" : busy ? "BACK|Exit" : "OK|Record|BACK|Exit";
+        page.keys = want ? "OK|Stop and save|BACK|Save and exit" : busy || free_b <= 0 ? "BACK|Exit" : "OK|Record|BACK|Exit";
         if (busy && s.state == IQ_REC_ON) {
             if (!sp_at) { sp_at = now; sp_bytes = s.written; }
             else if (now - sp_at >= 2000000u) { mbs = (double)(s.written - sp_bytes) / (double)(now - sp_at); sp_at = now; sp_bytes = s.written; }
@@ -2637,8 +2637,8 @@ static void iq_rec_live(live_ctx_t *lctx, int freq_mhz, int gain_db, int use_nco
             snprintf(line, sizeof line, "IQ_%04d %u:%02u", s.number, secs / 60u, secs % 60u);
             write_home_status("red", "IQ recording", line, "IQ", 0);
         } else {
-            page.head = !busy ? "Ready" : s.state == IQ_REC_WAITING ? "Waiting for SD card" : "Saving";
-            page.tone = busy ? HUD_AMBER : HUD_GREEN;
+            page.head = !busy ? free_b > 0 ? "Ready" : free_b == 0 ? "SD card full" : free_b == -2 ? "SD card in use" : "No SD card" : s.state == IQ_REC_WAITING ? "Waiting for SD card" : "Saving";
+            page.tone = busy || free_b <= 0 ? HUD_AMBER : HUD_GREEN;
             write_home_status("amber", "IQ recorder", busy ? "Card" : "Ready", "IQ", 0);
         }
         draw_iq_page(lctx, &page);

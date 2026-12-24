@@ -170,7 +170,7 @@ static void draw_page(tg_ui *ui, const pic_t *p, int sel, int alone, int before)
         const int y = K_TOP + r * rh, on = r == sel, ty = kit_mid(ui, TG_FONT_STRONG, y, h), right = K_X + w - pad;
         char v[24];
         kit_row(ui, K_X, y, w, h, on, K_PANEL);
-        kit_text(ui, TG_FONT_STRONG, K_X + pad, ty, w - 2 * pad - 40, r == R_LOOK ? "Look" : r == R_LIVE ? "Adjust over live picture" : r == R_RESET ? "Reset picture" : LOOK_FIELD[r - R_VALUES].label,
+        kit_text(ui, TG_FONT_STRONG, K_X + pad, ty, w - 2 * pad - 40, r == R_LOOK ? "Look" : r == R_LIVE ? "Adjust live picture" : r == R_RESET ? "Reset picture" : LOOK_FIELD[r - R_VALUES].label,
                  on ? K_TEXT : K_MUTED);
         if (r == R_LOOK) kit_choice(ui, K_X + 260, right, y, h, LOOK_NAME[p->look], on, K_TEXT);
         else if (r < R_LIVE) {
@@ -183,10 +183,10 @@ static void draw_page(tg_ui *ui, const pic_t *p, int sel, int alone, int before)
     look_build(&l, &p->set);
     draw_sample(ui, sx, K_TOP, sw, sh, before ? NULL : &l);
     int y = K_TOP + sh + 24;
-    kit_text(ui, TG_FONT_STRONG, sx, y, sw, before ? "As received" : LOOK_NAME[p->look], before ? K_WARN : K_TEXT);
-    y = kit_wrap(ui, TG_FONT_BODY, sx, y + 50, sw, 2, "A drawn sample, not your camera.", K_MUTED) + 24;
+    kit_text(ui, TG_FONT_STRONG, sx, y, sw, before ? "Sample, as received" : "Sample preview", before ? K_WARN : K_TEXT);
+    y += 58;
     if (p->failed) kit_wrap(ui, TG_FONT_BODY, sx, y, sw, 2, "Could not be stored.", K_WARN);
-    else kit_wrap(ui, TG_FONT_BODY, sx, y, sw, 4, "While watching, push the joystick right to change the live picture.", K_MUTED);
+    else kit_wrap(ui, TG_FONT_BODY, sx, y, sw, 4, "While watching, push the joystick right to adjust.", K_MUTED);
     char keys[96];
     snprintf(keys, sizeof keys, "%s|BACK|%s", sel < R_LIVE ? before ? "<>|Change|OK|Show changed" : "<>|Change|OK|Show original" : sel == R_LIVE ? "OK|Open the channel" : "OK|Reset", alone ? "Close" : "Channels");
     kit_keys(ui, keys);
