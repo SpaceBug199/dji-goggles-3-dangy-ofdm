@@ -60,6 +60,7 @@
 #include "doubt_guard.h"
 #include "cells_rec.h"
 #include "convert_run.h"
+#include "page.h"
 #include "play.h"
 #include "avi_rec.h"
 #include "rec_mode.h"
@@ -777,10 +778,10 @@ static void ensure_screen(live_ctx_t *ctx, int w, int h) {
 
 /* What the status page says while it waits for the picture */
 #define HINT_PANEL   "Matching the screen to the camera..."
-#define HINT_WHOLE   "Locked - waiting for the first whole picture..."
+#define HINT_WHOLE   "Waiting for the first whole picture..."
 #define HINT_LOOKING "Looking for the VTX..."
 static const char *hint_no_picture(char *out, size_t n, int freq_mhz) {
-    snprintf(out, n, "No picture yet - check the VTX channel (%s), its power and that it is on", ofdm_ch_label(freq_mhz));
+    snprintf(out, n, "No picture yet. Check the VTX channel (%s), its power and that it is on.", ofdm_ch_label(freq_mhz));
     return out;
 }
 
@@ -794,101 +795,34 @@ static const char *status_mode(const live_ctx_t *ctx) {
     return m ? m : ctx->band == OFDM_BAND_NARROW ? "540p60" : "720p60";
 }
 
-/* Laid out like the OpenOFDM goggles' own menu: a dark status bar, a grey panel with cyan rules left and right, and its
- * scan page's white progress bar with a green fill (here: how far the receiver got, RADIO -> SIGNAL -> LOCK -> PICTURE).
- * Plain words for the pilot; the receiver's numbers only with the setting ui_mode = Advanced (hud_ui_advanced). */
+static int tone_of(hud_color_t c) { return c.v > 200 ? PAGE_BAD : c.v > 150 ? PAGE_WAIT : c.v < 60 ? PAGE_GOOD : PAGE_NORMAL; }
+
+/* The page while there is no picture (page.h). Plain words for the pilot; the receiver's numbers only with the setting
+ * ui_mode = Advanced (hud_ui_advanced). */
 static void draw_status_screen(live_ctx_t *ctx, const char *headline, hud_color_t tone,
                                const char *subline, const live_info_t *in) {
     pthread_mutex_lock(&ctx->screen_mu);
-    if (!ctx->screen_ok) {
-        const int dw = (ctx->band == OFDM_BAND_NARROW) ? 720 : 1280;
-        const int dh = (ctx->band == OFDM_BAND_NARROW) ? 536 : 720;
-        ensure_screen(ctx, dw, dh);
-    }
-    if (!ctx->screen_ok) { pthread_mutex_unlock(&ctx->screen_mu); return; }
-    screen_buf_t *b = screen_get();
+    ensure_screen(ctx, 1920, 1080);                            /* the plane is shown pixel for pixel: a page fills the panel */
+    screen_buf_t *b = ctx->screen_ok ? screen_get() : NULL;
     if (!b) { pthread_mutex_unlock(&ctx->screen_mu); return; }
-    const int W = ctx->screen_w, H = ctx->screen_h, S = b->stride;
-    uint8_t *Y = b->y, *UV = b->uv;
-    const int ch = ofdm_ch_index(ctx->freq_mhz);
-    const char *label = ch < 0 ? "CH" : OFDM_CH[ch].label;
-    const int px = 24, pw = W - 2 * px, ix = px + 30, iw = pw - 60;
-    char t[160];
-
-    hud_fill(Y, UV, W, H, S, 0, 0, W, H, HUD_BG);
-
-    /* status bar: what runs, in the menu's words */
-    hud_fill(Y, UV, W, H, S, 0, 0, W, 40, HUD_BAR);
-    hud_text(Y, W, H, S, 14, 10, 3, "OPENOFDM", 235);
-    snprintf(t, sizeof t, "%s | %s | %s", rx_engine(), status_mode(ctx), ctx->band == OFDM_BAND_NARROW ? "narrow" : "wide");
-    hud_text(Y, W, H, S, 184, 13, 2, t, 235);
-    const int adv = hud_ui_advanced(), rx = __atomic_load_n(&g_rx_shown, __ATOMIC_RELAXED);
-    if (adv && rx >= 0 && rx != RX_DSP) {
-        snprintf(t, sizeof t, "RX %s", rx_label(rx));
-        hud_text(Y, W, H, S, W - 14 - hud_text_w(t, 2), 13, 2, t, 150);
-    }
-
-    /* panel and its cyan accent rules */
-    hud_fill(Y, UV, W, H, S, px, 40, pw, H - 40, HUD_PANEL);
-    hud_fill(Y, UV, W, H, S, px, 40, 2, H - 40, HUD_CYAN);
-    hud_fill(Y, UV, W, H, S, px + pw - 2, 40, 2, H - 40, HUD_CYAN);
-
-    /* the channel and its frequency */
-    hud_text(Y, W, H, S, ix, 66, 8, label, 235);
-    snprintf(t, sizeof t, "%d MHz", ctx->freq_mhz);
-    hud_text(Y, W, H, S, ix + hud_text_w(label, 8) + 28, 74, 3, t, 235);
-    if (ch >= 0) hud_text(Y, W, H, S, ix + hud_text_w(label, 8) + 28, 108, 2, OFDM_CH[ch].band, 150);
-
-    /* the progress bar, then the headline and what to do */
-    int steps = 0;
+    const int ch = ofdm_ch_index(ctx->freq_mhz), adv = hud_ui_advanced(), rx = __atomic_load_n(&g_rx_shown, __ATOMIC_RELAXED);
     const int dbm = in ? est_dbm(in->peak, in->gain_db) : -200;
-    if (in) steps = in->video ? 4 : in->locked ? 3 : in->sync ? 2 : hud_signal_bars(dbm) ? 1 : 0;
-    hud_fill(Y, UV, W, H, S, ix, 150, iw, 20, HUD_WHITE);
-    if (steps) hud_fill(Y, UV, W, H, S, ix, 150, iw * steps / 4, 20, steps == 4 ? HUD_GREEN : HUD_DGREEN);
-    static const char *const names[4] = { "RADIO", "SIGNAL", "LOCK", "PICTURE" };
-    for (int i = 0; i < 4; i++) {
-        const int sx = ix + iw * (i + 1) / 4;
-        hud_text(Y, W, H, S, sx - hud_text_w(names[i], 2) - 6, 180, 2, names[i], i < steps ? 235 : 90);
+    char right[96], mhz[24], level[32], num[96] = "";
+    snprintf(right, sizeof right, "%s%s%s  \xc2\xb7  %s  \xc2\xb7  %s", rx_engine(), adv && rx >= 0 && rx != RX_DSP ? " " : "",
+             adv && rx >= 0 && rx != RX_DSP ? rx_label(rx) : "", status_mode(ctx), ctx->band == OFDM_BAND_NARROW ? "narrow" : "wide");
+    snprintf(mhz, sizeof mhz, "%d MHz", ctx->freq_mhz);
+    snprintf(level, sizeof level, "Signal: %s", hud_signal_word(dbm));
+    if (in && adv) {
+        int n = in->peak ? snprintf(num, sizeof num, "%d dBm   Gain %d dB   ", dbm, in->gain_db) : 0;
+        if (in->locked) n += snprintf(num + n, sizeof num - (size_t)n, "EVM %.1f dB   ", in->evm_db);
+        if (in->peak || in->locked) snprintf(num + n, sizeof num - (size_t)n, "CP %.2f", in->cp);
     }
-    hud_text_c(Y, UV, W, H, S, ix, 222, 3, headline, tone);
-    if (subline) {
-        /* one line of the panel's width, then the rest on a second one, broken at a space */
-        const int cols = iw / 12;
-        int n = (int)strlen(subline);
-        if (n > cols) {
-            int cut = cols;
-            while (cut > cols / 2 && subline[cut] != ' ') cut--;
-            if (subline[cut] != ' ') cut = cols;
-            snprintf(t, sizeof t, "%.*s", cut, subline);
-            hud_text(Y, W, H, S, ix, 260, 2, t, 235);
-            subline += cut + (subline[cut] == ' ');
-        }
-        hud_text(Y, W, H, S, ix, n > cols ? 282 : 260, 2, subline, 235);
-    }
-
-    if (in && in->peak) {
-        /* signal: the goggles' bars, and a word for them */
-        const int lvl = hud_signal_bars(dbm);
-        hud_text(Y, W, H, S, ix, 318, 2, "SIGNAL", 150);
-        for (int i = 0; i < 5; i++) {
-            const int bh = 10 + i * 7;
-            hud_fill(Y, UV, W, H, S, ix + 100 + i * 14, 340 - bh, 9, bh, i < lvl ? HUD_GREEN : HUD_LINE);
-        }
-        hud_text(Y, W, H, S, ix + 190, 318, 2, hud_signal_word(dbm), 235);
-
-        if (adv) {
-            if (in->locked) snprintf(t, sizeof t, "%d dBm   GAIN %d dB   EVM %.1f dB   CP %.2f", dbm, in->gain_db, in->evm_db, in->cp);
-            else snprintf(t, sizeof t, "%d dBm   GAIN %d dB   CP %.2f", dbm, in->gain_db, in->cp);
-            hud_text(Y, W, H, S, ix, 364, 2, t, 150);
-        }
-    } else if (in && adv && in->locked) {       /* no level measured: no bars, dBm or gain */
-        snprintf(t, sizeof t, "EVM %.1f dB   CP %.2f", in->evm_db, in->cp);
-        hud_text(Y, W, H, S, ix, 364, 2, t, 150);
-    }
-
-    /* the key line, at the panel's foot */
-    hud_fill(Y, UV, W, H, S, ix, H - 58, iw, 2, HUD_LINE);
-    hud_text(Y, W, H, S, ix, H - 40, 2, "UP/DOWN channel   BACK exit", 150);
+    const page_status_t p = {
+        .right = right, .channel = ch < 0 ? "CH" : OFDM_CH[ch].label, .mhz = mhz, .band = ch < 0 ? NULL : OFDM_CH[ch].band,
+        .head = headline, .text = subline, .tone = tone_of(tone),
+        .keys = g_stop ? NULL : "^v|Channel|BACK|Exit", .steps = !in ? -1 : in->video ? 4 : in->locked ? 3 : in->sync ? 2 : 1,
+        .bars = in && in->peak ? hud_signal_bars(dbm) : -1, .level = in && in->peak ? level : NULL, .numbers = num[0] ? num : NULL };
+    page_status(b->y, b->uv, ctx->screen_w, ctx->screen_h, b->stride, &p);
     screen_push(b);
     __atomic_store_n(&g_pic_on_panel, 0, __ATOMIC_RELAXED);
     pthread_mutex_unlock(&ctx->screen_mu);
@@ -2322,7 +2256,7 @@ static int live_revive(live_ctx_t *ctx, revive_t *rv, const char *hook_path, con
     const int r = radio_revive(rv, hook_path, &g_stop);
     fprintf(stderr, "open_ofdm: the radio %s after %.1f s\n", r == 0 ? "runs again" : "stays silent", (double)(now_us() - t0) * 1e-6);
     if (r < 0 && !g_stop) {
-        draw_status_screen(ctx, "RADIO LOST", HUD_RED, "The radio did not come back - press BACK and open the channel again", NULL);
+        draw_status_screen(ctx, "Radio lost", HUD_RED, "Press BACK and open the channel again.", NULL);
         message_for(2000);
     }
     return r;
@@ -2492,7 +2426,7 @@ static void s2_load_test(live_ctx_t *ctx, const char *hook_path, int freq_mhz) {
     for (int i = 1; i <= rounds && !g_stop; i++) {
         char t[64];
         snprintf(t, sizeof t, "Radio firmware test %d of %d, please wait", i, rounds);
-        draw_status_screen(ctx, "TESTING", HUD_WHITE, t, NULL);
+        draw_status_screen(ctx, "Testing", HUD_WHITE, t, NULL);
         /* the stock radio is on USB before its processors are through with their start (SETTINGS.md, at_start) */
         if (i > 1) for (int ms = 0; ms < 10000 && !g_stop; ms += 50) usleep(50000);
         if (g_stop) break;
@@ -2530,46 +2464,16 @@ typedef struct {
 
 static void draw_iq_page(live_ctx_t *ctx, const iq_page_t *p) {
     pthread_mutex_lock(&ctx->screen_mu);
-    if (!ctx->screen_ok) ensure_screen(ctx, 1280, 720);
+    ensure_screen(ctx, 1920, 1080);
     screen_buf_t *b = ctx->screen_ok ? screen_get() : NULL;
     if (!b) { pthread_mutex_unlock(&ctx->screen_mu); return; }
-    const int W = ctx->screen_w, H = ctx->screen_h, S = b->stride, px = 24, pw = W - 2 * px, ix = px + 30, iw = pw - 60;
-    uint8_t *Y = b->y, *UV = b->uv;
     const int ch = ofdm_ch_index(ctx->freq_mhz);
-    const char *label = ch < 0 ? "CH" : OFDM_CH[ch].label;
-    char t[48];
-    hud_fill(Y, UV, W, H, S, 0, 0, W, H, HUD_BG);
-    hud_fill(Y, UV, W, H, S, 0, 0, W, 40, HUD_BAR);
-    hud_text(Y, W, H, S, 14, 10, 3, "IQ RECORDER", 235);
-    hud_text(Y, W, H, S, 14 + hud_text_w("IQ RECORDER", 3) + 24, 13, 2, "OPENOFDM   raw samples, no picture", 150);
-    hud_fill(Y, UV, W, H, S, px, 40, pw, H - 40, HUD_PANEL);
-    hud_fill(Y, UV, W, H, S, px, 40, 2, H - 40, HUD_CYAN);
-    hud_fill(Y, UV, W, H, S, px + pw - 2, 40, 2, H - 40, HUD_CYAN);
-    hud_text(Y, W, H, S, ix, 66, 8, label, 235);
-    snprintf(t, sizeof t, "%d MHz", ctx->freq_mhz);
-    hud_text(Y, W, H, S, ix + hud_text_w(label, 8) + 28, 74, 3, t, 235);
-    if (ch >= 0) hud_text(Y, W, H, S, ix + hud_text_w(label, 8) + 28, 108, 2, OFDM_CH[ch].band, 150);
-    hud_fill(Y, UV, W, H, S, ix, 154, iw, 2, HUD_LINE);
-    hud_text_c(Y, UV, W, H, S, ix, 184, 5, p->head, p->tone);
-    if (p->big[0]) hud_text(Y, W, H, S, ix + iw - hud_text_w(p->big, 5), 184, 5, p->big, 235);
-    static const char *const names[5] = { "ANTENNA", "GAIN", "LEVEL", "SD CARD", "LAST" };
-    for (int i = 0; i < 5; i++) {
-        const int y = 268 + i * 52;
-        if (!p->row[i][0]) continue;
-        hud_text(Y, W, H, S, ix, y, 3, names[i], 150);
-        int x = ix + 200;
-        if (i == 2) {
-            for (int k = 0; k < 5; k++) {
-                const int bh = 8 + k * 5;
-                hud_fill(Y, UV, W, H, S, x + k * 14, y + 24 - bh, 9, bh, k < p->bars ? HUD_GREEN : HUD_LINE);
-            }
-            x += 90;
-        }
-        if (i == 3 && p->bad_card) hud_text_c(Y, UV, W, H, S, x, y, 3, p->row[i], HUD_AMBER);
-        else hud_text(Y, W, H, S, x, y, 3, p->row[i], 235);
-    }
-    hud_fill(Y, UV, W, H, S, ix, H - 66, iw, 2, HUD_LINE);
-    hud_text(Y, W, H, S, ix, H - 46, 3, p->keys, 150);
+    char mhz[24];
+    snprintf(mhz, sizeof mhz, "%d MHz", ctx->freq_mhz);
+    const page_iq_t q = { .channel = ch < 0 ? "CH" : OFDM_CH[ch].label, .mhz = mhz, .band = ch < 0 ? NULL : OFDM_CH[ch].band, .head = p->head,
+                          .clock = p->big[0] ? p->big : NULL, .tone = tone_of(p->tone), .bars = p->bars, .bad_card = p->bad_card,
+                          .row = { p->row[0], p->row[1], p->row[2], p->row[3], p->row[4] }, .keys = p->keys };
+    page_iq(b->y, b->uv, ctx->screen_w, ctx->screen_h, b->stride, &q);
     screen_push(b);
     __atomic_store_n(&g_pic_on_panel, 0, __ATOMIC_RELAXED);
     pthread_mutex_unlock(&ctx->screen_mu);
@@ -2592,12 +2496,12 @@ static void iq_rec_live(live_ctx_t *lctx, int freq_mhz, int gain_db, int use_nco
     fprintf(stderr, "open_ofdm: iq recorder: %d MHz, %d+%d bits, gain %s %d dB, antenna %s\n", freq_mhz, set->iq_bits,
             set->iq_bits, fixed ? "fixed" : "auto from", gain, set->iq_ant >= 0 ? "set" : "the strongest");
     write_home_status("amber", "IQ recorder", "Starting", "IQ", 0);
-    iq_page_t page = { .head = "TUNING", .tone = HUD_WHITE, .keys = "BACK  exit" };
+    iq_page_t page = { .head = "Tuning", .tone = HUD_WHITE, .keys = "BACK|Exit" };
     draw_iq_page(lctx, &page);
     radio_gain(gain);
     if (radio_tune(freq_mhz) < 0) {
         fprintf(stderr, "open_ofdm: iq recorder: radio_tune(%d) failed\n", freq_mhz);
-        draw_status_screen(lctx, "TUNE FAILED", HUD_RED, "The radio did not tune - press BACK and open the channel again", NULL);
+        draw_status_screen(lctx, "Tune failed", HUD_RED, "Press BACK and open the channel again.", NULL);
         message_for(2000);
         return;
     }
@@ -2619,7 +2523,7 @@ static void iq_rec_live(live_ctx_t *lctx, int freq_mhz, int gain_db, int use_nco
                                        : "E3T hook, the radio's 30.72 MS/s ring as it is" };
     if (radio_start(1 << ant, flags) < 0) {
         fprintf(stderr, "open_ofdm: iq recorder: radio_start failed\n");
-        draw_status_screen(lctx, "STREAM FAILED", HUD_RED, "The radio sends nothing - press BACK and open the channel again", NULL);
+        draw_status_screen(lctx, "Stream failed", HUD_RED, "The radio sends nothing. Press BACK and open the channel again.", NULL);
         message_for(2000);
         return;
     }
@@ -2719,21 +2623,21 @@ static void iq_rec_live(live_ctx_t *lctx, int freq_mhz, int gain_db, int use_nco
         snprintf(page.row[1], sizeof page.row[1], "%d dB  %s", gain, fixed ? "fixed" : "automatic");
         snprintf(page.row[2], sizeof page.row[2], "%d dBm   peak %u of 2047", est_dbm(pk, gain), pk);
         if (free_b > 0) snprintf(page.row[3], sizeof page.row[3], "%.1f GB free, %u min", free_b * 1e-9, mins);
-        else snprintf(page.row[3], sizeof page.row[3], "%s", free_b == 0 ? "full" : free_b == -2 ? "lent to the computer: unplug USB" : "none");
+        else snprintf(page.row[3], sizeof page.row[3], "%s", free_b == 0 ? "Full" : free_b == -2 ? "Lent to the computer: unplug USB" : "None");
         snprintf(page.row[4], sizeof page.row[4], "%s", last);
-        page.keys = want ? "OK or RECORD  stop and save     BACK  save and exit" : busy ? "BACK  exit" : "OK or RECORD  start     BACK  exit";
+        page.keys = want ? "OK|Stop and save|BACK|Save and exit" : busy ? "BACK|Exit" : "OK|Record|BACK|Exit";
         if (busy && s.state == IQ_REC_ON) {
             if (!sp_at) { sp_at = now; sp_bytes = s.written; }
             else if (now - sp_at >= 2000000u) { mbs = (double)(s.written - sp_bytes) / (double)(now - sp_at); sp_at = now; sp_bytes = s.written; }
             const uint64_t lost = s.dropped_samples + s.radio_lost;
-            page.head = "RECORDING";
+            page.head = "Recording";
             page.tone = lost ? HUD_AMBER : HUD_RED;
             snprintf(page.big, sizeof page.big, "%u:%02u", secs / 60u, secs % 60u);
             snprintf(page.row[4], sizeof page.row[4], "IQ_%04d  %.2f GB  %.0f MB/s  lost %llu samples", s.number, s.written * 1e-9, mbs, (unsigned long long)lost);
             snprintf(line, sizeof line, "IQ_%04d %u:%02u", s.number, secs / 60u, secs % 60u);
             write_home_status("red", "IQ recording", line, "IQ", 0);
         } else {
-            page.head = !busy ? "READY" : s.state == IQ_REC_WAITING ? "WAITING FOR SD CARD" : "SAVING";
+            page.head = !busy ? "Ready" : s.state == IQ_REC_WAITING ? "Waiting for SD card" : "Saving";
             page.tone = busy ? HUD_AMBER : HUD_GREEN;
             write_home_status("amber", "IQ recorder", busy ? "Card" : "Ready", "IQ", 0);
         }
@@ -2745,7 +2649,7 @@ static void iq_rec_live(live_ctx_t *lctx, int freq_mhz, int gain_db, int use_nco
     radio_stop();
     if (busy) {
         iq_rec_end();
-        page.head = "SAVING"; page.tone = HUD_AMBER; page.keys = "";
+        page.head = "Saving"; page.tone = HUD_AMBER; page.keys = "";
         draw_iq_page(lctx, &page);
         /* after BACK whoever asked for the end kills in 3 s, and the radio must be DJI's again by then: the writer goes on
          * while it is given back, and the end of run_live waits for it as long as it may */
@@ -2753,7 +2657,7 @@ static void iq_rec_live(live_ctx_t *lctx, int freq_mhz, int gain_db, int use_nco
             fprintf(stderr, "open_ofdm: iq recorder: the card still writes%s\n", g_stop ? ", while the radio is given back" : " after 15 s");
     }
     if (!g_stop) {
-        draw_status_screen(lctx, "RADIO STOPPED", HUD_RED, "The radio stopped sending - press BACK and open the IQ recorder again", NULL);
+        draw_status_screen(lctx, "Radio stopped", HUD_RED, "Press BACK and open the IQ recorder again.", NULL);
         message_for(3000);
     }
 }
@@ -2838,7 +2742,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
     later_start();
     if (test_txt_on_card()) cpu_account_start();
     first_in_line(7);
-    draw_status_screen(&lctx, "STARTING", HUD_WHITE, "Starting the radio...", NULL);
+    draw_status_screen(&lctx, "Starting", HUD_WHITE, "Starting the radio...", NULL);
     if (!lctx.screen_ok) {
         fprintf(stderr, "open_ofdm: failed to open display\n");
         goto out_screen;
@@ -2867,21 +2771,21 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
         for (int t = 1; t <= 3 && !g_stop && (hooked = radio_load(hook_now, &g_stop)) < 0; t++) {
             fprintf(stderr, "open_ofdm: failed to load radio hook, try %d of 3\n", t);
             if (t == 2) hook_now = hook_usual(hook_path, hook_now, &swapped);
-            if (t < 3 && !g_stop) draw_status_screen(&lctx, "STARTING", HUD_WHITE, "Starting the radio again...", NULL);
+            if (t < 3 && !g_stop) draw_status_screen(&lctx, "Starting", HUD_WHITE, "Starting the radio again...", NULL);
         }
         if (hooked < 0) {
             if (!g_stop) {
-                draw_status_screen(&lctx, "RADIO DID NOT START", HUD_RED, "Radio did not start - press BACK and open the channel again", NULL);
+                draw_status_screen(&lctx, "Radio did not start", HUD_RED, "Press BACK and open the channel again.", NULL);
                 message_for(2000);
             }
             radio_give_back();
             goto out_screen;
         }
         loaded_here = 1;
-        draw_status_screen(&lctx, "STARTING", HUD_WHITE, "Getting the radio ready...", NULL);
+        draw_status_screen(&lctx, "Starting", HUD_WHITE, "Getting the radio ready...", NULL);
         if (radio_park(8000, &g_stop) < 0) {
             fprintf(stderr, "open_ofdm: radio park timed out\n");
-            draw_status_screen(&lctx, "RADIO DID NOT START", HUD_RED, "Radio did not start - press BACK and open the channel again", NULL);
+            draw_status_screen(&lctx, "Radio did not start", HUD_RED, "Press BACK and open the channel again.", NULL);
             message_for(2000);
             radio_give_back();
             goto out_screen;
@@ -2895,7 +2799,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
 
     if (radio_open() < 0) {
         fprintf(stderr, "open_ofdm: radio_open failed\n");
-        draw_status_screen(&lctx, "NO RADIO", HUD_RED, "The radio did not answer - press BACK, and restart the goggles if this repeats", NULL);
+        draw_status_screen(&lctx, "No radio", HUD_RED, "Press BACK. If this repeats, restart the goggles.", NULL);
         message_for(2000);
         if (loaded_here) radio_give_back();
         goto out_screen;
@@ -2981,7 +2885,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
         if (armed.freq != freq_mhz) __atomic_store_n(&g_armed, -1, __ATOMIC_RELAXED);      /* another quad */
         snprintf(detail, sizeof detail, "%s %d MHz (%s)", ofdm_ch_label(freq_mhz), freq_mhz, ofdm_band_name(band));
         if (!again) {
-            status_unless_held(&lctx, "TUNING", HUD_WHITE, "Tuning to the channel...", NULL);
+            status_unless_held(&lctx, "Tuning", HUD_WHITE, "Tuning to the channel...", NULL);
             cur_gain = gain_db;
             n3_doubt = -1;
             radio_doubt(-1);
@@ -3152,7 +3056,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
         radio_doubt(n3_doubt);
         if (radio_start(cur_div ? RADIO_ALL : (1 << ant), cur_div ? (r_flags | div_flag | doubt_flag) : r_flags) < 0) {
             fprintf(stderr, "open_ofdm: radio_start failed\n");
-            draw_status_screen(&lctx, "STREAM FAILED", HUD_RED, "The radio sends nothing - press BACK and open the channel again", NULL);
+            draw_status_screen(&lctx, "Stream failed", HUD_RED, "The radio sends nothing. Press BACK and open the channel again.", NULL);
             message_for(2000);
             break;
         }
@@ -3533,7 +3437,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
                 }
                 if (t > shown_at && t - shown_at >= 700000u && t - last_ui >= 250000u) {
                     last_ui = t;
-                    status_unless_held(&lctx, "PICTURE LOST", HUD_RED, "The radio went silent - waiting for it...", NULL);
+                    status_unless_held(&lctx, "Picture lost", HUD_RED, "The radio went silent - waiting for it...", NULL);
                 }
                 continue;
             }
@@ -3910,7 +3814,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
                                  : in.sync ? "Signal seen, no lock yet - come closer, or check the VTX is set to OpenOFDM"
                                  : est_dbm(last_peak, cur_gain) > -85 ? (band == OFDM_BAND_WIDE ? "Signal too weak, or a mode this engine does not receive - check the VTX mode" : "Set the VTX to 540p60, narrow band")
                                  : hint_no_picture(nopic, sizeof nopic, freq_mhz);
-                draw_status_screen(&lctx, shown_f ? "PICTURE LOST" : st.locked ? "LOCKED" : "SEARCHING",
+                draw_status_screen(&lctx, shown_f ? "Picture lost" : st.locked ? "Locked" : "Searching",
                                    shown_f ? HUD_RED : st.locked ? HUD_GREEN : HUD_AMBER, hint, &in);
             }
             if (now - last_log >= 2000000u) {
@@ -4127,7 +4031,7 @@ live_done:
 #endif
     radio_close();
     if (loaded_here) {
-        draw_status_screen(&lctx, "STOPPING", HUD_WHITE, g_to_analog ? "Analog takes over..." : "Giving the radio back to the goggles...", NULL);
+        draw_status_screen(&lctx, "Stopping", HUD_WHITE, g_to_analog ? "Analog takes over..." : "Giving the radio back to the goggles...", NULL);
         radio_give_back();
     }
 
@@ -4192,10 +4096,10 @@ static int dsp_load(live_ctx_t *ctx, const dsp_files_t *f) {
     for (int t = 1; t <= 3 && !g_stop; t++) {
         fprintf(stderr, "open_ofdm (s2): loading %s, %s, try %d of 3\n", f->ap, f->l1c ? f->l1c : f->cp, t);
         if (dsp_load_files(f) == 0) {
-            status_unless_held(ctx, "STARTING", HUD_WHITE, "Starting the DSP engine...", NULL);
+            status_unless_held(ctx, "Starting", HUD_WHITE, "Starting the DSP engine...", NULL);
             if (s2_radio_open(f->boot, f->rpc) == 0) return 0;
         }
-        if (t < 3 && !g_stop) status_unless_held(ctx, "STARTING", HUD_WHITE, "Starting the radio again...", NULL);
+        if (t < 3 && !g_stop) status_unless_held(ctx, "Starting", HUD_WHITE, "Starting the radio again...", NULL);
     }
     return -1;
 }
@@ -4204,7 +4108,7 @@ static void dsp_failed(live_ctx_t *ctx, const char *what) {
     if (g_stop) return;
     fprintf(stderr, "open_ofdm (s2): %s, giving up; the other engine is not tried (setting Reception engine)\n", what);
     write_home_status("red", "DSP failed", what, "Failed", 0);
-    draw_status_screen(ctx, "DSP DID NOT START", HUD_RED, "DSP did not start - press BACK and try again; switch Engine to E3T if this repeats", NULL);
+    draw_status_screen(ctx, "DSP did not start", HUD_RED, "Press BACK and try again. If this repeats, set Engine to E3T.", NULL);
     read_for(6000);
 }
 
@@ -4266,7 +4170,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
     later_start();
     if (test_txt_on_card()) cpu_account_start();     /* the "cpu" lines, as with E3T */
     first_in_line(6);
-    draw_status_screen(&lctx, "STARTING", HUD_WHITE, "Starting the radio...", NULL);
+    draw_status_screen(&lctx, "Starting", HUD_WHITE, "Starting the radio...", NULL);
     if (!lctx.screen_ok) {
         fprintf(stderr, "open_ofdm: failed to open display\n");
         goto out_screen;
@@ -4282,7 +4186,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
     if (files->ants == 4 && band == OFDM_BAND_NARROW) {         /* the radio is still DJI's */
         fprintf(stderr, "open_ofdm (s2): not started: 4 antennas receive the wide band only\n");
         write_home_status("red", "DSP failed", "4 antennas: wide band only", "Failed", 0);
-        draw_status_screen(&lctx, "NO NARROW BAND", HUD_RED, "DSP receives the wide band only - set Band to wide, or Engine to E3T for 540p60", NULL);
+        draw_status_screen(&lctx, "No narrow band", HUD_RED, "DSP receives the wide band only. Set Band to wide, or Engine to E3T for 540p60.", NULL);
         read_for(6000);
         goto out_screen;
     }
@@ -4318,7 +4222,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
         if (armed.freq != freq_mhz) __atomic_store_n(&g_armed, -1, __ATOMIC_RELAXED);      /* another quad */
         hud_update_state(0u, gain_db, 2, 0, NULL, 0.0, ch_idx);
         snprintf(detail, sizeof detail, "%s %d MHz (%s %s)", ofdm_ch_label(freq_mhz), freq_mhz, ofdm_band_name(band), eng);
-        status_unless_held(&lctx, "TUNING", HUD_WHITE, "Tuning to the channel...", NULL);
+        status_unless_held(&lctx, "Tuning", HUD_WHITE, "Tuning to the channel...", NULL);
 
         int dead = s2_radio_tune(freq_mhz, band == OFDM_BAND_NARROW, ant_mode, gain_db, use_nco, 1) < 0;
         if (rqt.how == RQ_FULL) rqt.tuned = now_us();
@@ -4405,7 +4309,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                     const uint64_t t = now_us(), shown_at = __atomic_load_n(&lctx.last_frame_us, __ATOMIC_ACQUIRE);
                     if (t > shown_at && t - shown_at >= 700000u && t - last_ui >= 250000u) {
                         last_ui = t;
-                        status_unless_held(&lctx, "PICTURE LOST", HUD_RED, "The radio went silent - waiting for it...", NULL);
+                        status_unless_held(&lctx, "Picture lost", HUD_RED, "The radio went silent - waiting for it...", NULL);
                     }
                     continue;
                 }
@@ -4565,7 +4469,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                                      : st.locked ? HINT_WHOLE
                                      : (now - lctx.tuned_us > 4000000u) ? hint_no_picture(nopic, sizeof nopic, lctx.freq_mhz)
                                      : HINT_LOOKING;
-                    draw_status_screen(&lctx, shown_f ? "PICTURE LOST" : st.locked ? "LOCKED" : "SEARCHING",
+                    draw_status_screen(&lctx, shown_f ? "Picture lost" : st.locked ? "Locked" : "Searching",
                                        shown_f ? HUD_RED : st.locked ? HUD_GREEN : HUD_AMBER, hint, &in);
                 }
 
@@ -4703,7 +4607,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
     s2_radio_close();               /* nothing to do after s2_radio_drop() */
 
 out_radio:
-    draw_status_screen(&lctx, "STOPPING", HUD_WHITE, g_to_analog ? "Analog takes over..." : "Giving the radio back to the goggles...", NULL);
+    draw_status_screen(&lctx, "Stopping", HUD_WHITE, g_to_analog ? "Analog takes over..." : "Giving the radio back to the goggles...", NULL);
     back = radio_give_back();
     if (back < 0) back = radio_give_back();
     if (!g_to_analog) fprintf(stderr, "open_ofdm: stock O4 radio firmware %s\n", back == 0 ? "is back" : "did NOT come back: switch the goggles off and on");
