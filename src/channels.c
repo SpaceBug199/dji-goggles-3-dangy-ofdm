@@ -192,7 +192,7 @@ static void draw_cell(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH], i
     if (row->scanned) draw_bars(ui, right, top + 60, level_of(row), hit ? K_GOOD : K_MUTED);
     snprintf(t, sizeof t, CH_POPUP ? "%d" : "%d MHz", OFDM_CH[i].freq_mhz);
     tg_ui_text(ui, TG_FONT_BODY, x + pad, low, t, on ? K_TEXT : K_MUTED);
-    if (hit) snprintf(t, sizeof t, "%s", CH_POPUP ? "Signal" : row->hit == 2 ? "Signal, wide" : "Signal, narrow");
+    if (hit) snprintf(t, sizeof t, "%s", CH_POPUP ? "Signal" : row->hit == 2 ? "Wide" : "Narrow");
     else if (row->scanned) snprintf(t, sizeof t, "%d dBm", row->dbm);
     else t[0] = 0;
     kit_right(ui, hit ? TG_FONT_STRONG : TG_FONT_BODY, right, low, t, hit ? K_GOOD : on ? K_TEXT : K_MUTED);
