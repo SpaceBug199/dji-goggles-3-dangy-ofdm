@@ -76,8 +76,7 @@
 #include "panel_first.h"
 #include "hud.h"
 #include "later.h"
-#include "osd_text.h"
-#include "osd_font.h"
+#include "osd_skin.h"
 #include "cpu_account.h"
 #include "load.h"
 #include "radio.h"
@@ -429,7 +428,6 @@ static int g_hud_ant_snr;          /* 1: those are N3_NOISE_DBM plus each antenn
 static unsigned g_hud_ants;       /* several antennas at once, a bit each (DSP engine); 0: the one in g_hud_word */
 static int g_hud_combined;      /* four antennas combined: all of them in use */
 static int      g_show_osd = 1;
-static int      g_osd_font = 0;    /* OSD_FONT_*: Betaflight's characters in the OSD (osd_font.h) */
 static int      g_armed = -1;      /* for the warnings (hud_warn.h): armed_step(), and the record switch */
 static int      g_hud_rec_sw = -1;
 
@@ -668,7 +666,7 @@ static void hud_sample(hud_in_t *in) {
 
 static void on_hud_settings(const ofdm_settings_t *set) {
     __atomic_store_n(&g_show_osd, set->osd, __ATOMIC_RELAXED);
-    __atomic_store_n(&g_osd_font, set->osd_font, __ATOMIC_RELAXED);
+    osd_skin_chars(set->osd_font);
     const int old = __atomic_exchange_n(&g_diversity, set->diversity, __ATOMIC_RELAXED);
     __atomic_store_n(&g_aspect, set->aspect, __ATOMIC_RELAXED);
     __atomic_store_n(&g_early, set->early, __ATOMIC_RELAXED);
@@ -853,40 +851,6 @@ static void status_unless_held(live_ctx_t *ctx, const char *headline, hud_color_
 /* A new tune: the picture of another channel is not held */
 static void hold_channel(live_ctx_t *ctx, int freq_mhz) {
     if (ctx->freq_mhz != freq_mhz) __atomic_store_n(&ctx->pic_us, 0u, __ATOMIC_RELEASE);
-}
-
-/* The flight controller's OSD (MSP DisplayPort) in the 5x7 font: letters, digits and the few signs it has;
- * Betaflight's own symbols (arrows, battery, ...) are left out, unless its own font is asked for (osd_font.h). */
-static int osd_shows(uint16_t v) {
-    return (v >= '0' && v <= '9') || (v >= 'A' && v <= 'Z') || (v && v < 128 && strchr(".:-/%()+=", (int)v));
-}
-
-/* Only rows top..top+n of a w x h picture, y = the first of them; y NULL: is there anything to draw?
- * cached: y is ordinary memory. osd_text_rim() reads what it draws on, which the screen's own memory is too slow for. */
-static int draw_osd_rows(uint8_t *y, int stride, int w, int h, const ofdm_osd_t *o, int top, int n, int cached) {
-    static __thread osd_text_t table;
-    static osd_font_t font;
-    static pthread_mutex_t font_mu = PTHREAD_MUTEX_INITIALIZER;
-    if (o->cols <= 0 || o->rows <= 0) return 0;
-    const int cw = w / o->cols, chh = h / o->rows, bf = __atomic_load_n(&g_osd_font, __ATOMIC_RELAXED);
-    int scale = cw / 6 < chh / 8 ? cw / 6 : chh / 8;
-    if (scale < 1) scale = 1;
-    for (int r = 0; r < o->rows && r < OFDM_OSD_ROWS; r++) {
-        const int y0 = r * chh + (chh - 7 * scale) / 2 - top, cell = r * chh - top;
-        if (bf ? cell + chh <= 0 || cell >= n : y0 + 7 * scale + 1 <= 0 || y0 - 1 >= n) continue;
-        for (int c = 0; c < o->cols && c < OFDM_OSD_COLS; c++) {
-            const uint16_t v = o->cell[r][c];
-            const int own = bf == OSD_FONT_ALL || (bf && !osd_shows(v));
-            if (!v || !(own ? osd_font_shows(v) : osd_shows(v)) || (c && __atomic_load_n(&g_rec_by_osd, __ATOMIC_RELAXED) && rec_switch_at(o, r, c - 1))) continue;
-            if (!y) return 1;
-            if (own) { osd_font_draw(&font, &font_mu, y, w, n, stride, c * cw, cell, cw, chh, v); continue; }
-            const char s[2] = { (char)v, 0 };
-            const int x0 = c * cw + (cw - 5 * scale) / 2;
-            if (cached) osd_text_rim(&table, y, w, n, stride, x0, y0, scale, s[0], 235);
-            else hud_text_rim(y, w, n, stride, x0, y0, scale, s, 235);
-        }
-    }
-    return 0;
 }
 
 /* Picture decoding on its own threads, see picstream.h */
@@ -1088,10 +1052,25 @@ static void shot_write(const screen_buf_t *b, int w, int h) {
     fclose(f);
 }
 
+/* The OSD as of the last picture: this one's is complete only at its end */
+typedef struct { ofdm_osd_t osd; const osd_skin_t *skin; int w, h, on, cached; } pic_osd_t;
+
+static int pic_osd_rows(void *ctx, uint8_t *y, int stride, int top, int n) {
+    const pic_osd_t *o = (const pic_osd_t *)ctx;
+    return o->on ? osd_draw_rows(y, stride, o->w, o->h, &o->osd, o->skin, top, n, o->cached) : 0;
+}
+
+static void pic_osd_take(pic_osd_t *o, const ofdm_osd_t *osd) {
+    o->osd = *osd;
+    osd_prepare(&o->osd, __atomic_load_n(&g_rec_by_osd, __ATOMIC_RELAXED));
+}
+
 static void finish_picture_rows(live_ctx_t *ctx, screen_buf_t *b, const ofdm_mode_t *mode,
-                                const ofdm_osd_t *osd, int rows_ready) {
-    if (osd && __atomic_load_n(&g_show_osd, __ATOMIC_RELAXED))     /* NULL: it is in the picture already */
-        draw_osd_rows(b->y, b->stride, mode->w, mode->h, osd, 0, mode->h, 0);
+                                pic_osd_t *osd, int rows_ready) {
+    if (osd) {                                                     /* NULL: it is in the picture already */
+        osd->cached = 0;
+        pic_osd_rows(osd, b->y, b->stride, 0, mode->h);
+    }
     if (mode && __atomic_exchange_n(&g_shot, 0, __ATOMIC_RELAXED)) shot_write(b, mode->w, mode->h);
     pthread_mutex_lock(&ctx->screen_mu);
     if (rows_ready > 0) screen_push_rows(b, rows_ready);
@@ -1102,8 +1081,7 @@ static void finish_picture_rows(live_ctx_t *ctx, screen_buf_t *b, const ofdm_mod
     pthread_mutex_unlock(&ctx->screen_mu);
 }
 
-static void finish_picture(live_ctx_t *ctx, screen_buf_t *b, const ofdm_mode_t *mode,
-                           const ofdm_osd_t *osd) {
+static void finish_picture(live_ctx_t *ctx, screen_buf_t *b, const ofdm_mode_t *mode, pic_osd_t *osd) {
     finish_picture_rows(ctx, b, mode, osd, 0);
 }
 
@@ -1144,14 +1122,6 @@ static screen_buf_t *pic_screen(live_ctx_t *ctx, int w, int h) {
 
 #define WARN_US 300000u             /* us without anything new on the panel: the signal is lost (warn_lost) */
 #define RX_TRACE_PICTURE_GAP_US 200000u
-
-/* The OSD as of the last picture: this one's is complete only at its end */
-typedef struct { ofdm_osd_t osd; int w, h, on, cached; } pic_osd_t;
-
-static int pic_osd_rows(void *ctx, uint8_t *y, int stride, int top, int n) {
-    const pic_osd_t *o = (const pic_osd_t *)ctx;
-    return o->on ? draw_osd_rows(y, stride, o->w, o->h, &o->osd, top, n, o->cached) : 0;
-}
 
 static const char *run_path(char *out, size_t n, const char *name) {
     const char *d = getenv("TG_RUN_DIR");
@@ -1500,6 +1470,7 @@ static void *pic_worker_fn(void *arg) {
             if (!cur) cur = pic_screen(w->lctx, shown_mode.w, shown_mode.h);
             po.w = shown_mode.w; po.h = shown_mode.h;
             po.on = __atomic_load_n(&g_show_osd, __ATOMIC_RELAXED);
+            po.skin = osd_skin_hold(po.w, po.h, &po.osd);
             po.cached = fill;                               /* stretched rows with OSD are put together in pic_job_rows() first */
             early.b = cur;
             early.pushed = early.direct;
@@ -1543,7 +1514,9 @@ static void *pic_worker_fn(void *arg) {
             const int was_early = early.pushed && bands;
             if (!early.hidden && !was_early) {
                 beam_t bm;
-                finish_picture(w->lctx, cur, &shown_mode, (bands || !fill) ? NULL : &s->osd);
+                const int late = !bands && fill;            /* it goes on the finished picture, and is this one's own */
+                if (late) pic_osd_take(&po, &s->osd);
+                finish_picture(w->lctx, cur, &shown_mode, late ? &po : NULL);
                 screen_beam(&bm);
                 early.sync = beam_next(&bm, now_us());
             } else if (early.direct) {
@@ -1579,7 +1552,7 @@ static void *pic_worker_fn(void *arg) {
             w->coloured = conceal.coloured;
             if (tail > w->us_tail_max) w->us_tail_max = tail;
             pthread_mutex_unlock(&w->mu);
-            po.osd = s->osd;
+            pic_osd_take(&po, &s->osd);
             if (early.on && early.need > 0.0 && !early.whole) panel_measure(mode, s->t_begin, early.need, (double)early.row_us / early.lh);
             else if (!early.on) { pthread_mutex_lock(&G.mu); G.plain = 1; pthread_mutex_unlock(&G.mu); }
         } else if (cur && cur != &hid && !(early.on && early.pushed)) {       /* handed over already: the display gives it back */
@@ -2693,6 +2666,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
     ch_conf_load();
     __atomic_store_n(&g_live, &lctx, __ATOMIC_RELEASE);
     hud_start(hud_sample, cfg_path, on_hud_settings);
+    osd_skin_start(getenv("TG_DATA_DIR"));
     pin_core(3);
 
     char detail[96];
@@ -4120,6 +4094,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
     ch_conf_load();
     __atomic_store_n(&g_live, &lctx, __ATOMIC_RELEASE);
     hud_start(hud_sample, cfg_path, on_hud_settings);
+    osd_skin_start(getenv("TG_DATA_DIR"));
 
     const char *eng = files->ants == 4 ? "DSP 4 ant." : "DSP";
     char detail[96];

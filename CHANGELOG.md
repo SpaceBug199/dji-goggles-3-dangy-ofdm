@@ -8,7 +8,13 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 ### OSD
 
 - Fixed: characters of the second font page (256 to 511, which INAV uses) were drawn as the first page's symbol of the
-  same number with **OSD characters** on *With symbols* or *Betaflight font*. They are left out now.
+  same number with **OSD characters** on *With symbols* or *Betaflight font*. They are left out now, and so are the
+  built-in Betaflight symbols when the VTX names another flight controller (INAV, ArduPilot), whose symbols are others.
+- **OSD characters → Font from SD card**: fonts in the HDZero goggles' BMP format, 512 characters, from the folder
+  `OpenOFDM/fonts`: the letters, symbols and icons of your flight controller, chosen by what the VTX says it is
+  ([OSD fonts](docs/SETTINGS.md#osd-fonts)). `tools/osd_png2bmp.py` converts Walksnail and msp-osd fonts. Not tried on
+  the goggles yet.
+- The characters of a font are made ready by a thread of their own, no longer by the picture's.
 
 ## [v0.2.3] – earlynerd's LNA fix, Goggles N3 (extremely experimental)
 

@@ -100,6 +100,18 @@ cc -O3 -D_GNU_SOURCE -Iview -o cells tools/cells.c view/ofdm_blocks.c view/ofdm_
 
 A long recording has several files (`OFDM_0001.cells`, `OFDM_0001_2.cells`, ...): give them all, in order. `info` tells pictures the radio lost from pictures the card was too slow for. A file that was cut off by a pulled battery plays up to there. There is no sound.
 
+## `osd_png2bmp.py`: a Walksnail or msp-osd font for OpenOFDM
+
+```sh
+python3 tools/osd_png2bmp.py font_inav.png --fc INAV      # writes INAV_FHD_000.bmp
+```
+
+Makes an HDZero BMP of an OSD font made for Walksnail (Avatar) or msp-osd (DJI goggles with wtfos). Copy it to the folder
+`OpenOFDM/fonts` on the SD card and choose **OSD characters → Font from SD card**
+([OSD fonts](../docs/SETTINGS.md#osd-fonts)). Only Python 3, nothing to install. Checked with msp-osd's own fonts and
+with Walksnail fonts for Betaflight, ArduPilot and INAV: both pages land where HDZero's INAV font has the same symbols.
+Fonts with a filled background ("no transparency") are converted, but the goggles refuse them: every character would be a box.
+
 ## Tests
 
 `../test/cells_test.c` and `../test/record_cells_test.c` check the lossless recorder and its buttons without goggles.

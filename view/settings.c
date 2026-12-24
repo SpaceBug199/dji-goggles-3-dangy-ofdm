@@ -36,7 +36,7 @@ static const char *const HUD_SIZE[] = { "Small", "Medium", "Large", "Extra large
 static const char *const ENGINE[] = { "E3T", "DSP", "DSP 4 antennas", "DSP 4 antennas (upstream)", NULL };
 #define ENGINE_MENU_DSP "DSP (recommended)"
 static const char *const RX[] = { "Flown", "v3", "v4", NULL };
-static const char *const OSD_FONT[] = { "Letters only", "With symbols", "Betaflight font", NULL };
+static const char *const OSD_FONT[] = { "Letters only", "With symbols", "Betaflight font", "Font from SD card", NULL };
 static const char *const WARNINGS[] = { "Off", "Signal and battery", "Recording too", NULL };
 static const char *const C2D[] = { "Off", "4 strips", "9 strips", "15 strips", NULL };
 static const int C2D_STRIPS[] = { 0, 4, 9, 15 };
