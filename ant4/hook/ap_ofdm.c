@@ -3903,11 +3903,11 @@ static void handle_usb_cmd(const struct s2_usb_cmd *c)
                 if (ring_lapped || host_reacq) {
                     s2_relock_stop(&g_relock);
                 } else {
-                    const uint32_t wp = s2_rxdfe_write_ptr();
-                    if (wp >= rx_ring_base && wp < rx_ring_base + rx_ring_len)
-                        relock_found = s2_relock_chunk(&g_relock, &fe, rx_ring_base, ring_mask,
-                                                       ((wp - rx_ring_base) >> 3) & ring_mask, rd_samp, &low_cp_chunks,
-                                                       no_good_chunks, g_ofdm_dem.evm_avg, g_ofdm_dem.locked);
+                    uint32_t wr_look = 0u;
+                    if (s2_rxdfe_read_wr_samp(rx_ring_base, rx_ring_len, ring_mask, is_door2, &wr_look))
+                        relock_found = s2_relock_chunk(&g_relock, &fe, rx_ring_base, ring_mask, wr_look, rd_samp,
+                                                       &low_cp_chunks, no_good_chunks, g_ofdm_dem.evm_avg,
+                                                       g_ofdm_dem.locked);
                 }
                 g_s2_relock_counts = s2_relock_counts(&g_relock);
 #endif
