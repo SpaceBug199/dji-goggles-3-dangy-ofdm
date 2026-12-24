@@ -4,7 +4,7 @@
 
 #include <stdint.h>
 #include "tg.h"
-#include "gen/tg_open_ofdm_contract.h"
+#include "../gen/tg_open_ofdm_contract.h"
 
 /* The way to our page as the pilot walks it. The N3 has no More menu (ZV300Glasses_IsMoreMenuSupported is 0):
  * core.menu puts the console into its main menu. */

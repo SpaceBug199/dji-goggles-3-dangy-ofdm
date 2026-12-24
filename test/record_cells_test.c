@@ -4,7 +4,7 @@
  * cc -D_GNU_SOURCE -I../../../device/sdk -o t record_cells_test.c */
 #include <stdarg.h>
 #include <stdlib.h>
-#include "../record.c"
+#include "../src/record.c"
 
 static int fails, g_dji = IDLE, g_refuse;
 static char g_set[24] = "Off", g_rec[40] = "", g_start[48] = "", g_run[] = "/tmp/ofdm-record-XXXXXX";

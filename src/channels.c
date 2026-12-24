@@ -26,12 +26,12 @@
 #include "tgc.h"
 #include "paths.h"
 #include "analog.h"
-#include "view/ch_memo.h"
-#include "view/ofdm_channels.h"
-#include "view/scan_pick.h"
+#include "../view/ch_memo.h"
+#include "../view/ofdm_channels.h"
+#include "../view/scan_pick.h"
 #include "testplan.h"
-#include "view/dev_conf.h"
-#include "view/camera_view.h"
+#include "../view/dev_conf.h"
+#include "../view/camera_view.h"
 
 #define NUM_CH OFDM_NUM_CH
 

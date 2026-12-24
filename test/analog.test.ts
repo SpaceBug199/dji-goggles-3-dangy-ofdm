@@ -20,7 +20,7 @@ const bin = join(tmpDir("ofdm-bin-"), "channels");
 before(() => {
   execFileSync("cc", [
     "-DTG_HOST", "-O1", "-std=gnu11", "-I", join(root, "device/sdk"), "-I", join(mod, "gen"),
-    "-I", common, "-I", ui, "-o", bin, join(mod, "channels.c"), join(ui, "ui.c"),
+    "-I", common, "-I", ui, "-o", bin, join(mod, "src/channels.c"), join(ui, "ui.c"),
     join(ui, "draw.c"), join(common, "tgc.c"), "-lm", "-pthread",
   ], { stdio: "inherit" });
 });

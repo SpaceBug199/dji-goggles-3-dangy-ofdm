@@ -147,4 +147,4 @@ In a tinkerglass `v0.4.0` checkout with this repository at the release commit in
 node host/release/pack-release.mjs out/tinkerglass-*.zip
 ```
 
-The zip in `out/` then also holds the web app, `serve.mjs`, tinkerglass' LICENSE, NOTICE and THIRD-PARTY-NOTICES. Upload it to the release with its SHA-256. For a tinkerglass newer than 0.4.0 the release file is `tinkerglass-mod.zip` instead (see [INSTALL.md](../INSTALL.md#install-a-release) and [TINKERGLASS.md](TINKERGLASS.md)).
+The zip in `out/` then also holds the web app, `serve.mjs`, tinkerglass' LICENSE, NOTICE and THIRD-PARTY-NOTICES. Upload it to the release with its SHA-256. For a tinkerglass newer than 0.4.0 the release file is `tinkerglass-mod.zip` instead (see [TINKERGLASS.md](TINKERGLASS.md)).

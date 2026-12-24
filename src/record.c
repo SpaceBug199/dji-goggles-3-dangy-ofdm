@@ -37,9 +37,9 @@
 #include "record.h"
 #include "tg_sym.h"
 #include "stock_ui.h"
-#include "view/cells_rec.h"
-#include "view/rec_mode.h"
-#include "view/panel_first.h"
+#include "../view/cells_rec.h"
+#include "../view/rec_mode.h"
+#include "../view/panel_first.h"
 #include "wbdiv.h"
 
 enum { BY_MOTOR_UP = 4, BY_MOTOR_OFF = 5, BY_SWITCH = 100, BY_PICTURE = 101 };

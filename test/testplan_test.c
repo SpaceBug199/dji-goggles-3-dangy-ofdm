@@ -5,7 +5,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "../testplan.h"
+#include "../src/testplan.h"
 #include "../view/dev_conf.h"
 
 /* a few of mod.json's settings, as tgc_cfg_normalize takes them */

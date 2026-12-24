@@ -31,7 +31,7 @@
 
 #include "tg_sym.h"
 #include "see_through.h"
-#include "view/camera_view.h"
+#include "../view/camera_view.h"
 
 #define VLV_TOGGLE "_ZN16VirtualLvManager32triggerVirtualToggleRequestByIMUEv"
 #define VST_TOGGLE "_ZN10VstManager29triggerNormalVstToggleRequestEv"

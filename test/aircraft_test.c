@@ -2,7 +2,7 @@
 // Analog mod's), the vtable and the GOT slot in pages of their own.
 #define OFDM_AIRCRAFT_TEST 1
 #include <dirent.h>
-#include "../aircraft.c"
+#include "../src/aircraft.c"
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __func__, __LINE__, #c); fails++; } } while (0)

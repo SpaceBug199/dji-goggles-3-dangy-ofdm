@@ -121,7 +121,7 @@ The setting **Reception engine: E3T**, `--engine hook` or, without `--engine`, a
 
 ### Build and RAM-install with Tinkerglass
 
-The steps from nothing to the goggles are in [INSTALL.md](../INSTALL.md), with how to make the file of a release.
+The steps from nothing to the goggles are in [INSTALL.md](INSTALL.md), with how to make the file of a release.
 
 ```sh
 # Build the tinkerglass bundle with open_ofdm (aarch64 binaries + Cortex-M7 firmware images)

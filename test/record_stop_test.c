@@ -5,7 +5,7 @@
 #include <assert.h>
 #include <stdarg.h>
 #include <stdio.h>
-#include "../record.c"
+#include "../src/record.c"
 
 void ofdm_times_step(const tg_host *h, int idle, int rec) { (void)h; (void)idle; (void)rec; }
 void ofdm_times_began(int64_t t) { (void)t; }

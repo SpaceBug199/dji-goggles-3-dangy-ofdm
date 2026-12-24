@@ -45,7 +45,7 @@
 #include "tg_contract.h"
 #include "tg_open_ofdm_contract.h"
 #include "s2_gate.h"
-#include "../paths.h"
+#include "../src/paths.h"
 #include "tg_status.h"
 
 #include "agc.h"

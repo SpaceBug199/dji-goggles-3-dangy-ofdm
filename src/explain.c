@@ -18,7 +18,7 @@
 #include "tg_contract.h"
 #include "tg_ui.h"
 #include "tgc.h"
-#include "view/dev_conf.h"
+#include "../view/dev_conf.h"
 
 #define C_BG     0xff000000u
 #define C_PANEL  0xff202020u

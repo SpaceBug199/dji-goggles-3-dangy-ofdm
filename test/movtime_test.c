@@ -21,7 +21,7 @@ static ssize_t test_pwrite(int fd, const void *b, size_t n, off_t at)
     return pwrite(fd, b, n, at);
 }
 #define MOVTIME_PWRITE test_pwrite
-#include "../movtime.c"
+#include "../src/movtime.c"
 
 static int fails;
 #define CHECK(cond, msg) do { if (!(cond)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, msg); fails++; } } while (0)

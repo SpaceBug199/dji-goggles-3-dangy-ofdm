@@ -17,8 +17,8 @@ static int test_clock(clockid_t c, struct timespec *t)
     return 0;
 }
 #define clock_gettime test_clock
-#include "../movtime.c"
-#include "../rec_times.c"
+#include "../src/movtime.c"
+#include "../src/rec_times.c"
 
 static int fails, g_opens;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)

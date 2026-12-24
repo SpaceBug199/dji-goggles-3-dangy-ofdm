@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "../view/rec_switch.h"
-#include "../record.h"
+#include "../src/record.h"
 
 static void put(ofdm_osd_t *o, int r, int c, const char *s) { for (; *s; s++) o->cell[r][c++] = (uint16_t)*s; }
 

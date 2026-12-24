@@ -7,7 +7,7 @@
 #include <math.h>
 #include <stdarg.h>
 #include <sys/stat.h>
-#include "../wbdiv.h"
+#include "../src/wbdiv.h"
 
 static char g_proc[64];
 #define FAKE g_proc
@@ -17,7 +17,7 @@ static int t_set(const wbdiv_t *w, uint32_t t) { return wbdiv_set(w, FAKE, t); }
 #define wbdiv_get(w, p) t_get(w)
 #define wbdiv_find(w, p) t_find(w)
 #define wbdiv_set(w, p, t) t_set(w, t)
-#include "../record.c"
+#include "../src/record.c"
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
