@@ -13,6 +13,9 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#endif
 #include "osd_font_bf.h"
 
 enum { OSD_FONT_NONE, OSD_FONT_SYMBOLS, OSD_FONT_ALL, OSD_FONT_FILE };  /* the setting; symbols: what the plain letters do not have */
@@ -33,6 +36,7 @@ typedef struct {
     int cw, ch;                         /* the cell this is for */
     int n;
     int16_t at[OSD_CHARS];
+    uint8_t from[OSD_CHARS], to[OSD_CHARS];     /* by number of the n: the lines from..to-1 have something in them */
     uint8_t *px;                        /* n * (cw * ch of "stays", then cw * ch of "added") */
 } osd_sheet_t;
 
@@ -117,7 +121,13 @@ static inline int osd_sheet_make(osd_sheet_t *t, const osd_src_t *s, int cw, int
     if (!(t->px = (uint8_t *)malloc((size_t)(s->n ? s->n : 1) * one * 2u))) return -1;
     t->cw = cw; t->ch = ch; t->n = s->n;
     memcpy(t->at, s->at, sizeof t->at);
-    for (int i = 0; i < s->n; i++) osd_glyph_make(s, i, cw, ch, luma, outline, t->px + (size_t)i * one * 2u, t->px + (size_t)i * one * 2u + one);
+    for (int i = 0; i < s->n; i++) {
+        const uint8_t *stay = t->px + (size_t)i * one * 2u;
+        osd_glyph_make(s, i, cw, ch, luma, outline, t->px + (size_t)i * one * 2u, t->px + (size_t)i * one * 2u + one);
+        int from = ch, to = 0;
+        for (int k = 0; k < cw * ch; k++) if (stay[k] != 255) { if (k / cw < from) from = k / cw; to = k / cw + 1; }
+        t->from[i] = (uint8_t)from; t->to[i] = (uint8_t)to;
+    }
     return 0;
 }
 
@@ -128,11 +138,29 @@ static inline int osd_sheet_shows(const osd_sheet_t *t, uint16_t v) { return v <
 static inline void osd_sheet_draw(const osd_sheet_t *t, uint8_t *y, int w, int n, int stride, int x0, int y0, uint16_t v) {
     if (!osd_sheet_shows(t, v) || x0 < 0 || x0 + t->cw > w) return;
     const int cw = t->cw, ch = t->ch;
-    const uint8_t *const g = t->px + (size_t)t->at[v] * (size_t)cw * (size_t)ch * 2u;
-    for (int r = y0 < 0 ? -y0 : 0; r < ch && y0 + r < n; r++) {
+    const int i = t->at[v], from = t->from[i], to = t->to[i];
+    const uint8_t *const g = t->px + (size_t)i * (size_t)cw * (size_t)ch * 2u;
+    for (int r = y0 + from < 0 ? -y0 : from; r < to && y0 + r < n; r++) {
         uint8_t *restrict d = y + (long)(y0 + r) * stride + x0;
         const uint8_t *restrict s = g + (long)r * cw, *restrict a = g + (long)(ch + r) * cw;
-        for (int x = 0; x < cw; x++) d[x] = (uint8_t)(((uint16_t)(d[x] * s[x]) + 255u) >> 8) + a[x];
+        int x = 0;                      /* by hand: left to itself the compiler takes 64 at a time, more than a cell has */
+#if defined(__aarch64__)
+        const uint16x8_t up = vdupq_n_u16(255);
+        const int last = cw - 8;        /* the last 8 as they were: what is left over at the end overlaps the 8 before */
+        const uint8x8_t end = last >= 0 ? vld1_u8(d + last) : vdup_n_u8(0);
+        for (; x + 16 <= cw; x += 16) {
+            const uint8x16_t p = vld1q_u8(d + x), q = vld1q_u8(s + x);
+            const uint8x8_t lo = vaddhn_u16(vmull_u8(vget_low_u8(p), vget_low_u8(q)), up);
+            vst1q_u8(d + x, vaddq_u8(vaddhn_high_u16(lo, vmull_high_u8(p, q), up), vld1q_u8(a + x)));
+        }
+        for (; x + 8 <= cw; x += 8)
+            vst1_u8(d + x, vadd_u8(vaddhn_u16(vmull_u8(vld1_u8(d + x), vld1_u8(s + x)), up), vld1_u8(a + x)));
+        if (x < cw && last >= 0) {
+            vst1_u8(d + last, vadd_u8(vaddhn_u16(vmull_u8(end, vld1_u8(s + last)), up), vld1_u8(a + last)));
+            x = cw;
+        }
+#endif
+        for (; x < cw; x++) d[x] = (uint8_t)(((uint16_t)(d[x] * s[x]) + 255u) >> 8) + a[x];
     }
 }
 #endif /* OFDM_OSD_FONT_H */
