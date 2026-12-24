@@ -95,6 +95,7 @@
 #include "camera_view.h"
 #include "picstream.h"
 #include "genlock.h"
+#include "display_sync.h"
 #include "ofdm_tables.h"
 #include "settings.h"
 #include "scan_pick.h"
@@ -161,6 +162,21 @@ static void bar_open(const char *which) {
     else fprintf(stderr, "open_ofdm: bar %s: no launch request (%s)\n", which, strerror(errno));
 }
 static int pic_in_front(void);
+static int g_manual_sync, g_sync_offset;
+static uint64_t g_sync_request;       /* time of release, consumed once by the panel thread */
+
+static void sync_right(sync_key_t *k, int value) {
+    const uint64_t now = now_us();
+    switch (sync_key(k, value, now)) {
+    case SYNC_PICTURE: bar_open("--picture"); break;
+    case SYNC_WARN: hud_toast("GROUND ONLY - SCREEN WILL BLINK"); break;
+    case SYNC_RELEASE: hud_toast("RELEASE RIGHT TO RESYNC"); break;
+    case SYNC_CANCEL: hud_toast("RESYNC CANCELLED"); break;
+    case SYNC_REQUEST:
+        __atomic_store_n(&g_sync_request, now, __ATOMIC_RELEASE);
+        break;
+    }
+}
 /* Opened from a page of the channel list to adjust over the picture (paths.h): its bar once the picture is there */
 static char g_over[32];
 static void *key_thread(void *arg) {
@@ -172,11 +188,17 @@ static void *key_thread(void *arg) {
     int fd_b = open(dev_b, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     int fd_u = (strcmp(dev_b, dev_u) == 0) ? fd_b : open(dev_u, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     struct pollfd pfds[2];
+    sync_key_t right = { 0 };
     int nfds = 0;
     if (fd_b >= 0) { pfds[nfds].fd = fd_b; pfds[nfds].events = POLLIN; nfds++; }
     if (fd_u >= 0 && fd_u != fd_b) { pfds[nfds].fd = fd_u; pfds[nfds].events = POLLIN; nfds++; }
 
     while (!g_stop && !g_keys_quit && nfds > 0) {
+        if (right.down) {
+            if (!__atomic_load_n(&g_manual_sync, __ATOMIC_RELAXED) || !pic_in_front() || buttons_taken() ||
+                __atomic_load_n(&g_cam_view, __ATOMIC_RELAXED)) right.down = 0;
+            else sync_right(&right, -1);
+        }
         if (g_over[0] && pic_in_front() && !buttons_taken()) { bar_open(g_over); g_over[0] = 0; }
         if (poll(pfds, (nfds_t)nfds, 150) <= 0) continue;
         for (int k = 0; k < nfds; k++) {
@@ -184,10 +206,19 @@ static void *key_thread(void *arg) {
             struct input_event ev[16];
             ssize_t n = read(pfds[k].fd, ev, sizeof ev);
             for (ssize_t i = 0; i < n / (ssize_t)sizeof ev[0]; i++) {
-                if (ev[i].type != EV_KEY || ev[i].value != 1) continue;
-                if (buttons_taken()) continue;
+                if (ev[i].type != EV_KEY || ev[i].value == 2) continue;
+                if (ev[i].code != TG_KEY_RIGHT_CODE && ev[i].value == 1) right.down = 0;
+                if (ev[i].value != 1 && !(right.down && ev[i].code == TG_KEY_RIGHT_CODE)) continue;
+                if (buttons_taken()) { right.down = 0; continue; }
                 if (__atomic_load_n(&g_cam_view, __ATOMIC_RELAXED)) {
+                    right.down = 0;
                     if (ev[i].code == TG_KEY_BACK_CODE) cam_close_ask();
+                    continue;
+                }
+                if (!g_iq_mode && ev[i].code == TG_KEY_RIGHT_CODE) {
+                    if (__atomic_load_n(&g_manual_sync, __ATOMIC_RELAXED) && pic_in_front()) sync_right(&right, ev[i].value);
+                    else if (ev[i].value == 1) bar_open("--picture");
+                    if (ev[i].value == 0) right.down = 0;
                     continue;
                 }
                 if (ev[i].code == TG_KEY_BACK_CODE) { g_stop = 1; break; }
@@ -199,7 +230,6 @@ static void *key_thread(void *arg) {
                     fprintf(stderr, "open_ofdm: OK key: record %s\n", now_on ? "start" : "stop");
                 }
 #endif
-                if (!g_iq_mode && ev[i].code == TG_KEY_RIGHT_CODE) bar_open("--picture");
                 if (g_iq_mode && ev[i].code == TG_KEY_OK_CODE) __atomic_store_n(&g_iq_press, 1, __ATOMIC_RELAXED);
                 if (ev[i].code == TG_KEY_UP_CODE)   __atomic_fetch_add(&g_ch_delta, -1, __ATOMIC_RELAXED);
                 if (ev[i].code == TG_KEY_DOWN_CODE) __atomic_fetch_add(&g_ch_delta, +1, __ATOMIC_RELAXED);
@@ -726,6 +756,14 @@ static void hud_sample(hud_in_t *in) {
     const uint64_t pic = l ? __atomic_load_n(&l->pic_us, __ATOMIC_ACQUIRE) : 0u;
     in->lost = pic && now > pic + WARN_LOST_US;
     const int on_panel = __atomic_load_n(&g_pic_on_panel, __ATOMIC_RELAXED) && !screen_is_away();
+    if (__atomic_load_n(&g_sync_offset, __ATOMIC_RELAXED) && on_panel && locked && !in->lost) {
+        beam_t b;
+        screen_beam(&b);
+        pthread_mutex_lock(&G.mu);
+        if (!G.quit && !G.plain && G.seen && now < G.seen + WARN_LOST_US) sync_text(in->sync, sizeof in->sync, &G.g, &b);
+        else snprintf(in->sync, sizeof in->sync, "SYNC --");
+        pthread_mutex_unlock(&G.mu);
+    }
     in->held_s = hold_seconds(pic, now, __atomic_load_n(&g_hold_us, __ATOMIC_RELAXED), on_panel, WARN_LOST_US);
     in->held = in->held_s >= 0;
     if (__atomic_load_n(&G.rec, __ATOMIC_RELAXED) == REC_WAITS) snprintf(in->mode_tag, sizeof in->mode_tag, "WAIT");     /* not recording yet */
@@ -748,6 +786,9 @@ static void on_hud_settings(const ofdm_settings_t *set) {
     __atomic_store_n(&g_aspect, set->aspect, __ATOMIC_RELAXED);
     __atomic_store_n(&g_early, set->early, __ATOMIC_RELAXED);
     __atomic_store_n(&g_match, set->match, __ATOMIC_RELAXED);
+    const int sync = !TG_PANEL_FIXED && set->match && set->early;
+    __atomic_store_n(&g_manual_sync, sync && set->manual_sync, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_sync_offset, sync && set->sync_offset, __ATOMIC_RELAXED);
     __atomic_store_n(&g_rows, set->panel_rows, __ATOMIC_RELAXED);
     __atomic_store_n(&g_match_first, set->match_first, __ATOMIC_RELAXED);
     /* the N3's LCD has one timing, 60 Hz (contract.json "panel".fixed): never 90 Hz, whatever Video mode or dev.conf say */
@@ -1162,11 +1203,11 @@ static int panel_hides(void) {
 /* As the Analog mod's pace_now(), with empirical turn-on residual learning so VOP bimodal start settles <= 0.55 ms */
 #define PANEL_STARTS 8
 #define PANEL_SYNCS  7
-static void panel_set(void) {
+static int panel_set(void) {
     double t[PANEL_SYNCS], missed = 0.0, first = 0.0, trim_fast = 0.0, trim_slow = 0.0;
     int ok = 0, tries = 0, fast = 0, took = 1, have_fast = 0, have_slow = 0;
     char all[96] = "";
-    if (screen_panel_begin() < 0) return;                     /* DJI's camera view has the panel */
+    if (screen_panel_begin() < 0) return 0;                   /* DJI's camera view has the panel */
     pthread_mutex_lock(&G.mu);
     gl_take(&G.g);
     const int h = G.g.h, v = G.g.v;
@@ -1220,9 +1261,10 @@ static void panel_set(void) {
     if (took) gl_done(&G.g, ok);
     else { gl_refused(&G.g); pf_refused(&G.pf, now_us()); }
     pthread_mutex_unlock(&G.mu);
-    if (!took) { fprintf(stderr, "open_ofdm: panel keeps its 100 Hz, it did not take %dx%d (recorder %d)\n", h, v, G.rec); return; }
+    if (!took) { fprintf(stderr, "open_ofdm: panel keeps its 100 Hz, it did not take %dx%d (recorder %d)\n", h, v, G.rec); return 0; }
     fprintf(stderr, "open_ofdm: panel %dx%d, %.3f Hz, after %d tries, off by %.1f ms (at first %.1f), camera %.1f ppm%s, tries%s\n", h, v, 1e6 / T,
             tries, missed / 1e3, first / 1e3, ppm, ok ? "" : ", failed", all);
+    return ok;
 }
 
 /* The camera's rate, for the next time */
@@ -1255,6 +1297,7 @@ static void *panel_fn(void *arg) {
     int was_direct = __atomic_load_n(&g_direct, __ATOMIC_RELAXED), was_native = __atomic_load_n(&g_aspect, __ATOMIC_RELAXED) == 1;
     for (;;) {
         usleep(50000);
+        const uint64_t request = __atomic_exchange_n(&g_sync_request, 0, __ATOMIC_ACQUIRE);
         const uint64_t now = now_us();       /* (SIGNAL LOST: hud_sample, from the last picture) */
         /* while DJI's camera view has the screen the panel is DJI's: as with the setting off, learnt anew after it */
         const int ours = screen_is_ours(), want = __atomic_load_n(&g_match, __ATOMIC_RELAXED) && !screen_is_away();
@@ -1265,7 +1308,7 @@ static void *panel_fn(void *arg) {
         int say;
         const int rec = want || ours ? word_read(rec_file) : REC_OFF;
         pthread_mutex_lock(&G.mu);
-        const int quit = G.quit, shows = now - G.seen < 1000000u;
+        const int quit = G.quit, shows = G.seen && now < G.seen + 1000000u;
         if (now - watched >= 1000000u && shows) { watched = now; gl_watch(&G.g, &bm); }
         const int other = direct != was_direct || native != was_native;                /* wants another moment of the sync: learn it anew, from 100 Hz */
         was_direct = direct; was_native = native;
@@ -1278,7 +1321,17 @@ static void *panel_fn(void *arg) {
         if (other || !want) memset(&G.pf, 0, sizeof G.pf);
         G.rec = rec;
         const int ground = __atomic_load_n(&g_ground, __ATOMIC_RELAXED), runs_so = ours && bm.own > 0.0;
-        const int act = want && !other && !G.plain ? gl_panel(&G.g, &bm, runs_so, ground, (double)now) : GL_LEAVE;
+        const char *blocked = NULL;
+        if (request) {
+            if (!want || other || G.plain || quit || g_stop || !__atomic_load_n(&g_manual_sync, __ATOMIC_RELAXED))
+                blocked = "RESYNC UNAVAILABLE";
+            else if (!G.seen || now >= G.seen + WARN_LOST_US || !pic_in_front() ||
+                     !(__atomic_load_n(&g_hud_word, __ATOMIC_ACQUIRE) & (1ull << 26))) blocked = "NO LIVE PICTURE";
+            else blocked = sync_blocked(&G.g, &bm, ground, __atomic_load_n(&g_armed, __ATOMIC_RELAXED), rec, now, request);
+        }
+        const int manual = request && !blocked;
+        const int act = manual ? GL_SET :
+                        want && !other && !G.plain ? gl_panel(&G.g, &bm, runs_so, ground, (double)now) : GL_LEAVE;
         G.held += act == GL_HELD;
         if (G.plain) G.g.set = 0;
         const int due = pf_step(&G.pf, __atomic_load_n(&g_match_first, __ATOMIC_RELAXED), act == GL_SET && shows && !quit, shows && !quit && panel_soon(now), rec, ground, now, &say);
@@ -1289,7 +1342,12 @@ static void *panel_fn(void *arg) {
         if (say != told) { told = say; word_write(panel_file, say); }
         rate_save(quit);
         /* said first, then looked: a recording that began in between is not missed */
-        if (due && word_read(rec_file) != REC_RUNS) panel_set();
+        if (request) fprintf(stderr, "open_ofdm: manual resync: %s, gnd=%d\n", blocked ? blocked : due ? "requested" : "busy", ground);
+        if (blocked) hud_toast(blocked);
+        if (due && word_read(rec_file) != REC_RUNS) {
+            const int ok = panel_set();
+            if (manual) hud_toast(ok ? "DISPLAY RESYNCED" : "RESYNC FAILED");
+        } else if (manual) hud_toast("RESYNC BUSY");
         else if (back) {
             /* The recorder would keep the panel as it is: it stops first, and the UI does not start it again without a viewer */
             if (quit && g_stop && rec == REC_RUNS && __atomic_load_n(&g_match_first, __ATOMIC_RELAXED)) {
@@ -1433,6 +1491,7 @@ static void *pic_worker_fn(void *arg) {
         rates_read(&G.rates, rates_path(path, sizeof path));
     }
     G.quit = G.plain = G.keep = 0; G.seen = 0;
+    __atomic_store_n(&g_sync_request, 0, __ATOMIC_RELAXED);
     pthread_mutex_unlock(&G.mu);
     const int panel_on = pthread_create(&panel_th, NULL, panel_fn, w->lctx) == 0;
     int wide = 1;                                           /* the camera's shape as last known */

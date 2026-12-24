@@ -5,7 +5,7 @@
   "name": "OpenOFDM",
   "version": "0.2.3",
   "summary": "OpenOFDM 5.8 GHz digital FPV receiver using the goggles' own Sparrow2 radio.",
-  "description": "Receives 5.8 GHz OFDM digital FPV video on DJI Goggles 3 and N3 with the built-in Sparrow2 radio, no external module. Demodulates on the radio chip (DSP, recommended: lowest latency) or on the main processor (E3T, for 540p60). E3T demodulator by yi5 (0x796935), DSP engine by earlynerd, based on fpvDROID/kepyur's OFDM decoder and OpenDJI/tinkerglass's Sparrow2 receive hook. Alpha: Goggles 3 firmware 01.00.1600; Goggles N3 01.00.0900 (E3T, bench only).",
+  "description": "Receives 5.8 GHz OFDM with the built-in Sparrow2 on Goggles 3 (01.00.1600) and N3 (01.00.0900, bench only). DSP by earlynerd, E3T by yi5 (0x796935), based on fpvDROID/kepyur and OpenDJI/tinkerglass.",
   "authors": [
     { "name": "fpvdangy", "github": "https://github.com/fpvdangy" },
     { "name": "yi5 (0x796935)", "github": "https://github.com/0x796935" },
@@ -24,7 +24,7 @@
     "restarts the goggles' radio in RAM with a receive-only hook or demodulator while OpenOFDM is active, and restores DJI's firmware on exit",
     "streams IQ samples or demodulated symbols over USB and decodes OFDM digital FPV video (720p60, 540p60, 540p90, 1080p30) with MSP DisplayPort OSD, using up to 4 antennas",
     "draws the video on the VIDEO0 plane and a reception HUD on core.display's overlay card",
-    "takes the joystick pushed right over its picture for a bar of picture settings",
+    "uses RIGHT for picture settings and optionally a long hold for display resync",
     "hides stock link messages, keeps the goggles awake and caches background-clip polls while running",
     "records with the goggles' recorder, losslessly, or both, by the Record button, a radio switch (Betaflight AUX value in the OSD) or at the first picture",
     "opens the last channel after power-on (can be turned off)",
@@ -168,7 +168,7 @@
       "default": "Auto",
       "options": ["Auto", "720p60", "1080p30", "540p90"],
       "live": true,
-      "help": "Auto: the mode the VTX sends. A fixed mode is decoded even before the VTX names it; if the VTX names another, that one counts. 540p90: panel at 90 Hz. 540p90 needs a 90 fps VTX and camera (Race V3 + Nano 90). Not flown. N3: panel stays 60 Hz."
+      "help": "Auto follows the VTX. A fixed mode starts decoding sooner. Select 540p90 for 90 Hz on G3 with a compatible VTX and camera. N3 stays at 60 Hz."
     },
     "aspect": {
       "type": "enum",
@@ -176,7 +176,7 @@
       "default": "16:9 Fullscreen",
       "options": ["16:9 Fullscreen", "Native (1:1)", "Camera aspect ratio"],
       "live": true,
-      "help": "16:9 Fullscreen fills the panel. Native shows each pixel at 1:1, small in the middle, 1.5 to 3 ms later than fullscreen. Camera aspect ratio keeps 4:3 cameras and 540 modes at 4:3 with black side bars."
+      "help": "Native centres the 1:1 image, adding 1.5 to 3 ms. Camera aspect ratio adds side bars for 4:3 cameras and 540 modes."
     },
     "look": {
       "type": "enum",
@@ -199,8 +199,24 @@
       "label": "Panel at camera rate",
       "default": true,
       "live": true,
-      "help": "Panel at the camera's 60 Hz: about 6 ms less latency. Black for a moment when set, only while DISARMED if it can. 540p90: 100 Hz.",
+      "help": "Match the camera on G3. Needs Early display. The screen briefly goes black.",
       "when": { "ui_mode": "Advanced" }
+    },
+    "manual_sync": {
+      "type": "bool",
+      "label": "Manual display resync (G3, hold RIGHT 2 s)",
+      "default": false,
+      "live": true,
+      "help": "G3 only. On the ground, hold RIGHT for 2 s then release. Screen briefly goes black.",
+      "when": { "ui_mode": "Advanced", "match": true, "early": true }
+    },
+    "sync_offset": {
+      "type": "bool",
+      "label": "Show sync offset (G3, ms)",
+      "default": false,
+      "live": true,
+      "help": "G3 display timing error over video. Positive means late.",
+      "when": { "ui_mode": "Advanced", "match": true, "early": true }
     },
     "match_first": {
       "type": "bool",

@@ -360,6 +360,7 @@ static void *run(void *arg) {
         warned = w;
         char toast[48];
         toast_now(toast, sizeof toast);
+        if (!*toast && !in.lost && !in.held && !(w & (WARN_LOST | WARN_HELD))) snprintf(toast, sizeof toast, "%s", in.sync);
         /* DJI's camera view has the screen (screen_away): no card over it, and the UI shows its own battery */
         const int away = screen_is_away();
         if (in.held) held_s = in.held_s;

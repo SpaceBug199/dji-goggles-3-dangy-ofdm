@@ -95,6 +95,7 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     s->look = LOOK_NATURAL;
     s->early = 1;
     s->match = 1;
+    s->manual_sync = s->sync_offset = 0;
     s->direct = 0;
     s->panel_rows = 0;
     s->match_first = 0;
@@ -159,6 +160,8 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     if (get(&c, "diversity", v, sizeof v)) s->diversity = !strncmp(v, "Single", 6) ? 0 : 1;
     FLAG("early", early);
     FLAG("match", match);
+    FLAG("manual_sync", manual_sync);
+    FLAG("sync_offset", sync_offset);
     FLAG("direct", direct);
     FLAG("panel_rows", panel_rows);
     FLAG("match_first", match_first);

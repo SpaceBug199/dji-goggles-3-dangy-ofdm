@@ -7,6 +7,8 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 
 ### Menu and recordings
 
+- Two optional Advanced settings for Goggles 3 show the signed display sync offset over live video and enable a
+  manual resync on the ground. Hold RIGHT for two seconds and release. The picture briefly goes black.
 - **Recordings** in the channel list and on the mod's page (Goggles 3) takes the place of *Convert*: the lossless
   recordings on the card with small pictures, the one in focus moving beside the list. **Watch** plays it in the goggles
   with its OSD: pause, picture by picture, 5 s back and on, 1/4 to 4 times the speed. **Export MP4** and **Delete** are

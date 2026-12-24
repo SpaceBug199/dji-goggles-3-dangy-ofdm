@@ -49,6 +49,11 @@ int main(void) {
     CHECK(s.osd && s.hud_side == 3 && s.early && s.match && s.warnings == 1 && s.lost && s.aspect == 0 && s.rec_switch);
     CHECK(!s.testmode && !s.rx_log && !s.pair && !s.c2d && !s.direct && !s.panel_rows);
     CHECK(s.hold == 8);                                 /* On signal loss: Last picture 8 s */
+    CHECK(!s.manual_sync && !s.sync_offset);
+    s = with("manual_sync=1\nsync_offset=1\n");
+    CHECK(s.manual_sync && s.sync_offset);
+    s = with("manual_sync=0\nsync_offset=1\n");
+    CHECK(!s.manual_sync && s.sync_offset);
     CHECK(with("aspect=16:9 Fullscreen\n").aspect == 0);
     CHECK(with("aspect=Native (1:1)\n").aspect == 1);
     CHECK(with("aspect=Camera aspect ratio\n").aspect == 2);
