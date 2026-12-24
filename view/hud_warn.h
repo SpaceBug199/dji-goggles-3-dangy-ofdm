@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * hud_warn — warnings beside the reception HUD (setting "Warnings"), for the two things a pilot cannot see in time:
- *   WEAK SIGNAL          the picture is breaking up. (No signal at all: the HUD says so.)
+ *   WEAK SIGNAL          the picture is breaking up; on the N3 only when the signal is weak too. (No signal at all: the HUD says so.)
  *   SIGNAL LOST          no new picture for 0.3 s (WARN_LOST_US).
  *   SIGNAL LOST · 4 S    the same while the last picture is held (hold.h, setting "On signal loss"), with the seconds since
  *                        it; also with the warnings Off, as a picture that stands still must never pass for a live one.
@@ -67,6 +67,12 @@ static inline int conf_is(const char *path, const char *key, const char *value) 
  *     -17.9 dB 2 %,  -16.0 7 %,  -15.0 12 %,  -13.9 19 %,  -12.9 28 %,  -10.9 47 % */
 #define WARN_EVM10      (-150)
 #define WARN_EVM10_OK   (-160)
+/* Where the radio measures each antenna's signal (N3, n3_snr.h) WEAK SIGNAL also needs the best one to be weak: a strong
+ * signal can carry a noisy picture (two flights of 2026-12-24: 21 warnings, best antenna mostly 14 to 21 dB over the noise,
+ * all pictures there). Far away on foot the same error came mostly with 0 to 7 dB.
+ * Against the noise measured at that moment, so it does not depend on the transmitter's power or these goggles' gain. */
+#define WARN_SNR        8
+#define WARN_SNR_OK     10
 static inline int hud_link_bars(int evm10) { return evm10 < -180 ? 4 : evm10 < -160 ? 3 : evm10 < -140 ? 2 : 1; }
 
 #define WARN_MB_FULL    200         /* the recorder stops by itself before the last of it */
@@ -76,6 +82,7 @@ static inline int hud_link_bars(int evm10) { return evm10 < -180 ? 4 : evm10 < -
 typedef struct {
     int level;                      /* WARNINGS_* */
     int locked, evm10;              /* 0: no picture measured yet */
+    int snr_known, snr;             /* 1: the best antenna's signal over its noise, dB; 0: not measured, evm10 alone decides */
     int armed;                      /* 1 armed, 0 not, -1 the OSD does not say */
     int rec_switch;                 /* 1 on, 0 off, -1 there is none */
     int rec;                        /* 1 the recorder runs, 0 not, -1 not known */
@@ -87,11 +94,12 @@ typedef struct {
     int dji_wanted;                 /* the recording setting uses DJI's recorder (rec_mode_dji) */
     int ll_no_card;                 /* 1: the lossless recording asked for ended at once, no SD card (cells_rec_no_card) */
 } warn_in_t;
-typedef struct { int weak, n_weak, n_rec, dji_ran; unsigned gone; int n_back, batt; } warn_t;    /* all zero: nothing seen yet */
+typedef struct { int weak, n_weak, n_out, n_rec, dji_ran; unsigned gone; int n_back, batt; } warn_t;    /* all zero: nothing seen yet */
 
 /* Every warning that comes and goes is a pill that blinks in the top bar: each one stays a while once it is there */
 #define WARN_ROUNDS_WEAK 5          /* 1 s of it, and 2 s without */
 #define WARN_ROUNDS_OK   10
+#define WARN_ROUNDS_OUT  25          /* 5 s: WEAK SIGNAL that is on stays so long without a lock (only where snr_known) */
 #define WARN_ROUNDS_BACK 5          /* SIGNAL LOST: at once, and until the picture has come for 1 s again (a stray picture
                                      * now and then, as without a quad, is no signal) */
 #define WARN_ROUNDS_REC  20         /* 4 s: the recorder needs 1 to 2 s to start, the switch as long to arrive */
@@ -106,6 +114,14 @@ static inline unsigned warn_gone(warn_t *s, const warn_in_t *in, int lost_too) {
     return s->gone;
 }
 
+/* Is it weak now? was: the warning is on, so the limits to go out apply. Both must be bad: the picture's data (evm10) and,
+ * where it is measured, the signal over its noise. Only the first: the picture is noisy for another reason (the quad's
+ * video, reflections), and flying back would not help. Only the second: the picture is still fine. */
+static inline int warn_weak(const warn_in_t *in, int was) {
+    return (was ? in->evm10 >= WARN_EVM10_OK : in->evm10 > WARN_EVM10) &&
+           (!in->snr_known || in->snr < (was ? WARN_SNR_OK : WARN_SNR));
+}
+
 static inline unsigned warn_step(warn_t *s, const warn_in_t *in) {
     unsigned out = 0;
     const unsigned ll = in->ll_no_card ? WARN_NO_CARD : 0u;
@@ -115,8 +131,15 @@ static inline unsigned warn_step(warn_t *s, const warn_in_t *in) {
         return g | ll;
     }
     const unsigned gone = warn_gone(s, in, 1);
-    if (!in->locked || in->evm10 == 0) s->weak = s->n_weak = 0;
-    else if (s->weak ? in->evm10 < WARN_EVM10_OK : in->evm10 > WARN_EVM10) {
+    /* The lock goes for moments just before the picture does: the warning must not go out then (a walk of 2026-12-24). So
+     * where the signal is measured a warning that is on waits WARN_ROUNDS_OUT rounds for the lock; it never comes on without
+     * one. SIGNAL LOST takes its place at once. Elsewhere it goes out with the lock, as before. */
+    if (in->locked && in->evm10 != 0) s->n_out = 0;
+    if (!in->locked || in->evm10 == 0) {
+        s->n_weak = 0;
+        if (!in->snr_known || gone || s->n_out >= WARN_ROUNDS_OUT) s->weak = 0;
+        else if (s->weak) s->n_out++;
+    } else if (warn_weak(in, s->weak) != s->weak) {
         if (++s->n_weak >= (s->weak ? WARN_ROUNDS_OK : WARN_ROUNDS_WEAK)) { s->weak = !s->weak; s->n_weak = 0; }
     } else s->n_weak = 0;
     if (gone) out |= gone;

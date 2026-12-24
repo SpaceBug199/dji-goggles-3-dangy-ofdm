@@ -459,6 +459,7 @@ static int g_n3_show_lost = 1;   /* picture lost: show damaged ones (ofdm_dsp_se
 static uint32_t g_hud_ant_pwr[4];
 static int g_hud_ant_dbm[4];       /* each antenna's signal, for its own bars; 0: not sent */
 #if TG_TUNE_LAYOUT == 2
+static int g_hud_snr_best = -1;    /* the best antenna's signal over its own noise, dB, as the radio measures it now; -1: not measured */
 static int g_hud_ant_snr;          /* 1: those are N3_NOISE_DBM plus each antenna's signal-to-noise ratio */
 #endif
 static unsigned g_hud_ants;       /* several antennas at once, a bit each (DSP engine); 0: the one in g_hud_word */
@@ -675,6 +676,7 @@ static void hud_sample(hud_in_t *in) {
     for (int a = 0; a < 4; a++) in->ant_dbm[a] = __atomic_load_n(&g_hud_ant_dbm[a], __ATOMIC_RELAXED);
 #if TG_TUNE_LAYOUT == 2
     in->ant_snr = __atomic_load_n(&g_hud_ant_snr, __ATOMIC_RELAXED);
+    in->snr_best = __atomic_load_n(&g_hud_snr_best, __ATOMIC_RELAXED);
 #endif
     in->locked = locked;
     in->video = locked;
@@ -4300,6 +4302,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
         for (int a = 0; a < 4; a++) __atomic_store_n(&g_hud_ant_dbm[a], 0, __ATOMIC_RELAXED);    /* nothing of the stream before */
 #if TG_TUNE_LAYOUT == 2
         __atomic_store_n(&g_hud_ant_snr, 0, __ATOMIC_RELAXED);
+        __atomic_store_n(&g_hud_snr_best, -1, __ATOMIC_RELAXED);
 #endif
         if (armed.freq != freq_mhz) __atomic_store_n(&g_armed, -1, __ATOMIC_RELAXED);      /* another quad */
         hud_update_state(0u, gain_db, 2, 0, NULL, 0.0, ch_idx);
@@ -4544,6 +4547,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
 #endif
                     ofdm_dsp_status(fe, &st);
 #if TG_TUNE_LAYOUT == 2
+                    int best = -1;
                     for (int a = 0; a < 4; a++) {
                         if (lv_n[a]) {                  /* about half a second of averaging, in 150 ms steps */
                             const double x = lv_sum[a] / (double)lv_n[a];
@@ -4553,9 +4557,11 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                             lv_n[a] = 0u;
                         }
                         if (lv_seen[a]) lv_dbm[a] = N3_NOISE_DBM + lv_snr[a];
+                        if (lv_seen[a] && (int)lrint(lv_snr[a]) > best) best = (int)lrint(lv_snr[a]);
                         __atomic_store_n(&g_hud_ant_dbm[a], (int)lrint(lv_dbm[a]), __ATOMIC_RELAXED);
                     }
                     __atomic_store_n(&g_hud_ant_snr, 1, __ATOMIC_RELAXED);
+                    __atomic_store_n(&g_hud_snr_best, best, __ATOMIC_RELAXED);
 #endif
                     hud_update_state(hud_level, hud_gain, 2, st.locked, st.mode, st.evm_db, ch_idx);
                     if (st.locked && st.frames) {
