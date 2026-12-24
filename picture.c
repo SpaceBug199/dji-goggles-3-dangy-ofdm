@@ -3,7 +3,7 @@
  * picture.c — how the picture looks: brightness, contrast, saturation, gamma, warmth, and presets of them (view/look.h).
  *
  * Two screens of the same settings:
- *   the page "Picture" in the channel list, with a drawn sample of what they do, as no channel is open there;
+ *   the page "Picture" in the channel list, and "Picture and colours" in the mod's settings (--picture-page), with a drawn sample of what they do, as no channel is open there;
  *   the bar at the foot of the live picture (channels --picture): the joystick pushed right over the picture opens it
  *   (view/view.c), or the page's "Adjust over the live picture". A popup of core.display, as the Analog mod's quick
  *   bar: the picture goes on around it, and the buttons are the bar's while it is up.
@@ -160,10 +160,11 @@ static void draw_sample(tg_ui *ui, int x0, int y0, int w, int h, const look_t *l
         }
 }
 
-static void draw_page(tg_ui *ui, const pic_t *p, int sel) {
+static void draw_page(tg_ui *ui, const pic_t *p, int sel, int alone) {
     const int x = PAN_X + (CH_POPUP ? 40 : 60), w = CH_POPUP ? 720 : 940, rh = CH_POPUP ? 84 : 92, top = OY + BAR_H + 40;
     const int sx = x + w + 40, sw = PAN_X + PAN_W - sx - (CH_POPUP ? 40 : 60), sh = sw * 9 / 16;
-    page_frame(ui, "PICTURE", "UP/DOWN  choose     LEFT/RIGHT  change     BACK  channel list");
+    page_frame(ui, "PICTURE", alone ? "UP/DOWN  choose     LEFT/RIGHT  change     BACK  close" :
+               "UP/DOWN  choose     LEFT/RIGHT  change     BACK  channel list");
     for (int r = 0; r < ROWS; r++) {
         const int y = top + r * rh, on = r == sel, ty = y + (rh - 8 - tg_ui_line_height(ui, TG_FONT_STRONG)) / 2;
         const uint32_t c = on ? C_WHITE : C_GREY;
@@ -207,7 +208,7 @@ int picture_page(tg_ui *ui, const page_env_t *env) {
     pic_t p;
     int sel = 0, ret = PAGE_LIST;
     pic_load(&p, env);
-    draw_page(ui, &p, sel);
+    draw_page(ui, &p, sel, env->alone);
     for (;;) {
         const int k = tg_ui_key(ui, 1000);
         if (k == TG_UI_EXIT) { ret = PAGE_EXIT; break; }
@@ -219,7 +220,7 @@ int picture_page(tg_ui *ui, const page_env_t *env) {
         else if (k == TG_UI_OK && sel == R_LOOK) pic_step(&p, 0, 1);
         else if (k == TG_UI_OK && sel == R_RESET) pic_preset(&p, LOOK_NATURAL);
         else if (k == TG_UI_OK && sel == R_LIVE) { setenv(OFDM_OVER_ENV, "--picture", 1); ret = PAGE_WATCH; break; }
-        draw_page(ui, &p, sel);
+        draw_page(ui, &p, sel, env->alone);
     }
     pic_done(&p);
     return ret;

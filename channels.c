@@ -688,14 +688,26 @@ static int tp_step(const char *data_dir, const char *run_dir, int restart) {
 
 int main(int argc, char **argv) {
     const char *data_dir = getenv("TG_DATA_DIR");
-    const page_env_t env = { .data_dir = data_dir ? data_dir : "" };
+    /* "Picture and colours" on the mod's settings page: over a running picture the bar, else the page without the list */
+    const int picture_only = argc > 1 && !strcmp(argv[1], "--picture-page");
+    const page_env_t env = { .data_dir = data_dir ? data_dir : "", .alone = picture_only };
     /* a bar over the picture of a running viewer (view.c bar_open): nothing of the list, nor of the radio */
     if (argc > 1 && !strcmp(argv[1], "--picture")) return picture_bar(&env);
+    if (picture_only && viewer_runs()) {        /* the console that started this may still be closing: its popup first */
+        int r = 1;
+        for (int i = 0; i < 10 && (r = picture_bar(&env)) != 0; i++) usleep(200 * 1000);
+        return r;
+    }
     int straight = argc > 1 && !strcmp(argv[1], "--last");     /* the last channel, without the list */
     const int next_test = argc > 1 && !strcmp(argv[1], "--next-test"), restart_tests = argc > 1 && !strcmp(argv[1], "--restart-tests");
     char analog_dir[TGC_PATH_MAX];
     tgc_path(analog_dir, sizeof analog_dir, TG_PATH_ANALOG_DIR);
-    if (!switch_from_analog(analog_dir, !straight && !next_test && !restart_tests)) return 0;
+    if (picture_only) {                         /* colours are no reason to stop Analog; the N3's card does not need its plane */
+        if (!CH_POPUP && ofdm_analog_state(analog_dir) != 0) {
+            tell_user("Analog FPV is on", "Close it first, then open Picture and colours again.");
+            return 0;
+        }
+    } else if (!switch_from_analog(analog_dir, !straight && !next_test && !restart_tests)) return 0;
     const char *cfg_file = getenv("TG_CONFIG_FILE");
     char conf_path[256] = "", scan_path[256] = "";
     if (data_dir && data_dir[0]) {
@@ -735,6 +747,11 @@ int main(int argc, char **argv) {
     if (launch < 0) {
         if (!ui) return 1;
         tg_ui_key_sounds(ui);
+    }
+    if (picture_only) {
+        const int r = picture_page(ui, &env);
+        if (r != PAGE_WATCH) { tg_ui_close(ui); return 0; }
+        launch = last;                          /* none watched yet: the list, to choose one */
     }
     while (launch < 0) {
         draw(ui, &v, rows);

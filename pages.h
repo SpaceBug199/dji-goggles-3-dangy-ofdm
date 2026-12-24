@@ -65,6 +65,7 @@
 
 typedef struct {
     const char *data_dir;       /* the mod's, "" if there is none */
+    int alone;                  /* opened from the mod's settings: BACK closes it, there is no list behind */
 } page_env_t;
 
 enum {

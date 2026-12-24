@@ -7,7 +7,7 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 
 - **Picture look**: brightness, contrast, saturation, gamma and warmth, with the presets Natural, Vivid, Night and Sun.
   **Push the joystick right over the live picture** to adjust it while you see it, or open the new page **Picture** in
-  the channel list ([SETTINGS.md](docs/SETTINGS.md#picture-look)). Natural, the default, leaves the picture bit for bit
+  the channel list, or **Picture and colours** in the mod's settings ([SETTINGS.md](docs/SETTINGS.md#picture-look)). Natural, the default, leaves the picture bit for bit
   as it was. The OSD is not tinted. Lossless recordings stay as received; `cells2video.py` and `cells video` have
   `--look` and the single values. Tested on the computer, **not run on the goggles yet**.
 - While OpenOFDM shows its picture, joystick right is this bar's and no longer opens DJI's menu; OK still does (Goggles 3).

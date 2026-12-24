@@ -280,11 +280,19 @@
       "icon": "assets/icon.rgba"
     },
     {
+      "label": "Picture and colours",
+      "subtitle": "Brightness, contrast, saturation, gamma, warmth",
+      "run": "channels",
+      "args": ["--picture-page"],
+      "kind": "app",
+      "priority": 211
+    },
+    {
       "label": "What do these do?",
       "subtitle": "The main settings explained",
       "run": "explain",
       "kind": "app",
-      "priority": 211
+      "priority": 212
     }
   ],
   "home": {

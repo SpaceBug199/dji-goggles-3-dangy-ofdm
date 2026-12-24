@@ -53,7 +53,7 @@ setting that belongs to one engine only is shown with that engine. A hidden sett
 
 ## Picture look
 
-Two places to adjust it, and both change the same settings at once:
+Three places to adjust it, and all change the same settings at once:
 
 - **Over the live picture: push the joystick right.** A bar opens at the foot of the picture, which goes on above it.
   LEFT/RIGHT choose, UP/DOWN change, BACK closes; after 15 seconds without a key it closes by itself. While it is open
@@ -61,6 +61,8 @@ Two places to adjust it, and both change the same settings at once:
   joystick right too, stays on OK (on the Goggles N3 OK is Record).
 - **In the channel list: Picture**, below the bands. The same values with a drawn sample, as no channel is open there.
   *Adjust over the live picture* opens the channel watched last, and the bar with its first picture.
+- **In the settings: tinkerglass > Mods > OpenOFDM > Picture and colours**, in the first rows. The same page without the
+  list; while OpenOFDM shows its picture, the bar over it instead. On the Goggles 3 it needs Analog FPV closed.
 
 | | Range | Neutral | What it does |
 |---|---|---|---|
