@@ -74,7 +74,8 @@ static int side_of_band(int page) {
     return 0;
 }
 
-static int g_iq;                /* the IQ recorder's list */
+static int g_iq;                /* the list of the IQ recorder, or (g_iq_net) of the IQ stream */
+static int g_iq_net;
 
 static int ch_of_label(const char *l) {
     if (!l) return -1;
@@ -201,7 +202,7 @@ static void draw_cell(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH], i
 static void draw(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH]) {
     char s[96];
     snprintf(s, sizeof s, "%s  \xc2\xb7  Gain %d dB", strcmp(v->band, "wide") == 0 ? "Wide band" : strcmp(v->band, "narrow") == 0 ? "Narrow band, 540p60" : "Band automatic", v->gain);
-    kit_page(ui, g_iq ? "IQ recorder" : "OpenOFDM", s);
+    kit_page(ui, g_iq_net ? "IQ stream" : g_iq ? "IQ recorder" : "OpenOFDM", s);
 
     /* the side list: the band in view stays marked while the grid has the keys; a rule above the pages that are no band */
     for (int k = 0, y = K_TOP; k < g_side; k++, y += SIDE_H + SIDE_GAP) {
@@ -226,7 +227,7 @@ static void draw(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH]) {
     for (int c = 0; c < PAGE_COLS[v->page]; c++)
         for (int r = 0; r < 4; r++) draw_cell(ui, v, rows, c, r);
 
-    kit_keys(ui, v->scanning ? "BACK|Stop the scan" : v->focus ? g_iq ? "OK|Open the recorder|BACK|Menu" : "OK|Watch|BACK|Menu" : "OK|Select|BACK|Close");
+    kit_keys(ui, v->scanning ? "BACK|Stop the scan" : v->focus ? g_iq_net ? "OK|Stream this channel|BACK|Menu" : g_iq ? "OK|Open the recorder|BACK|Menu" : "OK|Watch|BACK|Menu" : "OK|Select|BACK|Close");
     tg_ui_present(ui);
 }
 
@@ -659,7 +660,9 @@ int main(int argc, char **argv) {
         return r;
     }
     g_iq = argc > 1 && !strcmp(argv[1], "--iq");               /* the list of the IQ recorder: OK opens its page, no picture */
-    if (g_iq && !TG_CAPS_WIDE) {
+    g_iq_net = argc > 1 && !strcmp(argv[1], "--iq-capture");   /* the IQ stream's: OK sends the samples to a phone or computer */
+    if (g_iq_net) g_iq = 1;
+    if (g_iq && !g_iq_net && !TG_CAPS_WIDE) {
         tell_user("The IQ recorder needs the Goggles 3", "These goggles cannot record the radio's samples yet.");
         return 0;
     }
@@ -777,6 +780,6 @@ int main(int argc, char **argv) {
     snprintf(osd_s, sizeof osd_s, "%d", osd);
 
     char bin[256];
-    execl(ofdm_view_bin(bin, sizeof bin), "open_ofdm_view", "-f", freq_s, "--band", band, "--gain", gain_s, "--osd", osd_s, g_iq ? "--iq" : (char *)NULL, (char *)NULL);
+    execl(ofdm_view_bin(bin, sizeof bin), "open_ofdm_view", "-f", freq_s, "--band", band, "--gain", gain_s, "--osd", osd_s, g_iq_net ? "--iq-capture" : g_iq ? "--iq" : (char *)NULL, (char *)NULL);
     return 1;
 }

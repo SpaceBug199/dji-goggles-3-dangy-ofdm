@@ -244,6 +244,14 @@
       "help": "WEAK SIGNAL, SIGNAL LOST, goggles battery; Recording too: NO REC, SD card missing or full.",
       "when": { "ui_mode": "Advanced" }
     },
+    "iq_live": {
+      "type": "bool",
+      "label": "Stream IQ while watching",
+      "default": false,
+      "live": false,
+      "help": "Samples and logs over USB-C to a phone or PC. Uses E3T.",
+      "when": { "ui_mode": "Advanced" }
+    },
     "scan_open": {
       "type": "bool",
       "label": "Open what the scan finds",
@@ -309,6 +317,14 @@
       "args": ["--iq"],
       "kind": "app",
       "priority": 214
+    },
+    {
+      "label": "IQ stream",
+      "subtitle": "Advanced: raw radio samples and logs over USB-C",
+      "run": "channels",
+      "args": ["--iq-capture"],
+      "kind": "app",
+      "priority": 215
     }
   ],
   "home": {

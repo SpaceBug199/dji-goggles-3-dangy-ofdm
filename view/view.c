@@ -100,10 +100,12 @@
 #include "scan_pick.h"
 #include "dsp_watch.h"
 #include "hold.h"
+#include "iq_capture.h"
 #include "../hook/dsp_offload.h"
 
 static volatile int g_stop = 0;
 static volatile int g_to_analog = 0;                     /* Analog wants the radio (analog_round): it is left to it, not put back to stock */
+static int g_iq_live = 0, g_iq_port = TGIQ_DEFAULT_PORT;   /* video + IQ (settings iq_live, iq_port) */
 static volatile int g_ch_delta = 0;
 static int g_iq_mode;                                    /* --iq: the IQ recorder's page (iq_rec_live), whatever engine is set */
 static volatile int g_iq_press;                          /* OK there: start or stop */
@@ -287,6 +289,8 @@ static int radio_give_back(void) {
     fprintf(stderr, "open_ofdm: restoring stock O4 radio firmware\n");
     return radio_stock(1);
 }
+void viewer_analog_round(void) { analog_round(); }          /* the IQ stream's page (iq_capture.c) */
+int viewer_radio_back(void) { return radio_give_back(); }
 static const char *off_text(void) { return g_to_analog ? "Analog has the radio" : "Stock O4 restored"; }
 
 static void *cam_fn(void *arg) {
@@ -2680,6 +2684,11 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
         snprintf(logp, sizeof logp, "%s/%s", run_dir, TG_OPEN_OFDM_LOG_FILE);
         if (freopen(logp, "a", stderr)) setvbuf(stderr, NULL, _IOLBF, 0);
     }
+    if (g_iq_live) {           /* video + IQ: the log and the raw frames to a client, from here on */
+        iq_log_tee_start();
+        if (iq_tap_start(freq_mhz, gain_db, g_iq_port, &g_stop) == 0)
+            fprintf(stderr, "open_ofdm: video + IQ on: the decoded raw IQ also goes to a connected phone or PC\n");
+    }
     sd_log_tee();
     test_read();
     {
@@ -3506,6 +3515,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
                 }
             }
             uint64_t now = now_us();
+            if (g_iq_live) iq_tap_frame(f->u.bytes, (uint32_t)(sizeof(struct iqp_frame_hdr) + plen), lctx.freq_mhz, cur_gain);
             if (dump && (dump_bytes > 0u ||
                          (now - lctx.tuned_us >= 800000u && f->u.h.peak >= 200u && f->u.h.peak <= 1350u) ||
                          (now - lctx.tuned_us >= 1500000u && f->u.h.peak >= 150u))) {
@@ -5050,12 +5060,13 @@ int main(int argc, char **argv) {
     s2_radio_get_opts(&s2_opts);
     int use_l1c_lite = 0; /* WIP opt-in: standalone l1c_ofdm.bin instead of stock l1c.img + cp_ofdm.bin */
     const char *replay_path = NULL, *ppm_path = NULL, *best_ppm = NULL, *worst_ppm = NULL;
-    int bench_nv12 = 0, do_qa = 0, do_video0 = 0, save_at = 0;
+    int bench_nv12 = 0, do_qa = 0, do_video0 = 0, save_at = 0, iq_capture = 0;
     uint32_t replay_rate = 40000000u;
     double offset_hz = 0.0;
 
     for (int i = 1; i < argc; i++) {
-        if ((strcmp(argv[i], "-f") == 0 || strcmp(argv[i], "--freq") == 0) && i + 1 < argc) freq_mhz = atoi(argv[++i]);
+        if (strcmp(argv[i], "--iq-capture") == 0 || (i == 1 && strcmp(argv[i], "iq-capture") == 0)) iq_capture = 1;
+        else if ((strcmp(argv[i], "-f") == 0 || strcmp(argv[i], "--freq") == 0) && i + 1 < argc) freq_mhz = atoi(argv[++i]);
         else if (strcmp(argv[i], "--band") == 0 && i + 1 < argc) {
             const char *b = argv[++i];
             band_sel = (strcmp(b, "wide") == 0) ? OFDM_BAND_WIDE : (strcmp(b, "narrow") == 0) ? OFDM_BAND_NARROW : -1;
@@ -5118,6 +5129,10 @@ int main(int argc, char **argv) {
     }
     ofdm_settings_t set;
     ofdm_settings_read(TG_PATH_CONFIG "/" OFDM_SETTINGS_FILE, &set);
+    iq_capture_net(set.iq_net);
+    if (iq_capture) return run_iq_capture(freq_mhz, band_sel, gain_db, hook_path, &set, &g_stop);
+    g_iq_live = set.iq_live && !g_iq_mode && !set.iq_rec;      /* the recorder needs the time for its card */
+    g_iq_port = set.iq_port;
 #if TG_TUNE_LAYOUT == 2
     const int s2_key = n3_s2_test_keys();
     if (g_n3_steadier >= 0) {

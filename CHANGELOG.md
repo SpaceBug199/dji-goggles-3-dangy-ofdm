@@ -29,6 +29,14 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 - Bench-tested by earlynerd on a Goggles 3 in the upstream project. This merged version has not run on any goggles yet.
 - The receiver's front end is described in [SPARROW2_RXDFE.md](docs/SPARROW2_RXDFE.md).
 
+### IQ stream (Spacebug, #13)
+
+- **IQ stream** in the menu and **Stream IQ while watching** (Advanced, off by default): raw samples, telemetry and logs
+  over USB-C to a phone or computer, with an app that speaks the TGIQ protocol ([TESTING.md](docs/TESTING.md#iq-stream)).
+- Over Wi-Fi only with `iq_net=1` in `dev.conf`, since the stream has no password. Format and fast gain are `dev.conf`
+  keys too: the goggles take no larger `mod.json`.
+- It leaves the radio to Analog as the viewer does. An earlier version ran on a Goggles 3; this merged one has not yet.
+
 ### Tools and tests (basil2fxs, #8)
 
 - `tools/check_bins.py` rebuilds the shipped `.bin` files and compares them; fuzz targets in `test/fuzz/`; two cases of

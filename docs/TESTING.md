@@ -85,6 +85,16 @@ goggles (HDZero with its DVR). Goggles 3 only.
   Recordings of 28 s and 15 s went to the card at 58 to 62 MB/s: longest write 147 ms, at most 17 of the 48 MB queued,
   no frame missing in the files. Not yet: one of a flying quad, and `demod-batch` on a recording from the goggles.
 
+## IQ stream
+
+Raw samples, telemetry and logs live to a phone or a computer (TGIQ protocol, [`view/iq_capture.h`](../view/iq_capture.h)),
+with an app that speaks it. The client can also fetch the log files of the power-on session.
+
+- **OpenOFDM → IQ stream**, pick the channel: no picture; the app can change channel, gain and format.
+- **Stream IQ while watching** (settings, Advanced, off by default): the picture stays, the engine is E3T, the app cannot retune.
+- It goes over USB-C. For Wi-Fi set `iq_net=1` in `dev.conf`, only in a network you trust: there is no password.
+- The logs can hold more than radio data (the goggles' system log, device details): look at them before you pass them on.
+
 ## What to send
 
 - The recordings of both goggles and the clips, named by setup (`A`, `B`, `C`)
