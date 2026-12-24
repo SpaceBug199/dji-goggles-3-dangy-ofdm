@@ -45,7 +45,11 @@ of points on the axes, which the symbol kinds use. For this AP, whose error is n
 `BAD_SYM` is 0.065 and 0.115 while the sequences are known, and a picture begun on the sequences is not dropped for noise
 alone, as his `view/ofdm_frontend.c` of `e607670`; *Keep pictures* (`fly_keep`, `BAD_KEEP`) still comes first.
 
-`S2_AP_LEVEL` (target `n3level`, `../assets/ap_ofdm4*_lv.bin`) is each AP image the Goggles N3 can pick plus each antenna's average input power (DC removed) and gain in the symbol packet's `reserved` word, for the N3's HUD. The N3 loads these by default (`test.txt` `s2_level = 0`: without). Not yet run.
+`S2_AP_LEVEL` (target `n3level`, `../assets/ap_ofdm4*_lv.bin`) is each AP image the Goggles N3 can pick plus each antenna's average input power (DC removed) and gain in the symbol packet's `reserved` word, for the N3's HUD. The N3 loads these by default (`test.txt` `s2_level = 0`: without).
+
+`S2_AP_RELOCK` (the same images only) is ours: `hook/s2/s2_relock.h` finds a weak signal again after a loss. Host flag
+`S2_DEMOD_NO_RELOCK` (`test.txt` `relock = 0`) turns it off. The Goggles 3's images do not have it and do not change.
+Run on an N3 since 2026-12-24, see [BUILD-N3.md](../docs/BUILD-N3.md#weak-signal-and-picture-loss).
 
 The N3 gets these images with the rest of this directory's changes (earlynerd's ab09849, e4f47d2 and 71618ce, see
 *The receiver's DC in the middle of the hole* below), built from the same source with `-DS2_AP_LEVEL=1`; its own L1C (`../ant4u/hook/l1c/rfic.c`, N3 build
@@ -139,8 +143,9 @@ that the CP mostly publishes every 2nd bank anyway (147 us a build, a bank is 15
 longer; with this image it stays every 2nd. It uses the first 64 KiB of the DSP memory above (`0x5c000` to `0x6bfff`).
 In the radio chip's own sources simulated on real.bin (14 to 22 dB, 0 to 300 Hz, three channels): at 200 Hz 48 to 52 % of
 the cells wrong that *Faster* gets wrong, with the correction; standing still the same. The setting is **Steadier (short)**,
-with or without *corrected* (off by default). In QEMU the CP needed some 53,000 instructions a bank (before the port of e607670).
-Only simulated, never run on the radio.
+with or without *corrected* (off by default on the Goggles 3; without *corrected* the default on the N3). In QEMU the CP needed
+some 53,000 instructions a bank (before the port of e607670). Without *corrected* run on an N3 for about 28 minutes on
+2026-12-24, no overruns; its gain was only simulated.
 
 ### Correct after combining
 

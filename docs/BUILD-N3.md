@@ -89,9 +89,10 @@ a line. The log line `open_ofdm: tests: ...` shows what was read. Without the fi
 | `s2_dsp` | 0 | 1 to 10: the same, and start the DSP |
 | `s2_iq` | 0 | 1: one round with the receivers on, per-antenna levels into the log |
 | `s2_live` | menu | without it the menu's **Engine** decides (default DSP). 0: E3T. 1: the 4-antenna DSP engine. The keys above, down to `s2_iq`, act with E3T only |
+| `steadier` | 2 | With the DSP engine: the symbols wait for the weights made from them, 2: 0.31 ms, 1: 0.47 ms, 0: not at all, as the Goggles 3 by default (*Faster*). Simulated with reflections, signal lost to old weights: at 10 m/s 2.5 dB with 0, 1.1 with 2, 0.9 with 1; walking 0.4 and 0.3. 2 ran for about 28 minutes on the goggles without overruns (2026-12-24); no comparison in flight. *Glitch cleanup* `Hide (cells)` needs 0 or 1 |
 | `s2_plain` | 0 | 1, with the DSP engine: the plain radio images instead of the weights that follow |
 | `s2_level` | 1 | with the DSP engine: the radio images that send each antenna's level (its average power, DC removed), shown in the HUD (not calibrated). With four antennas each icon's bars are that antenna's own signal compared with its partner's at that moment, `R0` with `R1` (the middle patches) and `A2` with `A3` (the outer ones): 4 within 5 dB of it or stronger, 3 within 10, 2 within 16, 1 within 24. So all four can be full on a weak link, and two failed antennas of one kind would not show and `ALL` is the link's quality. The log's `A0`..`A3` are the HUD's `R1`, `R0`, `A3`, `A2`. 0: the images without it, as on the Goggles 3: the HUD shows `-- dB` and the same bars on every antenna. With `rx_log` there is no level |
-| `fly_keep` | 1 | with the DSP engine, weak-signal handling (partly ported from earlynerd `ab09849`): a weak picture is shown, broken parts and all, rather than dropped and the last one held (dropped only for noise or, while the picture's place is known, symbols worse than -4 dB, else -7 dB); pictures go on being begun on schedule for about 3 s without a header; "picture lost" comes after 3.5 s. 0: as on the Goggles 3. Not tested on the goggles |
+| `fly_keep` | 1 | with the DSP engine, weak-signal handling (partly ported from earlynerd `ab09849`): a weak picture is shown, broken parts and all, rather than dropped and the last one held (dropped only for noise or, while the picture's place is known, symbols worse than -4 dB, else -7 dB); pictures go on being begun on schedule for about 3 s without a header; "picture lost" comes after 3.5 s. 0: as on the Goggles 3 |
 | `lo_offset` | 0 | kHz, -500..500: would move the receiver's own noise spike deeper into the unused middle of the signal (-92 is what earlynerd and the Goggles 3 use). Not applied on the N3 yet: its LO stays on the channel. The N3's L1C and all 4-antenna AP images take a signed offset. Not tested on the goggles |
 | `rf_pins` | `1` | The 31 pads from `0x400050d0` are routed to the radio's GPIO, as DJI's firmware has them, so the receive amplifier enables and antenna switches reach the front end. `0`: left as our firmware finds them. The log tells the routing and pin outputs (`pin words`, `pin output`). On an N3 at one weak spot (2026-12-23, one run with it, two without): about 10 dB more signal, EVM -16 dB instead of -3 to -8, and no dropped pictures instead of over 1500 |
 | `adc_dji` | 0 | 1: ADC lane register `0x10` = 2, as DJI's firmware holds it while receiving (ours: 0). What it does is not known. The log tells the four lanes' registers (`ADC lane`). Not tested on the goggles |
@@ -111,6 +112,39 @@ Example N3 override to disable the default DSP front end:
 ```
 dsp_live=0
 ```
+
+### Weak signal and picture loss
+
+What the N3 does with the DSP engine, in order. While pictures come normally, only step 1 can act, and it only shows a warning.
+
+1. **The signal gets weak: WEAK SIGNAL.** Both must be so for 1 s: the picture data's error is above -15 dB, and the best antenna
+   is less than 8 dB above its own noise. The radio measures that ratio all the time, so no dBm value, transmitter power or
+   calibration goes into it. A noisy picture on a strong signal gives no warning. It goes out after 2 s at 10 dB or more, or
+   with the error below -16 dB. A lock that goes for moments does not end it; 5 s without a lock, or SIGNAL LOST, does.
+   Code: `warn_weak` and `warn_step` in `view/hud_warn.h`.
+2. **No new picture for 0.3 s: SIGNAL LOST, and damaged pictures are shown.** Normally a picture with too many bad symbols is
+   dropped. Now it is shown, since a damaged live picture says more than a frozen one. Only one that is more than 7/8 noise is
+   left out. Code: `ofdm_dsp_set_lost` in `view/ofdm_rx_dsp.c`. Off: `show_lost = 0`, or `fly_keep = 0`.
+3. **At the same time the radio looks for the signal in the background.** The usual search looks at 0.6 ms and needs about 3 dB
+   on one antenna, though the receiver can hold a signal down to about -2 dB. The second search adds up about 0.1 s, so
+   it finds such a weak signal too. The receiver goes on with the timing it has until another place is found; if the search
+   finds the same place, it holds on. The carriers' shift from before the loss is remembered, as a few weak symbols are
+   not enough to find it out again. It runs only without good symbols for 10 ms, or when the guard intervals do not agree and
+   the data is mostly wrong. Code: `ant4/hook/s2/s2_relock.h`. Off: `relock = 0`.
+4. **Back to normal** after three pictures in a row that pass the usual rules.
+5. **Still nothing after 3.5 s:** the picture-lost message (1.5 s on the Goggles 3).
+
+In the log: `hud: warnings 0x01` is WEAK SIGNAL (with the error and the best antenna's ratio); `picture back, ms after the last
+one: ...` gives the times of a recovery (0: did not happen) and how many damaged pictures were shown; `search for a weak
+signal: N places found, gone there N, already there N` comes when the channel is closed.
+
+Limits: a transmitter that is switched off or fails at once cannot be warned of beforehand. With no signal at all, chance hits in
+the noise still begin some pictures, which can delay step 5. None of this makes the weakest signal that can be received any
+weaker; it shortens the time without a picture.
+
+Tested: steps 2 and 3 on a PC (`test/dsp_symbols_test.c`, `test/s2_relock_test.c` with a made-up signal, without the gain control)
+and on one N3 (2026-12-24). Step 1 in `test/hud_warn_test.c` and with the logs of two flights and two walks played through it,
+not on the goggles yet.
 
 ### The log
 

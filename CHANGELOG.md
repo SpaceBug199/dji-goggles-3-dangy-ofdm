@@ -50,6 +50,31 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   Used on the goggles: 28 s and 15 s to the SD card without a lost sample, nothing on the air yet. `tools/iq2cs16.py`
   resamples to 27 MS/s for `demod-batch` ([TESTING.md](docs/TESTING.md#iq-recorder)).
 
+### Goggles N3: weak signal and picture loss
+
+- **Goggles N3, picture lost: a damaged picture instead of a frozen one.** Once no new picture has come for 0.3 s, damaged
+  ones are shown too, until three in a row are good enough again; a picture of which more than 7/8 is noise is still left
+  out. Normal reception does not change. The log says how long the way back took (`picture back, ms after the last one`).
+  `test.txt` `show_lost = 0`: as before. Used on the goggles in walks and flights of 2026-12-24. Known limit: with the
+  transmitter off, chance hits in the noise still begin some pictures, which can delay the picture-lost message.
+- **Goggles N3, picture lost: a weak signal is found again.** The radio's search needed about 3 dB on one antenna, while the
+  receiver holds down to about -2 dB, so a signal in between was held but never found again after a loss. Now the radio
+  also searches over about 0.1 s in the background, only while the signal is lost; it keeps its present timing until a
+  better one is found, and remembers the carriers' shift. `test.txt` `relock = 0`: as before. On a PC with a made-up signal,
+  back after: 212 to 15 ms at 3.5 dB, never within 3 s to 73 ms at 0.5 dB (`test/s2_relock_test.c`). On the goggles (a walk
+  of 2026-12-24): 10 of 12 relocks came from it, longest time without a picture 0.33 s; no like-for-like run without it. It
+  does not make the weakest signal that can be received any weaker.
+- **Goggles N3, WEAK SIGNAL only when the signal is weak.** It went by the picture's error alone and came on a strong signal
+  with all pictures there, 21 times in two flights. Now the best antenna must also be less than 8 dB above the noise measured
+  at that moment (off again at 10 dB), not a fixed dBm. And it no longer goes out when the lock goes for a moment, just
+  before the picture is lost: it stays up to 5 s without a lock, or until SIGNAL LOST. In the logs of those flights played
+  through the new rule: about 370 s of warnings become 3 s; in two walks out of range it still comes about 4 s before the
+  first lost pictures. Not tried on the goggles yet. The Goggles 3 and the E3T engine warn as before.
+- **Goggles N3, another default:** antenna weights *Steadier (short)* instead of *Faster*: the symbols wait 0.31 ms for the
+  weights made from them. Simulated at 10 m/s with reflections, 1.1 dB is lost to old weights instead of 2.5 dB. It ran for
+  about 28 minutes on the goggles without overruns; whether the picture is better was not measured. `test.txt`
+  `steadier = 0`: as before. The Goggles 3 keeps *Faster*.
+
 ## [v0.2.3] – earlynerd's LNA fix, Goggles N3 (extremely experimental)
 
 > **Goggles N3 support is extremely experimental:** test-flown, but glitchy at times, and this exact build has not
