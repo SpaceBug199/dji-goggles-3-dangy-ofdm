@@ -112,6 +112,14 @@ Makes an HDZero BMP of an OSD font made for Walksnail (Avatar) or msp-osd (DJI g
 with Walksnail fonts for Betaflight, ArduPilot and INAV: both pages land where HDZero's INAV font has the same symbols.
 Fonts with a filled background ("no transparency") are converted, but the goggles refuse them: every character would be a box.
 
+## `check_bins.py`: are the shipped binaries what the sources build?
+
+```bash
+python3 tools/check_bins.py          # needs the Android NDK (ANDROID_NDK_HOME)
+```
+
+Builds every `.bin` that `mod.json` ships from `assets/` again, with the builders in `dsp/`, `ant4/`, `ant4u/` and `hook/`, and compares it with the shipped file byte for byte. It writes nothing into the repository. Exit 0 when all were rebuilt; else it lists the ones that were not.
+
 ## Tests
 
 `../test/cells_test.c` and `../test/record_cells_test.c` check the lossless recorder and its buttons without goggles.
