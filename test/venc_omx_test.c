@@ -13,7 +13,7 @@ static int fails;
 const venc_hal_t *venc_hal(int ienc, const char **why) { (void)ienc; *why = "none here"; return NULL; }
 
 enum { W = 176, H = 90, STRIDE = 1024, SLICE = 96 };
-enum { GOOD, PIECES, NO_FLAGS, NO_INIT, NO_HANDLE, SMALL, NO_SIZE, NO_IDLE, NO_BUFFER, OTHER_APP, SILENT, ERROR, LOSES, BADS };
+enum { GOOD, PIECES, EXTRA, NO_FLAGS, NO_INIT, NO_HANDLE, SMALL, NO_SIZE, NO_IDLE, NO_BUFFER, OTHER_APP, SILENT, ERROR, LOSES, BADS };
 static struct {
     int bad, inits, handles, state, asked, bufs, wrong;
     omx_comp_t c;
@@ -48,6 +48,12 @@ static int give(const uint8_t *p, size_t n, uint32_t flags) {
     if (!o) return -1;
     if (n > o->room) { M.wrong++; n = o->room; }
     memcpy(o->data, p, n);
+    if (flags & OMX_FLAG_EXTRA) {                              /* the sets behind the picture, after another kind of extra data */
+        uint8_t sets[256], *at = o->data + ((n + 3) & ~(size_t)3);
+        const uint32_t k = (uint32_t)h264_sets(sets, W, H), other[6] = { 24, 1, 1, 0x7f000002u, 4, 0x07010000u };
+        const uint32_t x[5] = { (20 + k + 3) & ~3u, 1, 1, 0x7f000001u, k }, end[5] = { 20, 1, 1, 0, 0 };
+        memcpy(at, other, 24); memcpy(at + 24, x, 20); memcpy(at + 44, sets, k); memcpy(at + 24 + x[0], end, 20);
+    }
     o->filled = (uint32_t)n; o->offset = 0; o->flags = M.bad == NO_FLAGS ? flags & (OMX_FLAG_EOS | OMX_FLAG_CONFIG) : flags;
     M.calls.filled(&M.c, M.app, o);
     return 0;
@@ -64,7 +70,7 @@ static void *work(void *a) {
         }
         if (M.bad == SILENT) continue;                         /* keeps it for ever */
         if (M.bad == ERROR && M.seen == 3) { M.calls.event(&M.c, M.app, OMX_EV_ERROR, 0x80001009u, 0, NULL); continue; }
-        if (!M.sets++) { const size_t n = h264_sets(u, W, H); if (give(u, n, OMX_FLAG_CONFIG | OMX_FLAG_ENDOFFRAME)) break; }
+        if (!M.sets++ && M.bad != EXTRA) { const size_t n = h264_sets(u, W, H); if (give(u, n, OMX_FLAG_CONFIG | OMX_FLAG_ENDOFFRAME)) break; }
         if (b->filled != STRIDE * SLICE * 3 / 2) M.wrong++;
         M.sum[M.seen & 63] = sum_of(b->data, b->data + STRIDE * SLICE, STRIDE);
         const size_t n = h264_whole(u, b->data, b->data + STRIDE * SLICE, STRIDE, W, H, M.idr++);
@@ -72,7 +78,7 @@ static void *work(void *a) {
         M.calls.emptied(&M.c, M.app, b);
         if (M.bad == LOSES && M.seen == 5) continue;
         if (M.bad == PIECES) { if (give(u, n / 3, 0) || give(u + n / 3, n - n / 3, OMX_FLAG_ENDOFFRAME)) break; }
-        else if (give(u, n, OMX_FLAG_ENDOFFRAME | OMX_FLAG_SYNC)) break;
+        else if (give(u, n, OMX_FLAG_ENDOFFRAME | OMX_FLAG_SYNC | (M.bad == EXTRA && M.seen == 1 ? OMX_FLAG_EXTRA : 0))) break;
     }
     free(u);
     return NULL;

@@ -5,7 +5,9 @@
 #define OFDM_CONVERT_GUARD_H
 #include <stdint.h>
 
+#ifndef GUARD_FREE
 #define GUARD_FREE   (300ull << 20)     /* bytes left on the card, as the recorders leave (cells_rec.c) */
+#endif
 #define GUARD_BEGIN  20                 /* percent of the battery to begin with */
 #define GUARD_END    10                 /* and to stop at */
 #define GUARD_HOT    80                 /* degrees C of the hottest sensor: wait */

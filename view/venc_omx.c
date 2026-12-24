@@ -1,10 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* H.264 through the goggles' encoder (VC8000E) by DJI's OpenMAX IL core, in this process: the standard interface only.
  *
- * NOT YET RUN ON ANY GOGGLES. What it rests on: on the N3 the core lists this component, and its JPEG sibling was run the
- * same way from the USB shell (docs/N3-DEBUG-ACCESS.md). Open: whether it can be had beside DJI's media server, on the
- * Goggles 3 at all, and from the mod's SELinux domain. tools/goggles/venc_probe tells; docs/CONVERT.md. Whatever a
- * component answers that does not fit the standard's structures ends the attempt before a picture goes in. */
+ * Goggles 3: runs beside DJI's media server, tried with tools/venc_probe from the USB shell (2026-12-24); not yet out of
+ * the mod itself. N3: not tried; its core lists this component, and the JPEG sibling was run the same way from the USB
+ * shell (docs/N3-DEBUG-ACCESS.md, docs/CONVERT.md). Whatever a component answers that does not fit the standard's structures ends the attempt before a picture goes in. */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
@@ -233,6 +232,21 @@ static int begin(void **e, const venc_cfg_t *c, const char **why) {
     return 0;
 }
 
+/* DJI's component does not put the SPS and PPS into the stream: they come behind the first picture as extra data, a chain of
+ * size, version, port, type, bytes and the bytes themselves, at a multiple of 4 (Goggles 3, 2026-12-24). NULL: none there */
+static const uint8_t *extra_head(const omx_buf_t *b, size_t *n) {
+    size_t at = ((size_t)b->offset + b->filled + 3u) & ~(size_t)3;
+    while (at + 20 <= b->room) {
+        uint32_t x[5];
+        memcpy(x, b->data + at, sizeof x);
+        if (x[0] < 20 || x[0] > b->room - at || x[4] > x[0] - 20 || !x[3]) return NULL;       /* type 0 ends it */
+        const uint8_t *p = b->data + at + 20;
+        if (x[4] > 5 && !p[0] && !p[1] && !p[2] && p[3] == 1 && (p[4] & 31) == 7) { *n = x[4]; return p; }
+        at += ((size_t)x[0] + 3u) & ~(size_t)3;
+    }
+    return NULL;
+}
+
 /* One full buffer of the component's to the file; b is ours alone meanwhile */
 static int take(omx_t *t, omx_buf_t *b, const char **why) {
     const uint8_t *p = b->data + b->offset;
@@ -240,6 +254,9 @@ static int take(omx_t *t, omx_buf_t *b, const char **why) {
     if ((uint64_t)b->offset + b->filled > b->room) FAIL("the H.264 encoder gave more than it has room for");
     if (b->flags & OMX_FLAG_EOS) t->eos = 1;
     if (t->given <= 2) TALK("out: %zu bytes, flags 0x%x, at %lld us", n, b->flags, (long long)b->t_us);
+    size_t head_n = 0;
+    const uint8_t *head = b->flags & OMX_FLAG_EXTRA ? extra_head(b, &head_n) : NULL;
+    if (head && t->c.out(t->c.user, head, head_n) < 0) FAIL("the file");
     if (b->flags & OMX_FLAG_ENDOFFRAME) t->marks_end = 1;
     if (n && (t->acc_n || (t->marks_end && !(b->flags & (OMX_FLAG_ENDOFFRAME | OMX_FLAG_CONFIG))))) {     /* a piece */
         if (t->acc_n + n > t->acc_room) {

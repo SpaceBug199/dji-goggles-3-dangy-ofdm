@@ -3,8 +3,8 @@
  * convert.c — a lossless recording to a video, on the goggles: the recordings on the card, the last one first; OK converts
  * one ("open_ofdm_view convert", view/convert_run.h, does the work), BACK stops it. A card over DJI's menu on both goggles.
  *
- * Not offered before the video encoder was seen working on goggles: only with convert= in data/open_ofdm/dev.conf
- * (docs/CONVERT.md) is it in the channel list. --from-channels: BACK goes back there.
+ * In the channel list on the Goggles 3; on the N3, where the video encoder was not tried yet, only with convert= in
+ * data/open_ofdm/dev.conf (docs/CONVERT.md). --from-channels: BACK goes back there.
  */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE

@@ -32,10 +32,10 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   keep all of it.
 - The characters of a font are made ready by a thread of their own, no longer by the picture's.
 
-- **Lossless recordings to a video on the goggles** (development, never run on goggles, not in the menu): with
-  `convert=1` in `dev.conf` the channel list has *Convert*, the last recording first, with progress and stop. It uses the
-  goggles' H.264 encoder for an MP4 if that can be had, else it makes a Motion JPEG `.mov`. The recording stays.
-  `tools/venc_probe` finds out whether the encoder can be had ([CONVERT.md](docs/CONVERT.md)).
+- **Lossless recordings to a video on the goggles** (Goggles 3): **Convert** in the channel list, the last recording
+  first, with progress and stop. It makes an MP4 with the goggles' own H.264 encoder, or a Motion JPEG `.mov` if that
+  cannot be had, and draws the OSD in as the OSD page sets it. The recording stays. The encoder was tried on the goggles
+  with test pictures, about real time; a real recording not yet ([CONVERT.md](docs/CONVERT.md)).
 - `tools/cells.c` and the goggles share one reader of `.cells` files; the tool's videos are the same as before.
 
 - **IQ recorder** in the menu (Goggles 3): pick a channel, then OK or Record starts and stops a recording, as often as

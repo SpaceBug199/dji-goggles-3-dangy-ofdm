@@ -65,10 +65,10 @@ static const side_t SIDE[] = {
     { "Lowband",  2, NULL },
     { "Picture",  0, picture_page },
     { "OSD",      0, osd_page },
-    { "Convert",  0, convert_open },            /* the last one: only with convert= in dev.conf (docs/CONVERT.md) */
+    { "Convert",  0, convert_open },            /* the last one: on the N3 only with convert= in dev.conf (docs/CONVERT.md) */
 };
 #define NSIDE ((int)(sizeof SIDE / sizeof SIDE[0]))
-static int g_side = NSIDE - 1;              /* how many of them are shown */
+static int g_side = TG_CAPS_WIDE ? NSIDE : NSIDE - 1;      /* how many of them are shown */
 static int side_of_band(int page) {
     for (int k = 0; k < NSIDE; k++) if (SIDE[k].band == page + 1) return k;
     return 0;
@@ -746,7 +746,7 @@ int main(int argc, char **argv) {
         char dev_p[300], dev_t[2048], g[16];
         snprintf(dev_p, sizeof dev_p, "%s/%s", data_dir && data_dir[0] ? data_dir : "/tmp", OFDM_DEV_FILE);
         if (tgc_read(dev_p, dev_t, sizeof dev_t) >= 0 && ofdm_conf_value(dev_t, "gain", g, sizeof g)) gain = atoi(g);
-        if (tgc_read(dev_p, dev_t, sizeof dev_t) >= 0 && ofdm_conf_value(dev_t, "convert", g, sizeof g) && g[0] && strcmp(g, "0")) g_side = NSIDE;
+        if (tgc_read(dev_p, dev_t, sizeof dev_t) >= 0 && ofdm_conf_value(dev_t, "convert", g, sizeof g) && g[0]) g_side = strcmp(g, "0") ? NSIDE : NSIDE - 1;
     }
     view_t v = { .saved_freq = conf_path[0] ? read_saved_freq(conf_path) : TG_OPEN_OFDM_DEFAULT_FREQ,
                  .gain = gain, .band = band, .total = NUM_CH, .open_found = open_found };

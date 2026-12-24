@@ -1,16 +1,16 @@
 # Lossless recordings to a video, on the goggles
 
-**State: built and tested on a computer, never run on goggles.** Nothing of it is offered until the video encoder was
-seen working outside DJI's media server. On a computer, `tools/cells2video.py` does the same job today.
+**State:** the Goggles 3 encoder makes a good MP4 of test pictures, 57 a second at 720p, beside DJI's media server
+([probe](#the-probe), 2026-12-24). A real recording has not been converted on goggles yet. N3: nothing tried.
+On a computer, `tools/cells2video.py` does the same job.
 
 What it does: reads `OFDM_nnnn.cells` from the card, hides broken blocks as *Glitch cleanup* is set, draws the OSD in,
 makes the pixels square, encodes, and writes the video next to the recording. The recording is only ever read.
 
 ## Try it
 
-1. Run the [probe](#the-probe) first.
-2. Put `convert=1` into [`dev.conf`](SETTINGS.md#development-devconf). The channel list then has **Convert** in its side
-   list, below Lowband. The last recording is on top; OK converts it, BACK stops.
+**Apps → OpenOFDM → Convert**, below OSD. The last recording is on top; OK converts it, BACK stops. On the N3 run the
+[probe](#the-probe) first, then put `convert=1` into [`dev.conf`](SETTINGS.md#development-devconf). `convert=0` hides it.
 
 | `convert=` | Makes | With |
 |---|---|---|
@@ -22,17 +22,6 @@ makes the pixels square, encodes, and writes the video next to the recording. Th
 A Motion JPEG file is **not an MP4** and is never called one: the pages say MOV.
 
 By hand, over USB: `open_ofdm_view convert --last --backend jpeg` (all options: `view/convert_run.h`).
-
-## The menu, once an encoder works
-
-The menu of `mod.json` cannot depend on `dev.conf`, so its entry is added only then. Directly below OpenOFDM (210), with
-the entries after it moved down by one:
-
-```json
-{ "label": "Convert last recording", "subtitle": "Lossless recording to MP4", "run": "convert", "kind": "app", "priority": 211 }
-```
-
-In `channels.c`, `g_side` then starts at 4. Check `python3 tools/test/test_manifest_size.py`.
 
 ## How it behaves
 
@@ -56,8 +45,8 @@ Mac, some 10 ms on a core of the goggles), spread over four cores where the enco
 
 | | Mac, a picture | Size a minute | PSNR | Goggles, a minute of 720p60 | Plays |
 |---|---|---|---|---|---|
-| **Hardware H.264** (OpenMAX) | not run | 125 MB as set (16.6 Mbit/s) | not known | not known; reading and drawing alone about 20 s on four cores | everywhere |
-| **Hardware JPEG** (`ienc`) | not run | about 470 MB (N3: 130 KB a picture, synthetic) | not known | as above; the encoder took about 1 ms of processor on the N3 | as JPEG |
+| **Hardware H.264** (OpenMAX) | not run | 125 MB as set (16.6 Mbit/s) | not measured | about 1 min (Goggles 3, 300 test pictures: 17.6 ms each) | everywhere |
+| **Hardware JPEG** (`ienc`) | not run | about 470 MB (N3: 130 KB a picture, synthetic) | not measured | the encoder alone 4.8 ms a picture (Goggles 3) | as JPEG |
 | **Processor JPEG**, quality 85 | 2.1 ms | 460 MB | 44.7 dB | about 1 min | QuickTime, VLC, editors; many phones and web pages do not |
 | Processor JPEG, quality 75 | 1.9 ms | 342 MB | 41.7 dB | about 1 min | the same |
 | x264 `ultrafast` | 3.4 ms | 123 MB | 39.4 dB | 1 to 1.5 min | everywhere |
@@ -143,7 +132,8 @@ length, valid, key picture), how SPS and PPS come out, and how to ask for a key 
 
 ## Still open
 
-- Everything on goggles: encoder, speed, heat, battery, the card's speed for reading and writing at once.
+- A real recording on goggles: speed, heat, battery, the card's speed for reading and writing at once, and whether the
+  encoder can be had from the mod's own SELinux domain (the probe ran from the USB shell).
+- The N3's encoder.
 - Whether the goggles go to sleep during a long conversion. `stock_ui.c` keeps them awake while the viewer runs; the
   converter does not hold that yet.
-- The JPEG encoder's structures are proven on the N3 only.
