@@ -42,7 +42,7 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   you like; no picture, nothing decoded. The page shows antenna, gain, level, the SD card and what was lost. Your last
   watched channel stays. It gets samples again: it had asked for the radio's own 27 MS/s, where the radio's ring never
   starts. Now it takes the ring's 30.72 MS/s as they are, 8+8 bits, 61.4 MB/s (`IQP_FMT_IQ88_30M`), with a faster packer.
-  Seen on the goggles: the stream without a loss. Not yet: writing to the card at that rate. `tools/iq2cs16.py`
+  Used on the goggles: 28 s and 15 s to the SD card without a lost sample, nothing on the air yet. `tools/iq2cs16.py`
   resamples to 27 MS/s for `demod-batch` ([TESTING.md](docs/TESTING.md#iq-recorder)).
 
 ## [v0.2.3] – earlynerd's LNA fix, Goggles N3 (extremely experimental)

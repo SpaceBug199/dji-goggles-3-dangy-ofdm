@@ -82,7 +82,8 @@ goggles (HDZero with its DVR). Goggles 3 only.
   core, 40.5 MB/s; that single-antenna path is untested on the goggles).
 - Check in the log: `the radio sends fmt 12 (8+8 bits, 30.72 MS/s)`, then `usb/2s=` about 3870 frames with `ovr=0
   rlost=0`. Seen on the Goggles 3 (2026-12-24): 3873 frames, nothing lost, `cyc=13.8 ucyc=1.4` of about 20 cycles a sample.
-  Not yet seen: a recording on the card, and whether the card keeps up with 61.4 MB/s.
+  Recordings of 28 s and 15 s went to the card at 58 to 62 MB/s: longest write 147 ms, at most 17 of the 48 MB queued,
+  no frame missing in the files. Not yet: one of a flying quad, and `demod-batch` on a recording from the goggles.
 
 ## What to send
 
