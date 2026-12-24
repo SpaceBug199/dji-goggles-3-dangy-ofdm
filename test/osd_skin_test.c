@@ -50,7 +50,7 @@ static const osd_skin_t *after(osd_worker_t *w, const ofdm_osd_t *o, int looks) 
 /* the bands the probe names are those that are drawn on, and only the grid's own dots */
 static void probe(const ofdm_osd_t *o, const osd_skin_t *k, int w, int h) {
     static uint8_t band[16 * W];
-    const osd_geom_t g = osd_geom(w, h, o->cols, o->rows);
+    const osd_geom_t g = osd_geom(w, h, o->cols, o->rows, &k->look);
     CHECK(g.x0 >= 0 && g.y0 >= 0 && g.x0 + g.cw * o->cols <= w && g.y0 + g.ch * o->rows <= h);
     int bad = 0;
     for (int top = 0; top + 12 <= h; top += 12) {
@@ -156,6 +156,37 @@ int main(void) {
         o.cols = 50; o.rows = 18; k = after(&w, &o, 4); probe(&o, k, W, H);
         probe(&o, k, 1440, 1080); probe(&o, k, 960, 720);                       /* not what it was made for: the letters */
     }
+
+    /* osd.conf: sizes, places, brightness; what is out of range or no number is as if it were not there */
+    osd_look_t l;
+    osd_look_read(&l, "size=hdzero\r\nx=-40\ny=20\nbright=60\noutline=0\nfont=auto\n");
+    CHECK(l.size == OSD_SIZE_HDZERO && l.x == -40 && l.y == 20 && l.bright == 60 && !l.outline && !l.font[0] && osd_luma(&l) == 147);
+    osd_look_read(&l, "size=12\nx=9999\ny=1x\nbright=\noutline=2\nfont=../a.bmp\n");
+    CHECK(!memcmp(&l, &OSD_LOOK_DEFAULT, sizeof l));
+    osd_look_read(&l, "");
+    CHECK(!memcmp(&l, &OSD_LOOK_DEFAULT, sizeof l) && !memcmp(&l, &k_plain.look, sizeof l) && osd_luma(&l) == 235);
+    osd_geom_t g = osd_geom(W, H, 50, 18, &l);
+    CHECK(g.cw == 38 && g.ch == 60 && !g.x0 && !g.y0);          /* as it always was */
+    l.size = OSD_SIZE_HDZERO;                                   /* as HDZero: 1200x648 of 1280x720, in the middle; 53x20 all of it */
+    g = osd_geom(W, H, 50, 18, &l); CHECK(g.cw == 36 && g.ch == 54 && g.x0 == 60 && g.y0 == 54);
+    g = osd_geom(W, H, 53, 20, &l); CHECK(g.cw == 36 && g.ch == 54 && g.x0 == 6 && !g.y0);
+    static const int size[][2] = { { W, H }, { 1440, 1080 }, { W, 1072 }, { 960, 720 }, { 720, 536 } };
+    for (int chars = 0; chars < 4; chars += 3) for (int s = 0; s <= 100; s += s ? 15 : 70) for (int at = 0; at < 5; at++) {
+        char t[200];
+        snprintf(t, sizeof t, "size=%d\nx=%d\ny=%d\noutline=%d\nbright=%d\n", s, at % 2 ? 300 : -300, at / 2 ? 170 : -170, at & 1, 100 - 10 * at);
+        if (!s) memcpy(strchr(t, '='), "=hdzero\n#", 9);
+        f = fopen(S.conf, "w"); fputs(t, f); fclose(f);
+        osd_skin_chars(chars);
+        const int *z = size[(at + s) % 5];
+        o.cols = at & 1 ? 53 : 50; o.rows = at & 1 ? 20 : 18;
+        for (unsigned i = 0; i < 2 * CONF_EVERY; i++) { osd_skin_hold(z[0], z[1], &o); look_once(&w); }
+        k = osd_skin_hold(z[0], z[1], &o);
+        CHECK(k->look.size == s && k->look.bright == 100 - 10 * at && (chars == 0) == !k->sheet.px);
+        g = osd_geom(z[0], z[1], o.cols, o.rows, &k->look);
+        CHECK(!chars || (k->sheet.cw == g.cw && k->sheet.ch == g.ch));
+        probe(&o, k, z[0], z[1]);
+    }
+    o.cols = 53; o.rows = 20;
 
     /* no pictures for a while: what the picture's thread has stays, however often the look changes */
     const osd_skin_t *mine = osd_skin_hold(W, H, &o);

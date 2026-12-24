@@ -40,7 +40,7 @@ static size_t font(uint8_t **out, int gw, int gh, int rim, int bg) {
 int main(void) {
     osd_src_t s;
     osd_sheet_t t;
-    CHECK(osd_src_builtin(&s, 0) == 0 && osd_sheet_make(&t, &s, 36, 54) == 0);
+    CHECK(osd_src_builtin(&s, 0) == 0 && osd_sheet_make(&t, &s, 36, 54, 235, 1) == 0);
     CHECK(!osd_sheet_shows(&t, ' '));
     static const uint8_t must[] = { 'A', 'z', '0', 0x01, 0x04, 0x06, 0x07, 0x0C, 0x0E, 0x60, 0x68, 0x6C, 0x70, 0x72, 0x73, 0x74, 0x7A, 0x7B, 0x80, 0x88, 0x90, 0x96, 0x97, 0x9A, 0x9B, 0x9C };
     for (size_t i = 0; i < sizeof must; i++) CHECK(osd_sheet_shows(&t, must[i]));
@@ -79,7 +79,7 @@ int main(void) {
     for (size_t i = 0; i < sizeof size / sizeof size[0]; i++) {
         const int w = size[i][0], h = size[i][1], cw = w / size[i][2], ch = h / size[i][3];
         const int no = cw < 1 || ch < 1 || cw > OSD_CELL_W || ch > OSD_CELL_H;
-        CHECK((osd_sheet_make(&t, &s, cw, ch) < 0) == no);
+        CHECK((osd_sheet_make(&t, &s, cw, ch, 235, 1) < 0) == no);
         uint8_t *m = malloc((size_t)w * (size_t)h);
         memset(m, 77, (size_t)w * (size_t)h);
         for (int r = 0; r < size[i][3]; r++) for (int c = 0; c < size[i][2]; c++)
@@ -87,7 +87,17 @@ int main(void) {
         free(m);
         osd_sheet_free(&t);
     }
-    osd_src_free(&s);
+
+    /* darker, and without the edge: the white as told, nothing black, and what is clear stays clear */
+    osd_src_free(&s); osd_src_builtin(&s, 0);
+    CHECK(osd_sheet_make(&t, &s, 36, 54, 125, 0) == 0);
+    memset(a, 100, sizeof a);
+    for (int c = 0; c < 256; c++) osd_sheet_draw(&t, a[0], W, H, W, (c % 53) * 36, (c / 53) * 54, (uint16_t)c);
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) wrong += a[y][x] < 99 || a[y][x] > 125;
+    for (int y = 0; y < 18; y++) for (int x = 0; x < 12; x++)
+        wrong += osd_font_dot('A', x, y) == 2 && a['A' / 53 * 54 + y * 3 + 1]['A' % 53 * 36 + x * 3 + 1] < 118;
+    CHECK(wrong == 0);
+    osd_sheet_free(&t); osd_src_free(&s);
 
     /* HDZero's files, all four sizes: both pages, each character where it belongs, dot for dot at its own size */
     const char *why = NULL;
@@ -96,7 +106,7 @@ int main(void) {
         uint8_t *f;
         const size_t n = font(&f, gw, gh, k & 2 ? 6 : 0, 127);
         CHECK(osd_bmp_parse(f, n, &s, &why) == 0 && s.gw == gw && s.gh == gh);
-        CHECK(osd_sheet_make(&t, &s, gw, gh) == 0);
+        CHECK(osd_sheet_make(&t, &s, gw, gh, 235, 1) == 0);
         for (int v = 0; v < 512; v++) {
             CHECK(osd_sheet_shows(&t, (uint16_t)v) == !blank(v));
             memset(a, 100, 100 * W);
@@ -110,9 +120,14 @@ int main(void) {
             CHECK(bad == 0);
         }
         osd_sheet_free(&t);
-        CHECK(osd_sheet_make(&t, &s, 38, 60) == 0);     /* 50x18 cells, and the smallest: something is there */
+        CHECK(osd_sheet_make(&t, &s, 38, 60, 235, 1) == 0);     /* 50x18 cells, and the smallest: something is there */
         osd_sheet_free(&t);
-        CHECK(osd_sheet_make(&t, &s, 18, 30) == 0);
+        CHECK(osd_sheet_make(&t, &s, 18, 30, 235, 1) == 0);
+        osd_sheet_free(&t);
+        CHECK(osd_sheet_make(&t, &s, gw, gh, 125, 0) == 0);         /* no edge: the orange one stays too */
+        memset(a, 100, 100 * W);
+        osd_sheet_draw(&t, a[0], W, 100, W, 0, 0, 0x90);
+        CHECK(a[2 + 0x90 % 7 * 3][2 + 0x90 % 5 * 3] == 100 && a[3 + 0x90 % 7 * 3][3 + 0x90 % 5 * 3] > 90 && a[3 + 0x90 % 7 * 3][3 + 0x90 % 5 * 3] != 100);
         osd_sheet_free(&t); osd_src_free(&s);
 
         /* refused as a whole: cut short, longer than any, other depths, sizes and offsets; the smallest pieces */

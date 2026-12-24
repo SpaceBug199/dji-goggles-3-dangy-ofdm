@@ -21,6 +21,9 @@ int main(void) {
                 hud_text_rim(a, W, h, STRIDE, x0, y0, scale, s, 235);
                 osd_text_rim(&t, b, W, h, STRIDE, x0, y0, scale, (char)c, 235);
                 bad += memcmp(a, b, sizeof a) != 0;
+                hud_text(a, W, h, STRIDE, x0, y0, scale, s, 150);           /* without the rim */
+                osd_text(&t, b, W, h, STRIDE, x0, y0, scale, (char)c, 150, 0);
+                bad += memcmp(a, b, sizeof a) != 0;
             }
     printf("%u characters, %u differ\n", n, bad);
     return bad != 0;

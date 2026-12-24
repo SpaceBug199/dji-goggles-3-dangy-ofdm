@@ -32,11 +32,13 @@ static inline void osd_prepare(ofdm_osd_t *o, int no_switch) {
 }
 
 /* Only rows top..top+n of a w x h picture, y = the first of them; y NULL: is there anything to draw?
- * cached: y is ordinary memory. osd_text_rim() reads what it draws on, which the screen's own memory is too slow for. */
+ * cached: y is ordinary memory. osd_text() reads what it draws on, which the screen's own memory is too slow for. */
 static inline int osd_draw_rows(uint8_t *y, int stride, int w, int h, const ofdm_osd_t *o, const osd_skin_t *k, int top, int n, int cached) {
     static __thread osd_text_t table;
     if (o->cols <= 0 || o->rows <= 0) return 0;
-    const osd_geom_t g = osd_geom(w, h, o->cols, o->rows);
+    const osd_geom_t g = osd_geom(w, h, o->cols, o->rows, &k->look);
+    const uint8_t luma = (uint8_t)osd_luma(&k->look);
+    const int edge = k->look.outline;
     const osd_sheet_t *const sheet = k->chars && k->sheet.px && k->sheet.cw == g.cw && k->sheet.ch == g.ch ? &k->sheet : NULL;
     int scale = g.cw / 6 < g.ch / 8 ? g.cw / 6 : g.ch / 8;
     if (scale < 1) scale = 1;
@@ -54,8 +56,8 @@ static inline int osd_draw_rows(uint8_t *y, int stride, int w, int h, const ofdm
             if (own) { osd_sheet_draw(sheet, y, w, n, stride, cx, cell, v); continue; }
             const char s[2] = { (char)v, 0 };
             const int x0 = cx + (g.cw - 5 * scale) / 2;
-            if (cached) osd_text_rim(&table, y, w, n, stride, x0, y0, scale, s[0], 235);
-            else hud_text_rim(y, w, n, stride, x0, y0, scale, s, 235);
+            if (cached) osd_text(&table, y, w, n, stride, x0, y0, scale, s[0], luma, edge);
+            else (edge ? hud_text_rim : hud_text)(y, w, n, stride, x0, y0, scale, s, luma);
         }
     }
     return 0;

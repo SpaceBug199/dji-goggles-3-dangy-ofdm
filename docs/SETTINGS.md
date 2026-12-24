@@ -75,6 +75,10 @@ copy your own to the folder `OpenOFDM/fonts` on the SD card.
 | Key | Values (default) | What it does |
 |---|---|---|
 | `font` | `auto`, a file name | This file of `OpenOFDM/fonts` before the ones above |
+| `size` | `full`, `hdzero`, `70`..`99` | `full`: the characters' grid over the whole picture. `hdzero`: as large as on the HDZero goggles, whose OSD of 50x18 characters keeps a margin round it (53x20 fills the picture there too). A number: percent of `full`, in the middle |
+| `x`, `y` | `-300`..`300`, `-170`..`170` (`0`) | Moves the OSD right and down, in dots of the 1920x1080 panel. It never leaves the picture, so there is room only with a smaller size |
+| `bright` | `40`..`100` (`100`) | How bright the characters are, in percent |
+| `outline` | `1`, `0` | `0`: without the black edge round the characters |
 
 ## Development: dev.conf
 

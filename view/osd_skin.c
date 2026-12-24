@@ -19,7 +19,7 @@
 #define FC_WAIT  20u                    /* looks: so long the VTX has to name the flight controller (it does so with each picture) */
 #define CARD_EVERY 20u                  /* looks: a font that is not there is looked for again every 2 s */
 
-static const osd_skin_t k_plain;        /* as without any setting: the plain letters */
+static const osd_skin_t k_plain = { .look = { .size = OSD_SIZE_FULL, .bright = 100, .outline = 1 } };   /* OSD_LOOK_DEFAULT, the plain letters */
 
 static struct {
     int               started;
@@ -145,6 +145,7 @@ static void hand_over(osd_worker_t *k, osd_skin_t *fresh) {
 }
 
 static void look_once(osd_worker_t *k) {
+    if (!k->n) k->look = OSD_LOOK_DEFAULT;
     if (k->n % CONF_EVERY == 0 && S.conf[0]) {
         size_t n = 0;
         uint8_t *b = read_whole(S.conf, &n);
@@ -175,10 +176,10 @@ static void look_once(osd_worker_t *k) {
     fresh->look = k->look;
     fresh->chars = chars;
     if (chars && size) {
-        const osd_geom_t g = osd_geom((int)(size >> 48), (int)(size >> 32 & 0xffff), (int)(size >> 16 & 0xffff), (int)(size & 0xffff));
+        const osd_geom_t g = osd_geom((int)(size >> 48), (int)(size >> 32 & 0xffff), (int)(size >> 16 & 0xffff), (int)(size & 0xffff), &k->look);
         osd_src_t own = { 0 };
         const osd_src_t *src = k->file.lum ? &k->file : osd_src_builtin(&own, !bf) == 0 ? &own : NULL;
-        if (src && osd_sheet_make(&fresh->sheet, src, g.cw, g.ch) < 0)
+        if (src && osd_sheet_make(&fresh->sheet, src, g.cw, g.ch, osd_luma(&k->look), k->look.outline) < 0)
             fprintf(stderr, "open_ofdm: OSD characters of %dx%d cannot be made: the plain letters\n", g.cw, g.ch);
         osd_src_free(&own);
     }

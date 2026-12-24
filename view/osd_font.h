@@ -73,8 +73,8 @@ static inline float osd_font_edge(float v, float k) {
     return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
 }
 
-/* One character of the source in cw x ch dots */
-static inline void osd_glyph_make(const osd_src_t *s, int i, int cw, int ch, uint8_t *stay, uint8_t *add) {
+/* One character of the source in cw x ch dots, white as luma; outline 0: without what is dark in it */
+static inline void osd_glyph_make(const osd_src_t *s, int i, int cw, int ch, int luma, int outline, uint8_t *stay, uint8_t *add) {
     const float sx = (float)s->gw / (float)cw, sy = (float)s->gh / (float)ch;
     const float k = s->two_tone && sx < 1.0f ? 0.7f / sx : 1.0f;    /* an edge about 1.4 dots wide */
     const int many = sx > 1.0f || sy > 1.0f ? 3 : 1;                /* made smaller: 3 x 3 looks a dot, or thin lines go */
@@ -98,22 +98,26 @@ static inline void osd_glyph_make(const osd_src_t *s, int i, int cw, int ch, uin
             }
             white = osd_font_edge(white / (255.0f * (float)(many * many)), k);
             cover = osd_font_edge(cover / (255.0f * (float)(many * many)), k);
+            if (!outline) {                     /* (a coloured or grey symbol, a third as bright as white or more, stays whole) */
+                const float part = s->two_tone || cover <= 0.0f ? 0.0f : 3.0f * white / cover;
+                cover = part < 1.0f ? cover * part : cover;
+            }
             if (cover < white) cover = white;
             stay[y * cw + x] = (uint8_t)(255.0f * (1.0f - cover) + 0.5f);
-            add[y * cw + x] = (uint8_t)(235.0f * white + 16.0f * (cover - white) + 0.5f);
+            add[y * cw + x] = (uint8_t)((float)luma * white + 16.0f * (cover - white) + 0.5f);
         }
     }
 }
 
 /* All of a source for cells of cw x ch; 0, or -1 (no memory, a size there is not) */
-static inline int osd_sheet_make(osd_sheet_t *t, const osd_src_t *s, int cw, int ch) {
+static inline int osd_sheet_make(osd_sheet_t *t, const osd_src_t *s, int cw, int ch, int luma, int outline) {
     memset(t, 0, sizeof *t);
     if (cw < 1 || ch < 1 || cw > OSD_CELL_W || ch > OSD_CELL_H || !s->lum) return -1;
     const size_t one = (size_t)cw * (size_t)ch;
     if (!(t->px = (uint8_t *)malloc((size_t)(s->n ? s->n : 1) * one * 2u))) return -1;
     t->cw = cw; t->ch = ch; t->n = s->n;
     memcpy(t->at, s->at, sizeof t->at);
-    for (int i = 0; i < s->n; i++) osd_glyph_make(s, i, cw, ch, t->px + (size_t)i * one * 2u, t->px + (size_t)i * one * 2u + one);
+    for (int i = 0; i < s->n; i++) osd_glyph_make(s, i, cw, ch, luma, outline, t->px + (size_t)i * one * 2u, t->px + (size_t)i * one * 2u + one);
     return 0;
 }
 
