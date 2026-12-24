@@ -104,7 +104,7 @@ static int y4m_of(const char *cells, const char *y4m, char *head, size_t cap, lo
         const int fd = open(y4m, O_CREAT | O_TRUNC | O_WRONLY, 0644);
         if (fd < 0) _exit(3);
         dup2(fd, 1); close(fd);
-        _exit(video("-", 1, 0, 0, 1, "16", MARKS_AS_RECORDED, 0));
+        _exit(video("-", 1, 0, 0, 1, "16", MARKS_AS_RECORDED, 0, NULL));
     }
     int st = -1;
     if (pid < 0 || waitpid(pid, &st, 0) != pid) return -1;

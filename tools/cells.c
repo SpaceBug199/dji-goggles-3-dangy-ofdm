@@ -15,18 +15,24 @@
  *     --marks M   with --hide: signs (as before), cells (as recorded), symbols (of a "Hide (cells)" recording: the grades only,
  *                 bit 4 where a symbol was worse than -9 dB, as "Hide" with DSP 4 antennas does at about -10 dB)
  *     --odd-rows  with --hide: a row's impossibly coded blocks raise the doubt of all its blocks (dev.conf hide_odd=1)
+ *     --look L    the goggles' "Picture look": natural (default: as received, whatever the goggles showed), vivid, night, sun
+ *     --brightness -40..40, --contrast 50..150, --saturation 0..200, --gamma 60..160, --warmth -10..10
+ *                 single values of "Custom", over the look's (view/look.h); the OSD is drawn after and not tinted
  * Every picture gets the place its time asks for, at the camera's rate (60 pictures a second, 90 for 540p90, 30 for
  * 1080p30: what the record says, else its mode's); where one is missing the last one stands. */
 #include "cells_file.h"
+#include "look.h"
 #include "ofdm_blocks.h"
 #include "ofdm_conceal.h"
 #include "ofdm_datalink.h"
 #include "ofdm_hud.h"
+#include <limits.h>
 #include <math.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -184,6 +190,23 @@ static FILE *to_ffmpeg(const char *out, const ofdm_mode_t *m, int native, const 
     return *pid < 0 ? NULL : fdopen(p[1], "wb");
 }
 
+/* --look NAME or --<value> N; 0: neither, or not one there is */
+static int look_option(const char *opt, const char *v, look_set_t *base, int own[LOOK_VALUES]) {
+    if (!strcmp(opt, "--look")) {
+        for (int i = 0; i < LOOK_CUSTOM; i++) if (!strcasecmp(v, LOOK_NAME[i])) { *base = LOOK_PRESET[i]; return 1; }
+        return 0;
+    }
+    for (int i = 0; i < LOOK_VALUES; i++) {
+        if (strncmp(opt, "--", 2) || strcmp(opt + 2, LOOK_FIELD[i].key)) continue;
+        char *end;
+        const long n = strtol(v, &end, 10);
+        if (end == v || *end || n < LOOK_FIELD[i].min || n > LOOK_FIELD[i].max) return 0;
+        own[i] = (int)n;
+        return 1;
+    }
+    return 0;
+}
+
 enum { MARKS_AS_RECORDED = -1 };
 /* OFDM_CONCEAL_* to hide a record's picture by */
 static int marks_of(const cells_rec_t *h, int want) {
@@ -196,7 +219,7 @@ static void symbols_only(uint8_t *c, size_t n) {
     for (size_t i = 0; i < n; i++) c[i] = (uint8_t)((c[i] & ~OFDM_DOUBT_SIGN) | ((c[i] >> OFDM_SYMBOL_SHIFT) == 7 ? OFDM_DOUBT_SIGN : 0));
 }
 
-static int video(const char *out, int osd, int native, int soften, int conceal, const char *crf, int plain, int odd_rows) {
+static int video(const char *out, int osd, int native, int soften, int conceal, const char *crf, int plain, int odd_rows, const look_t *look) {
     static uint8_t cells[OFDM_MAX_STREAM + 64], Y[OFDM_MAX_W * OFDM_MAX_H], UV[OFDM_MAX_W * OFDM_MAX_H / 2], P[OFDM_MAX_W * OFDM_MAX_H / 2];
     const cells_rec_t *h;
     const ofdm_mode_t *m = NULL;
@@ -237,6 +260,7 @@ static int video(const char *out, int osd, int native, int soften, int conceal, 
             const size_t at = (size_t)r * rc, left = at < h->n_cells ? h->n_cells - at : 0u;
             ofdm_decode_row_nv12_hide(m, cells + at, left < rc ? left : rc, r, r, Y, UV, m->w, soften ? &hide : NULL);
             if (conceal) ofdm_conceal_row(&cc, cells + at, left < rc ? left : rc, r, Y + (size_t)(8 * r) * (size_t)m->w, UV + (size_t)(4 * r) * (size_t)m->w, m->w);
+            if (look && look->on) look_rows(look, Y + (size_t)(8 * r) * (size_t)m->w, UV + (size_t)(4 * r) * (size_t)m->w, m->w, m->w, 8);
         }
         if (osd) draw_osd(Y, m, h);
         for (size_t i = 0; i < ny / 4; i++) { P[i] = UV[2 * i]; P[ny / 4 + i] = UV[2 * i + 1]; }
@@ -255,6 +279,9 @@ static int video(const char *out, int osd, int native, int soften, int conceal, 
 
 int main(int argc, char **argv) {
     const char *out = NULL, *crf = "16";
+    look_set_t set = LOOK_PRESET[LOOK_NATURAL];
+    int own[LOOK_VALUES];
+    for (int k = 0; k < LOOK_VALUES; k++) own[k] = INT_MIN;
     int osd = 0, native = 0, soften = 0, hide = 0, odd_rows = 0, marks = MARKS_AS_RECORDED, i = 2;
     for (; i < argc && argv[i][0] == '-'; i++) {
         if (!strcmp(argv[i], "-o") && i + 1 < argc) out = argv[++i];
@@ -271,16 +298,21 @@ int main(int argc, char **argv) {
                   : !strcmp(v, "cells") ? MARKS_AS_RECORDED : -2;
             if (marks == -2) i = argc;
         }
+        else if (i + 1 < argc && look_option(argv[i], argv[i + 1], &set, own)) i++;
         else i = argc;
     }
     const int do_info = argc > 1 && !strcmp(argv[1], "info"), do_video = argc > 1 && !strcmp(argv[1], "video") && out;
     if (i >= argc || (!do_info && !do_video)) {
-        fprintf(stderr, "cells info FILE...\ncells video [--osd] [--native] [--soften] [--hide|--hide-rows] [--odd-rows] [--marks signs|symbols|cells] [--crf 16] -o out.mp4 FILE...\n");
+        fprintf(stderr, "cells info FILE...\ncells video [--osd] [--native] [--soften] [--hide|--hide-rows] [--odd-rows] [--marks signs|symbols|cells] [--crf 16]\n"
+                        "            [--look natural|vivid|night|sun] [--brightness -40..40] [--contrast 50..150] [--saturation 0..200] [--gamma 60..160] [--warmth -10..10] -o out.mp4 FILE...\n");
         return 2;
     }
     signal(SIGPIPE, SIG_IGN);
     I.files = argv + i; I.n_files = argc - i;
     if (!(I.rec = malloc(REC_MAX))) return 1;
     ofdm_blocks_init();
-    return do_info ? info() : video(out, osd, native, soften, hide, crf, marks, odd_rows);
+    look_t look;
+    for (int k = 0; k < LOOK_VALUES; k++) if (own[k] != INT_MIN) set.v[k] = own[k];
+    look_build(&look, &set);
+    return do_info ? info() : video(out, osd, native, soften, hide, crf, marks, odd_rows, &look);
 }
