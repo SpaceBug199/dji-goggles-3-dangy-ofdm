@@ -79,6 +79,11 @@ copy your own to the folder `OpenOFDM/fonts` on the SD card.
 | `x`, `y` | `-300`..`300`, `-170`..`170` (`0`) | Moves the OSD right and down, in dots of the 1920x1080 panel. It never leaves the picture, so there is room only with a smaller size |
 | `bright` | `40`..`100` (`100`) | How bright the characters are, in percent |
 | `outline` | `1`, `0` | `0`: without the black edge round the characters |
+| `hide` | names with commas between, none | Elements that are not shown: `satellites`, `position` (latitude and longitude), `altitude`, `home` (distance), `arrow` (way home), `speed`, `distance` (flown), `battery`, `current`, `mah`, `timer`, `link`, `rssi`. Known by Betaflight's symbols, so not with INAV or ArduPilot |
+| `hide_areas` | digits `1`..`9`, none | Ninths of the OSD that are not shown at all, warnings neither: `1` top left, `3` top right, `9` bottom right. With any flight controller |
+
+What is hidden is missing in the goggles and in what they record from the screen (DJI's recorder). Lossless recordings
+(`.cells`) keep the OSD as it was received, and the record switch works as before.
 
 ## Development: dev.conf
 

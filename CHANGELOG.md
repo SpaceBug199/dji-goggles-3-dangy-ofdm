@@ -16,6 +16,8 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   the goggles yet.
 - The OSD's **size** (also as large as on the HDZero goggles), **position**, **brightness** and **outline** can be set, in
   `osd.conf` ([OSD fonts](docs/SETTINGS.md#osd-fonts)). As before without it.
+- **Elements of the OSD can be hidden** (GPS position, altitude, battery, ...), and whole areas of it. Lossless recordings
+  keep all of it.
 - The characters of a font are made ready by a thread of their own, no longer by the picture's.
 
 ## [v0.2.3] – earlynerd's LNA fix, Goggles N3 (extremely experimental)

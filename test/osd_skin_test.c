@@ -143,9 +143,9 @@ int main(void) {
     grid(&o, 53, 20, "BTFL");
     o.cell[7][7] = '&'; o.cell[7][8] = '9';
     ofdm_osd_t shown = o;
-    osd_prepare(&shown, 1);
+    osd_prepare(&shown, 1, &k->look);
     CHECK(lit(&shown, k) == 0 && lit(&o, k) > 0 && rec_switch_read(&o) == 1 && o.cell[7][8] == '9');
-    shown = o; osd_prepare(&shown, 0);
+    shown = o; osd_prepare(&shown, 0, &k->look);
     CHECK(!memcmp(&shown, &o, sizeof o));
 
     /* the probe */
@@ -165,6 +165,16 @@ int main(void) {
     CHECK(!memcmp(&l, &OSD_LOOK_DEFAULT, sizeof l));
     osd_look_read(&l, "");
     CHECK(!memcmp(&l, &OSD_LOOK_DEFAULT, sizeof l) && !memcmp(&l, &k_plain.look, sizeof l) && osd_luma(&l) == 235);
+    osd_look_read(&l, "hide=position,,rssi,nothing,mah\nhide_areas=1x90\nsize=85\nx=7\nfont=My font.bmp\n");
+    CHECK(l.hide == (1u << OSD_EL_POSITION | 1u << OSD_EL_RSSI | 1u << OSD_EL_MAH) && l.areas == 0x101);
+    char text[OSD_CONF_MAX];
+    osd_look_t back;
+    CHECK(osd_look_write(&l, text, sizeof text) < (int)sizeof text);
+    osd_look_read(&back, text); CHECK(!memcmp(&l, &back, sizeof l));
+    l.hide = (1u << OSD_EL_COUNT) - 1; l.areas = 0x1ff; l.size = OSD_SIZE_HDZERO;       /* the longest */
+    CHECK(osd_look_write(&l, text, sizeof text) < (int)sizeof text);
+    osd_look_read(&back, text); CHECK(!memcmp(&l, &back, sizeof l));
+    osd_look_read(&l, "");
     osd_geom_t g = osd_geom(W, H, 50, 18, &l);
     CHECK(g.cw == 38 && g.ch == 60 && !g.x0 && !g.y0);          /* as it always was */
     l.size = OSD_SIZE_HDZERO;                                   /* as HDZero: 1200x648 of 1280x720, in the middle; 53x20 all of it */

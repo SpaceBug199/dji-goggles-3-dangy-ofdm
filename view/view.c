@@ -1062,7 +1062,7 @@ static int pic_osd_rows(void *ctx, uint8_t *y, int stride, int top, int n) {
 
 static void pic_osd_take(pic_osd_t *o, const ofdm_osd_t *osd) {
     o->osd = *osd;
-    osd_prepare(&o->osd, __atomic_load_n(&g_rec_by_osd, __ATOMIC_RELAXED));
+    osd_prepare(&o->osd, __atomic_load_n(&g_rec_by_osd, __ATOMIC_RELAXED), &o->skin->look);
 }
 
 static void finish_picture_rows(live_ctx_t *ctx, screen_buf_t *b, const ofdm_mode_t *mode,

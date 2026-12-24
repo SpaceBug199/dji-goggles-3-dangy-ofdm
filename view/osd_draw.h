@@ -23,12 +23,14 @@ static inline int osd_shows(uint16_t v) {
     return (v >= '0' && v <= '9') || (v >= 'A' && v <= 'Z') || (v && v < 128 && strchr(".:-/%()+=", (int)v));
 }
 
-/* The pilot's record switch is not drawn (rec_switch.h): its sign and digit are taken out of a copy of the grid that is
- * for the screen only. Recordings (.cells) and the switch itself have the grid as it came */
-static inline void osd_prepare(ofdm_osd_t *o, int no_switch) {
+/* What is not shown is taken out of a copy of the grid that is for the screen only: the sign and digit of the pilot's
+ * record switch (rec_switch.h), and what osd.conf hides. Recordings (.cells) and the switch itself have the grid as it came */
+static inline void osd_prepare(ofdm_osd_t *o, int no_switch, const osd_look_t *l) {
     for (int r = 0; no_switch && r < o->rows && r < OFDM_OSD_ROWS; r++)
         for (int c = 0; c < o->cols && c < OFDM_OSD_COLS; c++)
             if (rec_switch_at(o, r, c)) o->cell[r][c] = o->cell[r][c + 1] = 0;
+    const unsigned hide = osd_fc_bf(osd_fc_of(o->status, o->have_status)) ? l->hide : 0u;
+    if (hide || l->areas) osd_filter(o, hide, l->areas);
 }
 
 /* Only rows top..top+n of a w x h picture, y = the first of them; y NULL: is there anything to draw?
