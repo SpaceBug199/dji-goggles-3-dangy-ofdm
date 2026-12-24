@@ -490,9 +490,14 @@ static int camera_view_first(void) {
 }
 
 /* The list's screen. The video plane may still be DJI's for a moment after its camera view or liveview: tried again,
- * and if it stays taken the pilot is told, never left without a word */
-static tg_ui *open_list(void) {
+ * and if it stays taken the pilot is told, never left without a word. Analog may have started since main() looked (after
+ * power-on its service comes up some seconds after the menu): then it has the plane, and is asked for it here */
+static tg_ui *open_list(const char *analog_dir) {
     for (int i = 0; i < OPEN_TRIES; i++) {
+        if (ofdm_analog_state(analog_dir) > 0) {
+            tgc_log('I', "open_ofdm_channels", "Analog started meanwhile");
+            if (!switch_from_analog(analog_dir, 1)) return NULL;        /* kept, or the pilot was told */
+        }
         tg_ui *ui = CH_POPUP ? tg_ui_open_popup("open_ofdm_channels") : tg_ui_open("open_ofdm_channels");
         if (ui) return ui;
         if (i + 1 < OPEN_TRIES) usleep(1000 * 1000);
@@ -743,7 +748,7 @@ int main(int argc, char **argv) {
 
     int launch = straight ? last : -1;
     if (launch < 0 && !camera_view_first()) return 0;
-    tg_ui *ui = launch >= 0 ? NULL : open_list();
+    tg_ui *ui = launch >= 0 ? NULL : open_list(analog_dir);
     if (launch < 0) {
         if (!ui) return 1;
         tg_ui_key_sounds(ui);

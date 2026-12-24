@@ -12,6 +12,9 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   `--look` and the single values. Tested on the computer, **not run on the goggles yet**.
 - While OpenOFDM shows its picture, joystick right is this bar's and no longer opens DJI's menu; OK still does (Goggles 3).
 - The channel list's side menu can hold more pages: one line each in `SIDE[]` (`channels.c`, `pages.h`).
+- **OPENOFDM while Analog is just starting**: the channel list looks again for Analog before each try to get the screen,
+  and asks to switch. Before, Analog coming up after the first look (some seconds after power-on) ended in "video plane
+  busy". Not tried on the goggles yet.
 
 ## [v0.2.3] – earlynerd's LNA fix, Goggles N3 (extremely experimental)
 
