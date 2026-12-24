@@ -411,6 +411,7 @@ int iq_rec_begin(const iq_rec_cfg_t *cfg) {
     Q.why[0] = 0;
     Q.start_utc[0] = 0;
     Q.taking = Q.putting = 0;
+    __atomic_store_n(&Q.state, IQ_REC_WAITING, __ATOMIC_RELEASE);     /* not the last recording's end, until the writer runs */
     __atomic_store_n(&Q.want, 1, __ATOMIC_RELEASE);
     __atomic_store_n(&Q.busy, 1, __ATOMIC_RELEASE);
     pthread_t th;
@@ -419,7 +420,7 @@ int iq_rec_begin(const iq_rec_cfg_t *cfg) {
     pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);  /* a card can hang: nobody waits for this thread for ever */
     const int r = pthread_create(&th, &a, writer_fn, NULL);
     pthread_attr_destroy(&a);
-    if (r) __atomic_store_n(&Q.busy, 0, __ATOMIC_RELEASE);
+    if (r) { __atomic_store_n(&Q.state, IQ_REC_OFF, __ATOMIC_RELEASE); __atomic_store_n(&Q.busy, 0, __ATOMIC_RELEASE); }
     return r ? -1 : 0;
 }
 
@@ -447,4 +448,11 @@ void iq_rec_stats(iq_rec_stats_t *s) {
     s->gain_changes = Q.gain_changes;
     pthread_mutex_unlock(&Q.mu);
     if (s->state == IQ_REC_FAILED || s->state == IQ_REC_OFF) snprintf(s->why, sizeof s->why, "%s", Q.why);
+}
+
+int64_t iq_rec_card_free(void) {
+    struct statvfs v;
+    if (!cells_card_there() || statvfs(IQ_CARD, &v) != 0) return cells_card_on_usb() ? -2 : -1;
+    const uint64_t b = (uint64_t)v.f_bavail * v.f_frsize;
+    return b > IQ_FREE_MIN ? (int64_t)(b - IQ_FREE_MIN) : 0;
 }

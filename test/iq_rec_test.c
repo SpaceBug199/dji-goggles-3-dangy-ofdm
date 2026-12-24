@@ -206,6 +206,8 @@ int main(void) {
 
     /* a second recording: the next number */
     CHECK(iq_rec_begin(&cfg) == 0);
+    iq_rec_stats(&s);
+    CHECK(s.state == IQ_REC_WAITING || s.state == IQ_REC_ON);   /* never the last one's end: the page would call it over */
     CHECK(wait_state(IQ_REC_ON, 3000));
     CHECK(iq_rec_put(g_frame, make_frame(1, 5, 4), 12) == 1);
     iq_rec_end();

@@ -53,8 +53,16 @@ Turn **Panel at camera rate** off again: with it, the goggles record only 30 pic
 ## IQ recorder
 
 For range and receiver work without flying these goggles: they lie beside you and only record, while you fly on other
-goggles (HDZero with its DVR). **Engine → IQ recorder** (or `iq_rec=1` in `dev.conf`), then open the channel. The
-status page says `IQ RECORDING`, the file, its length, the gain and frames dropped; BACK or the Record button stops it.
+goggles (HDZero with its DVR). Goggles 3 only.
+
+1. Unplug USB: while a computer has the SD card, the goggles cannot write to it.
+2. **OpenOFDM → IQ recorder**, pick the channel, OK. The page says `READY`: antenna, gain, level, room on the card.
+   There is no picture, and the channel you last watched stays the one that is resumed.
+3. **OK or Record** starts, the same again stops and saves; repeat as often as you like. While it records the page shows
+   the time, size, MB/s and lost samples.
+4. **BACK** saves and leaves.
+
+`engine=IQ recorder` or `iq_rec=1` in `dev.conf` opens the same page from the normal channel list and records at once.
 
 - One antenna (`iq_ant`, default the strongest at the start), the radio ring's 30.72 MS/s as they are, with its
   +500 kHz NCO (the channel at 0 Hz), 8+8-bit I/Q: **61.4 MB/s**, 3.7 GB a minute. A 256 GB card holds about 68 minutes.
@@ -72,8 +80,9 @@ status page says `IQ RECORDING`, the file, its length, the gain and frames dropp
   Frames are dropped only when the card stands still longer than the queue holds (`iq_ram_mb`, 48 MB: 0.8 s); if it keeps
   dropping, the card is too slow for 61.4 MB/s: try `iq_bits=6` (6+6 bits resampled to 27 MS/s on the radio's second
   core, 40.5 MB/s; that single-antenna path is untested on the goggles).
-- Check in the log: `the radio sends fmt 12 (8+8 bits, 30.72 MS/s)`, then `usb/2s=` about 3870 frames and
-  `radio 30.72 MS/s`. Not yet seen on the goggles (2026-12-23 fix built offline): the stream at 61.4 MB/s, the card's speed.
+- Check in the log: `the radio sends fmt 12 (8+8 bits, 30.72 MS/s)`, then `usb/2s=` about 3870 frames with `ovr=0
+  rlost=0`. Seen on the Goggles 3 (2026-12-24): 3873 frames, nothing lost, `cyc=13.8 ucyc=1.4` of about 20 cycles a sample.
+  Not yet seen: a recording on the card, and whether the card keeps up with 61.4 MB/s.
 
 ## What to send
 

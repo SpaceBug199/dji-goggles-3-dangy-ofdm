@@ -60,4 +60,7 @@ int  iq_rec_put(const uint8_t *frame, size_t len, int gain_db);
 void iq_rec_end(void);                  /* no more frames; the writer empties the queue and closes the files */
 int  iq_rec_wait(int ms);               /* until the writer is done: 0, or -1 it still writes after ms */
 void iq_rec_stats(iq_rec_stats_t *s);
+/* The card, for the page before a recording: bytes free (0: full, no room for a recording), -1 none, -2 none, as it is lent
+ * to a computer over USB */
+int64_t iq_rec_card_free(void);
 #endif

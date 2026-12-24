@@ -62,6 +62,8 @@ static const char *const PAGE[2][3][4] = {
 static const int PAGE_COLS[2] = { 3, 2 };
 static const char *const SIDE[3] = { "Scan Now", "Raceband", "Lowband" };
 
+static int g_iq;                /* the IQ recorder's list */
+
 static int ch_of_label(const char *l) {
     if (!l) return -1;
     for (int i = 0; i < NUM_CH; i++) if (strcmp(OFDM_CH[i].label, l) == 0) return i;
@@ -233,7 +235,7 @@ static void draw(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH]) {
     {
         const int ty = OY + (BAR_H - tg_ui_line_height(ui, TG_FONT_BODY)) / 2;
         int x = OX + 40;
-        x += tg_ui_text(ui, TG_FONT_TITLE, x, OY + (BAR_H - tg_ui_line_height(ui, TG_FONT_TITLE)) / 2, "OPENOFDM", C_WHITE) + 40;
+        x += tg_ui_text(ui, TG_FONT_TITLE, x, OY + (BAR_H - tg_ui_line_height(ui, TG_FONT_TITLE)) / 2, g_iq ? "IQ RECORDER" : "OPENOFDM", C_WHITE) + 40;
         snprintf(s, sizeof s, "%s", ofdm_ch_label(v->saved_freq));
         x += tg_ui_text(ui, TG_FONT_BODY, x, ty, s, C_WHITE) + 40;
         x += tg_ui_text(ui, TG_FONT_BODY, x, ty, strcmp(v->band, "wide") == 0 ? "Wide" : strcmp(v->band, "narrow") == 0 ? "540p60 Narrow" : "Auto", C_WHITE) + 40;
@@ -245,7 +247,7 @@ static void draw(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH]) {
 
     /* status bar */
     tg_ui_rect(ui, 0, 0, TG_UI_W, BAR_H, 0, C_BAR);
-    tg_ui_text(ui, TG_FONT_TITLE, 40, (BAR_H - tg_ui_line_height(ui, TG_FONT_TITLE)) / 2, "OPENOFDM", C_WHITE);
+    tg_ui_text(ui, TG_FONT_TITLE, 40, (BAR_H - tg_ui_line_height(ui, TG_FONT_TITLE)) / 2, g_iq ? "IQ RECORDER" : "OPENOFDM", C_WHITE);
     const int ty = (BAR_H - tg_ui_line_height(ui, TG_FONT_BODY)) / 2;
     snprintf(s, sizeof s, "RF: OpenOFDM %s", ofdm_ch_label(v->saved_freq));
     tg_ui_text(ui, TG_FONT_BODY, 420, ty, s, C_WHITE);
@@ -287,7 +289,7 @@ static void draw(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH]) {
         for (int r = 0; r < 4; r++) draw_cell(ui, v, rows, c, r);
 
     tg_ui_text(ui, TG_FONT_SMALL, PAGE_X, OY + OH - 70,
-               v->scanning ? "Scanning...   BACK  stop" : v->focus ? "OK  watch     BACK  menu" : "OK  select     BACK  close",
+               v->scanning ? "Scanning...   BACK  stop" : v->focus ? g_iq ? "OK  open recorder     BACK  menu" : "OK  watch     BACK  menu" : "OK  select     BACK  close",
                C_GREY);
     tg_ui_present(ui);
 }
@@ -713,6 +715,11 @@ static int tp_step(const char *data_dir, const char *run_dir, int restart) {
 }
 
 int main(int argc, char **argv) {
+    g_iq = argc > 1 && !strcmp(argv[1], "--iq");               /* the list of the IQ recorder: OK opens its page, no picture */
+    if (g_iq && !TG_CAPS_WIDE) {
+        tell_user("The IQ recorder needs the Goggles 3", "These goggles cannot record the radio's samples yet.");
+        return 0;
+    }
     int straight = argc > 1 && !strcmp(argv[1], "--last");     /* the last channel, without the list */
     const int next_test = argc > 1 && !strcmp(argv[1], "--next-test"), restart_tests = argc > 1 && !strcmp(argv[1], "--restart-tests");
     char analog_dir[TGC_PATH_MAX];
@@ -742,6 +749,10 @@ int main(int argc, char **argv) {
     }
     view_t v = { .saved_freq = conf_path[0] ? read_saved_freq(conf_path) : TG_OPEN_OFDM_DEFAULT_FREQ,
                  .gain = gain, .band = band, .total = NUM_CH, .open_found = open_found };
+    if (g_iq && conf_path[0]) {                 /* its last channel is its own: the one to watch stays */
+        snprintf(conf_path, sizeof conf_path, "%s/%s", data_dir, "iq-channel.conf");
+        if (access(conf_path, F_OK) == 0) v.saved_freq = read_saved_freq(conf_path);
+    }
     ch_row_t rows[NUM_CH];
     v.done = load_rows(rows, scan_path);
     snprintf(v.status, sizeof v.status, v.done ? "Last scan" : "Scan Ready");
@@ -797,6 +808,6 @@ int main(int argc, char **argv) {
     snprintf(osd_s, sizeof osd_s, "%d", osd);
 
     char bin[256];
-    execl(ofdm_view_bin(bin, sizeof bin), "open_ofdm_view", "-f", freq_s, "--band", band, "--gain", gain_s, "--osd", osd_s, (char *)NULL);
+    execl(ofdm_view_bin(bin, sizeof bin), "open_ofdm_view", "-f", freq_s, "--band", band, "--gain", gain_s, "--osd", osd_s, g_iq ? "--iq" : (char *)NULL, (char *)NULL);
     return 1;
 }

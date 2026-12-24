@@ -22,6 +22,8 @@
 
 #define PANEL_FILE    "panel"           /* the viewer's */
 #define RECORDER_FILE "recorder"        /* the UI's */
+#define IQ_KEY_FILE   "iq.key"          /* there while the viewer is the IQ recorder: a press of Record is a 1 in it, for the viewer, and
+                                         * no recorder of the goggles' starts */
 enum { PANEL_FREE, PANEL_SOON, PANEL_PAUSE, PANEL_SLOW };       /* do as you like; about to be set: wait; stop for a moment;
                                                                  * as FREE, and the panel has the camera's rate */
 enum { REC_OFF, REC_RUNS, REC_WAITS, REC_CELLS };   /* CELLS: only the lossless one (cells_rec.h): DJI's is off, as with OFF */

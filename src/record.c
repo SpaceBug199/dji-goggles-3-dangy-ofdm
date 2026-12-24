@@ -215,7 +215,7 @@ static int cells_wish(int how)
 /* A start waits while the viewer sets the panel: what the recorder runs through then has no effect (view/panel_first.h) */
 static rec_gate_t g_gate;
 static int g_by, g_starts;
-static char g_panel[256], g_recorder[256];
+static char g_panel[256], g_recorder[256], g_iq_key[256];
 
 int ofdm_record_runs(void) { return runs() || cells_runs() || __atomic_load_n(&g_gate.pending, __ATOMIC_RELAXED); }
 
@@ -223,6 +223,7 @@ void ofdm_record_files(const char *run)
 {
     snprintf(g_panel, sizeof g_panel, "%.200s/%s", run, PANEL_FILE);
     snprintf(g_recorder, sizeof g_recorder, "%.200s/%s", run, RECORDER_FILE);
+    snprintf(g_iq_key, sizeof g_iq_key, "%.200s/%s", run, IQ_KEY_FILE);
 }
 
 /* How long the lossless recording runs, for DJI's REC counter while it is the only one (stock_ui.c): DJI's recorder is
@@ -305,6 +306,10 @@ int ofdm_record_press(int trigger, int long_press)
 {
     TG_LOG(H, TG_INFO, "record key: trigger %d%s, recorder %s, ours %d", trigger, long_press ? " (long)" : "",
            R.get ? "found" : "missing", ofdm_stock_ui_active());
+    if (g_iq_key[0] && ofdm_stock_ui_active() && access(g_iq_key, F_OK) == 0) {     /* the IQ recorder's button, not DJI's */
+        if (!long_press && trigger != BY_MOTOR_UP && trigger != BY_MOTOR_OFF) word_write(g_iq_key, 1);
+        return 1;
+    }
     if (!R.get || !ofdm_stock_ui_active()) return 0;
     if (!long_press && trigger != BY_MOTOR_UP && trigger != BY_MOTOR_OFF) {
         pthread_mutex_lock(&g_mu);
