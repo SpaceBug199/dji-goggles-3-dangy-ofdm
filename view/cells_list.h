@@ -12,6 +12,8 @@
 
 #define CELLS_CARD   "/mnt/media_rw/sdcard0"
 #define CELLS_FOLDER CELLS_CARD "/OpenOFDM"
+/* what the goggles lend a computer over USB: the card's device, empty when nothing */
+#define CELLS_USB_LUN "/sys/kernel/config/usb_gadget/g1/functions/mass_storage.0/lun.0/file"
 #define CELLS_PARTS  20                 /* of one recording, 3.9 GB each */
 
 typedef struct {

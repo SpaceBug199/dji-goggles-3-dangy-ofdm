@@ -1,7 +1,9 @@
 # Lossless recordings to a video, on the goggles
 
 **State:** the Goggles 3 encoder makes a good MP4 of test pictures, 57 a second at 720p, beside DJI's media server
-([probe](#the-probe), 2026-12-24). A real recording has not been converted on goggles yet. N3: nothing tried.
+([probe](#the-probe), 2026-12-24). Two real 720p60 recordings were converted from the menu
+there and play on a Mac; the longer one (569 MB, a 70 s video) took between two and two and a half minutes, with a live
+view of the goggles running beside it. N3: nothing tried.
 On a computer, `tools/cells2video.py` does the same job.
 
 What it does: reads `OFDM_nnnn.cells` from the card, hides broken blocks as *Glitch cleanup* is set, draws the OSD in,

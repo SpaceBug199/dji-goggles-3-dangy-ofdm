@@ -5,6 +5,7 @@
 #include "../gen/tg_open_ofdm_contract.h"
 #include "cells_rec.h"
 #include "cells_file.h"
+#include "cells_list.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -32,7 +33,7 @@
 #define CARD_WAIT_MS 5000u              /* for a card that is not mounted yet (vold, after a USB host let it go, 2026-12-22) */
 #endif
 #define CARD_LOOK_MS 250u
-#define USB_LUN  "/sys/kernel/config/usb_gadget/g1/functions/mass_storage.0/lun.0/file"   /* the card, lent to a computer */
+#define USB_LUN  CELLS_USB_LUN
 
 static struct {
     uint8_t  *ring;                     /* made at the first start, kept until the viewer ends */

@@ -9,12 +9,12 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   **Push the joystick right over the live picture** to adjust it while you see it, or open the new page **Picture** in
   the channel list, or **Picture and colours** in the mod's settings ([SETTINGS.md](docs/SETTINGS.md#picture-look)). Natural, the default, leaves the picture bit for bit
   as it was. The OSD is not tinted. Lossless recordings stay as received; `cells2video.py` and `cells video` have
-  `--look` and the single values. Tested on the computer, **not run on the goggles yet**.
+  `--look` and the single values. The page was tried on the Goggles 3; the bar over a live picture not yet.
 - While OpenOFDM shows its picture, joystick right is this bar's and no longer opens DJI's menu; OK still does (Goggles 3).
 - The channel list's side menu can hold more pages: one line each in `SIDE[]` (`channels.c`, `pages.h`).
 - **OPENOFDM while Analog is just starting**: the channel list looks again for Analog before each try to get the screen,
   and asks to switch. Before, Analog coming up after the first look (some seconds after power-on) ended in "video plane
-  busy". Not tried on the goggles yet.
+  busy". Tried on the Goggles 3.
 
 ### OSD
 
@@ -27,7 +27,8 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   the goggles yet.
 - **OSD page** in the channel list (**Apps → OpenOFDM → OSD**) with a sample
   ([The OSD page](docs/SETTINGS.md#the-osd-page)). New there: **size** (also as large as on the HDZero goggles),
-  **position**, **brightness** and the black **edge**. Without a change the OSD is as before. Not tried on the goggles yet.
+  **position**, **brightness** and the black **edge**. Without a change the OSD is as before. The page was tried on the
+  Goggles 3, not yet with the OSD of a quad.
 - **Elements of the OSD can be hidden** (GPS position, altitude, battery, ...), and whole areas of it. Lossless recordings
   keep all of it.
 - The characters of a font are made ready by a thread of their own, no longer by the picture's.
@@ -35,7 +36,8 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 - **Lossless recordings to a video on the goggles** (Goggles 3): **Convert** in the channel list, the last recording
   first, with progress and stop. It makes an MP4 with the goggles' own H.264 encoder, or a Motion JPEG `.mov` if that
   cannot be had, and draws the OSD in as the OSD page sets it. The recording stays. The encoder was tried on the goggles
-  with test pictures, about real time; a real recording not yet ([CONVERT.md](docs/CONVERT.md)).
+  with test pictures, about real time; two real recordings were converted there too ([CONVERT.md](docs/CONVERT.md)).
+  Without a card the page says why: with a USB cable to a computer the card is the computer's until it is unplugged.
 - `tools/cells.c` and the goggles share one reader of `.cells` files; the tool's videos are the same as before.
 
 - **IQ recorder** in the menu (Goggles 3): pick a channel, then OK or Record starts and stops a recording, as often as

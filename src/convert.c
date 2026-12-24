@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #if defined(__linux__)
@@ -93,10 +94,27 @@ static const char *makes(const char *how) {
                                 : "Makes a MOV (Motion JPEG), not an MP4, next to the recording, which stays.";
 }
 
+/* Why the list is empty. With a computer on the USB port the card is the computer's, not the goggles' (as in stock) */
+static const char *empty(const char **hint) {
+    struct stat a, b;
+    char lun[300];
+    *hint = NULL;
+    if (stat(CELLS_CARD, &a) == 0 && stat(CELLS_CARD "/..", &b) == 0 && a.st_dev != b.st_dev) return "No lossless recording on the card.";
+    if (tgc_read(CELLS_USB_LUN, lun, sizeof lun) > 0 && lun[0] != '\n') {
+        *hint = "Unplug the USB cable, then the list fills by itself.";
+        return "The computer has the SD card.";
+    }
+    return "No SD card.";
+}
+
 static void draw_list(tg_ui *ui, const cells_item_t *it, const int *secs, int n, int sel, const char *how) {
     card(ui, "Convert a recording", n ? "OK  convert     UP/DOWN  another one     BACK  close" : "BACK  close");
     tg_ui_text(ui, TG_FONT_SMALL, TX, Y0 + 130, makes(how), C_GREY);
-    if (!n) tg_ui_text(ui, TG_FONT_BODY, TX, Y0 + 240, "No lossless recording on the card.", C_WHITE);
+    if (!n) {
+        const char *hint, *why = empty(&hint);
+        tg_ui_text(ui, TG_FONT_BODY, TX, Y0 + 240, why, C_WHITE);
+        if (hint) tg_ui_text(ui, TG_FONT_SMALL, TX, Y0 + 310, hint, C_GREY);
+    }
     const int first = sel < ROWS ? 0 : sel - ROWS + 1;
     for (int i = first; i < n && i < first + ROWS; i++) {
         const int y = Y0 + 190 + (i - first) * (ROW_H + 8);
@@ -216,13 +234,15 @@ int main(int argc, char **argv) {
         int sel = 0, go = 0;
         while (!go) {
             draw_list(ui, it, secs, n, sel, how);
-            k = tg_ui_key(ui, -1);
+            k = tg_ui_key(ui, n ? -1 : 1000);
+            if (!n && k == TG_UI_NONE && (go = cells_list(folder(), it, 1) > 0)) break;      /* the card came */
             if (k == TG_UI_UP && sel > 0) sel--;
             else if (k == TG_UI_DOWN && sel + 1 < n) sel++;
             else if (k == TG_UI_OK && n) go = 1;
             else if (k == TG_UI_BACK || k == TG_UI_LEFT || k == TG_UI_EXIT) break;
         }
         if (!go) break;
+        if (!n) continue;
         k = convert(ui, it[sel].number, how);
     }
     tg_ui_close(ui);
