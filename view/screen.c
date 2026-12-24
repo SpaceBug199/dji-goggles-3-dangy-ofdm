@@ -178,13 +178,14 @@ static int lease_take(void) {
         if (fstat(fd, &a) || stat(g_lease_path, &b) || a.st_ino != b.st_ino || a.st_dev != b.st_dev) { close(fd); continue; }
         char line[64];
         memset(line, ' ', sizeof line);
-        /* Overlay mode: keep GUI plane transparent except active popups/overlay HUD, and claim BACK/UP/DOWN */
+        /* Overlay mode: keep GUI plane transparent except active popups/overlay HUD, and claim BACK/UP/DOWN
+         * and RIGHT (the picture bar, view.c bar_open; DJI opens its menu with OK as well) */
 #if TG_CAPS_REC_KEY /* the N3 has no Record button: OK is ours (view.c) */
-        int n = snprintf(line, sizeof line, "%d alpha=255 keys=%d,%d,%d,%d",
-                         (int)getpid(), TG_KEY_BACK_CODE, TG_KEY_UP_CODE, TG_KEY_DOWN_CODE, TG_KEY_OK_CODE);
+        int n = snprintf(line, sizeof line, "%d alpha=255 keys=%d,%d,%d,%d,%d",
+                         (int)getpid(), TG_KEY_BACK_CODE, TG_KEY_UP_CODE, TG_KEY_DOWN_CODE, TG_KEY_RIGHT_CODE, TG_KEY_OK_CODE);
 #else
-        int n = snprintf(line, sizeof line, "%d alpha=255 keys=%d,%d,%d",
-                         (int)getpid(), TG_KEY_BACK_CODE, TG_KEY_UP_CODE, TG_KEY_DOWN_CODE);
+        int n = snprintf(line, sizeof line, "%d alpha=255 keys=%d,%d,%d,%d",
+                         (int)getpid(), TG_KEY_BACK_CODE, TG_KEY_UP_CODE, TG_KEY_DOWN_CODE, TG_KEY_RIGHT_CODE);
 #endif
         line[n] = ' '; line[sizeof line - 1] = '\n';
         if (ftruncate(fd, 0) < 0 || pwrite(fd, line, sizeof line, 0) < 0) { close(fd); return -1; }

@@ -47,6 +47,7 @@
 #include "s2_gate.h"
 #include "../paths.h"
 #include "tg_status.h"
+#include "tg_request.h"
 
 #include "agc.h"
 #include "agc_flown.h"
@@ -134,6 +135,26 @@ static int buttons_taken(void) {
 
 static int g_rec_key = -1;                                /* N3: the OK key's record toggle (key thread; -1 not pressed yet), in the status file's record= */
 static int g_rec_dirty;                                   /* the key changed it: the status file now */
+
+/* A bar over the running picture (channels --picture, ../picture.c): a popup of core.display, started through the menu's
+ * launch request as the Analog mod starts its quick bar. The joystick pushed right opens it. While the bar is up it holds
+ * the popup's lock and has all keys (buttons_taken). */
+#define BAR_AGAIN_US 800000u        /* one press, one bar: the menu takes some 100 ms to start it */
+static void bar_open(const char *which) {
+    static uint64_t last;           /* only the key thread */
+    const uint64_t now = now_us();
+    if (last && now - last < BAR_AGAIN_US) return;
+    last = now;
+    char prefix[256], line[64], path[TG_REQUEST_PATH];
+    snprintf(prefix, sizeof prefix, "%s/%s", ofdm_run_root(), TG_FILE_LAUNCH);
+    const int n = snprintf(line, sizeof line, "open_ofdm %s\n", which);
+    if (n <= 0 || (size_t)n >= sizeof line) return;
+    if (tg_request_put(prefix, "open_ofdm_view", line, (size_t)n, path, sizeof path) == 0) fprintf(stderr, "open_ofdm: bar %s\n", which);
+    else fprintf(stderr, "open_ofdm: bar %s: no launch request (%s)\n", which, strerror(errno));
+}
+static int pic_in_front(void);
+/* Opened from a page of the channel list to adjust over the picture (paths.h): its bar once the picture is there */
+static char g_over[32];
 static void *key_thread(void *arg) {
     (void)arg;
     pthread_setname_np(pthread_self(), "oo_key");
@@ -148,6 +169,7 @@ static void *key_thread(void *arg) {
     if (fd_u >= 0 && fd_u != fd_b) { pfds[nfds].fd = fd_u; pfds[nfds].events = POLLIN; nfds++; }
 
     while (!g_stop && !g_keys_quit && nfds > 0) {
+        if (g_over[0] && pic_in_front() && !buttons_taken()) { bar_open(g_over); g_over[0] = 0; }
         if (poll(pfds, (nfds_t)nfds, 150) <= 0) continue;
         for (int k = 0; k < nfds; k++) {
             if (!(pfds[k].revents & POLLIN)) continue;
@@ -169,6 +191,7 @@ static void *key_thread(void *arg) {
                     fprintf(stderr, "open_ofdm: OK key: record %s\n", now_on ? "start" : "stop");
                 }
 #endif
+                if (ev[i].code == TG_KEY_RIGHT_CODE) bar_open("--picture");
                 if (ev[i].code == TG_KEY_UP_CODE)   __atomic_fetch_add(&g_ch_delta, -1, __ATOMIC_RELAXED);
                 if (ev[i].code == TG_KEY_DOWN_CODE) __atomic_fetch_add(&g_ch_delta, +1, __ATOMIC_RELAXED);
             }
@@ -180,6 +203,8 @@ static void *key_thread(void *arg) {
 }
 
 static void keys_start(void) {
+    const char *over = getenv(OFDM_OVER_ENV);       /* here: no other thread of ours reads the environment yet */
+    if (over) { snprintf(g_over, sizeof g_over, "%s", over); unsetenv(OFDM_OVER_ENV); }
     if (!g_key_started) g_key_started = (pthread_create(&g_key_th, NULL, key_thread, NULL) == 0);
 }
 
@@ -508,6 +533,7 @@ int ofdm_ch_notice(char *out, size_t n, const char *sep) {
 }
 static int      g_diversity = 1;
 static int      g_aspect = 0;      /* 0 = 16:9 fullscreen (1920x1080), 1 = native 1:1, 2 = as high, in the camera's shape */
+static uint64_t g_look = 0;        /* look_pack() of the picture's look, 0: as it comes (look.h) */
 static int      g_match = 0;       /* the panel at the camera's rate (genlock.h) */
 static int      g_rows = 0;        /* which of the panel's timings at that rate: gl_timing_rows */
 static int      g_match_first = 0; /* the panel before the pictures and the recorder (panel_first.h) */
@@ -623,6 +649,7 @@ static void hud_update_state(uint32_t peak, int gain_db, int ant, int locked, co
 #define HUD_MODE_US 4000000u
 static uint64_t g_hold_us = HOLD_DEFAULT_S * 1000000ull;     /* setting "On signal loss" (hold.h) */
 static int g_pic_on_panel;          /* what the panel shows is a received picture, not a status page */
+static int pic_in_front(void) { return __atomic_load_n(&g_pic_on_panel, __ATOMIC_RELAXED) && !screen_is_away(); }
 static void hud_sample(hud_in_t *in) {
     const uint64_t w = __atomic_load_n(&g_hud_word, __ATOMIC_ACQUIRE);
     const uint32_t peak = (uint32_t)(w & 0xffffu);
@@ -666,7 +693,17 @@ static void hud_sample(hud_in_t *in) {
     if (__atomic_load_n(&G.rec, __ATOMIC_RELAXED) == REC_WAITS) snprintf(in->mode_tag, sizeof in->mode_tag, "WAIT");     /* not recording yet */
 }
 
+/* The picture's look for the picture worker, which builds its table anew before the next picture */
+static void look_set(const ofdm_settings_t *set) {
+    const uint64_t w = look_pack(&set->look_set);
+    if (__atomic_exchange_n(&g_look, w, __ATOMIC_RELAXED) == w) return;
+    const int *v = set->look_set.v;
+    fprintf(stderr, "open_ofdm: picture look %s: brightness %+d, contrast %d %%, saturation %d %%, gamma %d, warmth %+d\n", LOOK_NAME[set->look],
+            v[LOOK_BRIGHTNESS], v[LOOK_CONTRAST], v[LOOK_SATURATION], v[LOOK_GAMMA], v[LOOK_WARMTH]);
+}
+
 static void on_hud_settings(const ofdm_settings_t *set) {
+    look_set(set);
     __atomic_store_n(&g_show_osd, set->osd, __ATOMIC_RELAXED);
     __atomic_store_n(&g_osd_font, set->osd_font, __ATOMIC_RELAXED);
     const int old = __atomic_exchange_n(&g_diversity, set->diversity, __ATOMIC_RELAXED);
@@ -1427,6 +1464,8 @@ static void *pic_worker_fn(void *arg) {
     hide.soft = 1;
     ofdm_conceal_t conceal;
     const int can_conceal = ofdm_conceal_init(&conceal) == 0;
+    look_t look = { 0 };
+    uint64_t look_of = 0;                                   /* the g_look it was built from */
     pic_c2d_t hw_ctx = { NULL };
     pic_hw_t hw = { .strips = __atomic_load_n(&g_c2d, __ATOMIC_RELAXED), .run = pic_c2d_run, .ctx = &hw_ctx };
     if (hw.strips) {                                        /* (the screen is open by now, so its memory device is) */
@@ -1525,6 +1564,13 @@ static void *pic_worker_fn(void *arg) {
             job.marks = conceal_marks();
             conceal.whole_rows = __atomic_load_n(&g_conceal, __ATOMIC_RELAXED) == 2;
             conceal.odd_rows = __atomic_load_n(&g_hide_odd, __ATOMIC_RELAXED);
+            const uint64_t lw = __atomic_load_n(&g_look, __ATOMIC_RELAXED);
+            if (lw && lw != look_of) {                      /* between two pictures: a helper has no row of ours now */
+                const look_set_t ls = look_unpack(lw);
+                look_build(&look, &ls);
+                look_of = lw;
+            }
+            job.look = look.on ? &look : NULL;
             hw_ctx.b = cur;
             job.hw = hw.strips && c2d_ok() && cur && cur != &hid && !early.direct && bands && fill ? &hw : NULL;
             /* the panel reads the last strip from its top, and the unit needs its time: more than a strip's is not allowed for */
@@ -1534,6 +1580,7 @@ static void *pic_worker_fn(void *arg) {
                 cpu = __atomic_load_n(&job.cpu_us, __ATOMIC_RELAXED);
             } else if (cur && (ps_wait(s, 0xffff) & PS_DONE)) {
                 ofdm_decode_frame_nv12(mode, s->cells, s->n_cells, sc_y, sc_uv, sc_stride);
+                if (look.on) look_rows(&look, sc_y, sc_uv, sc_stride, mode->w, mode->h);
                 nv12_upscale(sc_y, sc_uv, sc_stride, mode->w, mode->h, cur->y, cur->uv, cur->stride, shown_mode.w, 1080);
                 ok = 1;
             }
@@ -2660,6 +2707,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
     const char *cfg_path = TG_PATH_CONFIG "/" OFDM_SETTINGS_FILE;
     ofdm_settings_read(cfg_path, &set);
     hud_ui_read(cfg_path);                                     /* (the status page before the HUD runs) */
+    look_set(&set);
     __atomic_store_n(&g_show_osd, access(cfg_path, F_OK) == 0 ? set.osd : show_osd, __ATOMIC_RELAXED);
     __atomic_store_n(&g_diversity, access(cfg_path, F_OK) == 0 ? set.diversity : 1, __ATOMIC_RELAXED);
     __atomic_store_n(&g_aspect, access(cfg_path, F_OK) == 0 ? set.aspect : 0, __ATOMIC_RELAXED);

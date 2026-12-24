@@ -4,6 +4,8 @@
 #ifndef OFDM_SETTINGS_H
 #define OFDM_SETTINGS_H
 
+#include "look.h"
+
 #define OFDM_SETTINGS_FILE "open_ofdm.conf"
 /* "DSP 4 antennas", our firmware: the LO 92 kHz below the channel, earlynerd's default of e4f47d2. Our L1C
  * (ant4/hook/l1c_ofdm.c) then keeps the RXDFE NCO (d[29]) at 0 for offsets within +-150 kHz, so the hardware DC
@@ -29,6 +31,8 @@ typedef struct {
     int hud_size;   /* G3H_SIZE_*: 0=Small, 1=Medium, 2=Large, 3=Extra large */
     int diversity;  /* 1 = Quad (4 antennas), 0 = Single (strongest) */
     int aspect;     /* 0 = 16:9 fullscreen, 1 = native 1:1, 2 = camera aspect ratio */
+    int look;       /* LOOK_* (look.h): the preset, LOOK_CUSTOM the pilot's own */
+    look_set_t look_set; /* its values */
     int early;      /* 1 = pictures go to the display while their last rows are still being written */
     int match;      /* 1 = the panel refreshes at the camera's rate (genlock.h) */
     int direct;     /* 1 = rows are written into the picture that is on the panel */
@@ -80,6 +84,8 @@ typedef struct {
 
 /* Where dev.conf is read: OFDM_DEV_PATH, NULL for none (the host tests set their own) */
 extern const char *ofdm_settings_dev_path;
+/* Where Custom's values of the picture's look are read (look.h LOOK_FILE); as ofdm_settings_dev_path */
+extern const char *ofdm_settings_look_path;
 /* The menu's file at path, then dev.conf over it. The menu's engine "DSP (recommended)" is DSP 4 antennas whose weights
  * follow, faster (the old "DSP 4 antennas" and the other DSP engines of before read as it); only dev.conf picks the
  * others. With E3T, Glitch cleanup's Hide and Hide rows soften instead (E3T could not be flown with them). */

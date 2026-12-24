@@ -18,6 +18,7 @@
 #include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <poll.h>
 #include <unistd.h>
 #include <time.h>
@@ -293,6 +294,14 @@ static int recorder_word(int *ll) {
     return c == EOF ? -1 : c - '0';
 }
 
+/* The menu's file or the picture's look written anew (each time another file put in place): seen within one round, so that
+ * the picture follows while it is adjusted. Everything else of the settings has time until the next second */
+static uint64_t written(const char *path) {
+    struct stat st;
+    if (!path || stat(path, &st) != 0) return 0;
+    return (uint64_t)st.st_ino * 1000003u ^ ((uint64_t)st.st_mtim.tv_sec * 1000000000u + (uint64_t)st.st_mtim.tv_nsec);
+}
+
 static void *run(void *arg) {
     (void)arg;
     pthread_setname_np(pthread_self(), "oo_hud");
@@ -313,8 +322,11 @@ static void *run(void *arg) {
     unsigned warned = 0;
     int held_s = 0;     /* SIGNAL LOST · N S: its last seconds, while it stays after the picture came back (warn_gone) */
     long card_mb = -2;
+    uint64_t cfg_was = 0, look_was = 0;
     for (unsigned tick = 0;; tick++) {
-        if (tick % 5 == 0) {
+        const uint64_t cfg_now = written(R.config), look_now = written(ofdm_settings_look_path);
+        if (tick % 5 == 0 || cfg_now != cfg_was || look_now != look_was) {
+            cfg_was = cfg_now; look_was = look_now;
             ofdm_settings_read(R.config, &set);
             hud_ui_read(R.config);
             if (R.on_settings) R.on_settings(&set);

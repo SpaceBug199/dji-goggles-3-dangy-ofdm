@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * channels.c — OpenOFDM channel picker for the tinkerglass console: a dark status bar, a dark panel with cyan
- * accent rules, a sidebar (Scan Now, Raceband, Lowband) and the band's channel grid (R1-R4 | R5-R8 | E1 F1 F2 F4, or
- * L1-L4 | L5-L8) with each channel's status mark and signal bars. Drawn entirely with our own code and primitives.
+ * accent rules, a sidebar (Scan Now, the two bands, and pages such as Picture: SIDE[], pages.h) and the band's channel
+ * grid (R1-R4 | R5-R8 | E1 F1 F2 F4, or L1-L4 | L5-L8) with each channel's status mark and signal bars. Drawn entirely with our own code and primitives.
  */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
@@ -25,6 +25,7 @@
 #include "tg_ui.h"
 #include "tgc.h"
 #include "paths.h"
+#include "pages.h"
 #include "analog.h"
 #include "view/ch_memo.h"
 #include "view/ofdm_channels.h"
@@ -34,18 +35,6 @@
 #include "view/camera_view.h"
 
 #define NUM_CH OFDM_NUM_CH
-
-/* UI colour palette */
-#define C_BAR    0xff131313u
-#define C_PANEL  0xff202020u
-#define C_RULE   0xff7de3ffu
-#define C_WHITE  0xffffffffu
-#define C_GREY   0xff9a9a9au
-#define C_DIM    0xff4a4a4au
-#define C_SEL    0xff3c3c3cu
-#define C_GREEN  0xff00ff00u
-#define C_DGREEN 0xff008000u
-#define C_AMBER  0xffffb000u
 
 typedef struct {
     int dbm;
@@ -60,7 +49,24 @@ static const char *const PAGE[2][3][4] = {
     { { "L1", "L2", "L3", "L4" }, { "L5", "L6", "L7", "L8" }, { NULL, NULL, NULL, NULL } },
 };
 static const int PAGE_COLS[2] = { 3, 2 };
-static const char *const SIDE[3] = { "Scan Now", "Raceband", "Lowband" };
+
+/* The side list, top to bottom: the scan, the band pages, then pages of their own (pages.h), one line each */
+typedef struct {
+    const char *label;
+    int     band;       /* the band page it shows in PAGE, 1 on; 0: none */
+    page_fn open;       /* the page OK (or RIGHT) opens */
+} side_t;
+static const side_t SIDE[] = {
+    { "Scan Now", 0, NULL },
+    { "Raceband", 1, NULL },
+    { "Lowband",  2, NULL },
+    { "Picture",  0, picture_page },
+};
+#define NSIDE ((int)(sizeof SIDE / sizeof SIDE[0]))
+static int side_of_band(int page) {
+    for (int k = 0; k < NSIDE; k++) if (SIDE[k].band == page + 1) return k;
+    return 0;
+}
 
 static int ch_of_label(const char *l) {
     if (!l) return -1;
@@ -142,42 +148,6 @@ typedef struct {
     int scanning, done, total;
     char status[80];
 } view_t;
-
-/* Where the page goes. Goggles 3: the whole screen, on the video plane. Goggles N3: its stock live view keeps the video plane
- * ("video plane busy"), so the page is a card over DJI's menu that core.display shows (tg_ui_open_popup, as the Analog mod's
- * channel page, tinkerglass-mod-analog#33). The card is the canvas' rectangle OX, OY, OW x OH; the rest is not shown. */
-#define CH_POPUP (TG_TUNE_LAYOUT == 2)
-#if CH_POPUP
-#define OX      340             /* the library's card (ui_internal.h POP_*) */
-#define OY      70
-#define OW      1240
-#define OH      940
-#define BAR_H   84
-#define PAN_X   OX
-#define PAN_W   OW
-#define SIDE_W  270
-#define SIDE_PAD 36
-#define PAGE_X  (PAN_X + SIDE_W + 30)
-#define PAGE_W  (PAN_X + PAN_W - PAGE_X - 30)
-#define CELL_W  ((PAGE_W - 40) / 3)
-#define CELL_H  120
-#define GRID_Y  (OY + 300)
-#else
-#define OX      0
-#define OY      0
-#define OW      TG_UI_W
-#define OH      TG_UI_H
-#define BAR_H   84
-#define PAN_X   120
-#define PAN_W   (TG_UI_W - 2 * PAN_X)
-#define SIDE_W  440
-#define SIDE_PAD 50
-#define PAGE_X  (PAN_X + SIDE_W + 40)
-#define PAGE_W  (PAN_X + PAN_W - PAGE_X - 40)
-#define CELL_W  360
-#define CELL_H  140
-#define GRID_Y  360
-#endif
 
 static void draw_bars(tg_ui *ui, int x, int y, int level) {
     for (int i = 0; i < 5; i++) {
@@ -263,14 +233,18 @@ static void draw(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH]) {
     tg_ui_rect(ui, PAN_X + SIDE_W, BAR_H + 30, 2, TG_UI_H - BAR_H - 60, 0, C_DIM);
 #endif
 
-    /* sidebar: the page in view is marked, the focused row filled */
-    for (int k = 0; k < 3; k++) {
-        const int y = OY + BAR_H + 40 + k * 96;
-        const int shown = (k == 0 && v->scanning) || (k > 0 && v->page == k - 1);
-        if (v->focus == 0 && v->side == k) tg_ui_rect(ui, PAN_X + 2, y, SIDE_W - 2, 84, 0, C_SEL);
+    /* sidebar: the page in view is marked, the focused row filled; a rule above the pages that are no band */
+    for (int k = 0; k < NSIDE; k++) {
+        const side_t *e = &SIDE[k];
+        const int y = OY + BAR_H + 40 + k * 96, on = v->focus == 0 && v->side == k;
+        const int shown = (k == 0 && v->scanning) || (e->band && v->page == e->band - 1);
+        const int room = SIDE_W - SIDE_PAD - (k ? SIDE_PAD + 24 : 10);
+        const int font = tg_ui_text_width(ui, TG_FONT_STRONG, e->label) <= room ? TG_FONT_STRONG :
+                         tg_ui_text_width(ui, TG_FONT_BODY, e->label) <= room ? TG_FONT_BODY : TG_FONT_SMALL;
+        if (e->open && !SIDE[k - 1].open) tg_ui_rect(ui, PAN_X + SIDE_PAD, y - 7, SIDE_W - 2 * SIDE_PAD, 2, 0, C_DIM);
+        if (on) tg_ui_rect(ui, PAN_X + 2, y, SIDE_W - 2, 84, 0, C_SEL);
         if (shown) tg_ui_rect(ui, PAN_X + 2, y, 8, 84, 0, C_WHITE);
-        tg_ui_text(ui, TG_FONT_STRONG, PAN_X + SIDE_PAD, y + (84 - tg_ui_line_height(ui, TG_FONT_STRONG)) / 2, SIDE[k],
-                   v->focus == 0 && v->side == k ? C_WHITE : C_GREY);
+        tg_ui_text(ui, font, PAN_X + SIDE_PAD, y + (84 - tg_ui_line_height(ui, font)) / 2, e->label, on ? C_WHITE : C_GREY);
         if (k > 0) tg_ui_text(ui, TG_FONT_STRONG, PAN_X + SIDE_W - SIDE_PAD, y + (84 - tg_ui_line_height(ui, TG_FONT_STRONG)) / 2,
                               ">", C_GREY);
     }
@@ -713,12 +687,15 @@ static int tp_step(const char *data_dir, const char *run_dir, int restart) {
 }
 
 int main(int argc, char **argv) {
+    const char *data_dir = getenv("TG_DATA_DIR");
+    const page_env_t env = { .data_dir = data_dir ? data_dir : "" };
+    /* a bar over the picture of a running viewer (view.c bar_open): nothing of the list, nor of the radio */
+    if (argc > 1 && !strcmp(argv[1], "--picture")) return picture_bar(&env);
     int straight = argc > 1 && !strcmp(argv[1], "--last");     /* the last channel, without the list */
     const int next_test = argc > 1 && !strcmp(argv[1], "--next-test"), restart_tests = argc > 1 && !strcmp(argv[1], "--restart-tests");
     char analog_dir[TGC_PATH_MAX];
     tgc_path(analog_dir, sizeof analog_dir, TG_PATH_ANALOG_DIR);
     if (!switch_from_analog(analog_dir, !straight && !next_test && !restart_tests)) return 0;
-    const char *data_dir = getenv("TG_DATA_DIR");
     const char *cfg_file = getenv("TG_CONFIG_FILE");
     char conf_path[256] = "", scan_path[256] = "";
     if (data_dir && data_dir[0]) {
@@ -750,7 +727,7 @@ int main(int argc, char **argv) {
     const int last = ofdm_ch_index(v.saved_freq);
     if (last >= 0) grid_to_channel(&v, last);
     else grid_enter(&v);
-    v.side = v.page + 1;
+    v.side = side_of_band(v.page);
 
     int launch = straight ? last : -1;
     if (launch < 0 && !camera_view_first()) return 0;
@@ -765,20 +742,24 @@ int main(int argc, char **argv) {
         if (k == TG_UI_EXIT) break;
         if (v.focus == 0) {
             if (k == TG_UI_UP && v.side > 0) v.side--;
-            else if (k == TG_UI_DOWN && v.side < 2) v.side++;
+            else if (k == TG_UI_DOWN && v.side < NSIDE - 1) v.side++;
             else if (k == TG_UI_BACK) break;
             else if (k == TG_UI_OK || k == TG_UI_RIGHT) {
-                if (v.side == 0) {
+                if (SIDE[v.side].open) {
+                    const int r = SIDE[v.side].open(ui, &env);
+                    if (r == PAGE_EXIT) break;
+                    if (r == PAGE_WATCH && last >= 0) launch = last;
+                } else if (v.side == 0) {
                     if (k == TG_UI_OK && radio_free(analog_dir, ui)) launch = do_scan(ui, &v, rows, scan_path);
-                } else { v.page = v.side - 1; grid_enter(&v); }
+                } else { v.page = SIDE[v.side].band - 1; grid_enter(&v); }
             }
-            if (v.side > 0) v.page = v.side - 1;      /* the band under the cursor is shown */
+            if (SIDE[v.side].band) v.page = SIDE[v.side].band - 1;      /* the band under the cursor is shown */
         } else {
             if (k == TG_UI_UP) grid_step(&v, 0, -1);
             else if (k == TG_UI_DOWN) grid_step(&v, 0, 1);
             else if (k == TG_UI_RIGHT) grid_step(&v, 1, 0);
-            else if (k == TG_UI_LEFT) { if (!grid_step(&v, -1, 0)) { v.focus = 0; v.side = v.page + 1; } }
-            else if (k == TG_UI_BACK) { v.focus = 0; v.side = v.page + 1; }
+            else if (k == TG_UI_LEFT) { if (!grid_step(&v, -1, 0)) { v.focus = 0; v.side = side_of_band(v.page); } }
+            else if (k == TG_UI_BACK) { v.focus = 0; v.side = side_of_band(v.page); }
             else if (k == TG_UI_OK) { launch = ch_of_label(PAGE[v.page][v.col][v.row]); if (launch >= 0) break; }
         }
     }

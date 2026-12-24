@@ -17,6 +17,11 @@
 #include "rec_mode.h"
 
 const char *ofdm_settings_dev_path = OFDM_DEV_PATH;
+#if defined(TG_PATH_DATA)
+const char *ofdm_settings_look_path = TG_PATH_DATA "/open_ofdm/" LOOK_FILE;
+#else
+const char *ofdm_settings_look_path = "open_ofdm/" LOOK_FILE;
+#endif
 
 static int on_flag(const char *v, int dflt) {
     return v[0] == '1' ? 1 : v[0] == '0' ? 0 : dflt;
@@ -79,6 +84,7 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     s->hud_size = 1;    /* Medium */
     s->diversity = 1;   /* Quad (4 antennas) */
     s->aspect = 0;      /* 16:9 Fullscreen */
+    s->look = LOOK_NATURAL;
     s->early = 1;
     s->match = 1;
     s->direct = 0;
@@ -169,6 +175,14 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     FLAG("testmode", testmode);
     if (get(&c, "aspect", v, sizeof v))
         s->aspect = !strcmp(v, "Camera shape") ? 2 : choice(v, ASPECT, s->aspect);  /* accept the previous label */
+
+    PICK("look", look, LOOK_NAME);
+    if (s->look != LOOK_CUSTOM) s->look_set = LOOK_PRESET[s->look];
+    else {
+        char own[512];
+        read_text(ofdm_settings_look_path, own, sizeof own);
+        look_parse(own, &s->look_set);
+    }
 
     /* the engine: the menu's two, or one of dev.conf's */
     if (c.dev && ofdm_conf_value(c.dev, "engine", v, sizeof v)) {

@@ -29,6 +29,10 @@ static inline const char *ofdm_view_bin(char *out, size_t n)
     return TG_PATHS_VIEW_BIN[0] == '/' ? (snprintf(out, n, "%s", TG_PATHS_VIEW_BIN), out) : ofdm_file(out, n, TG_PATHS_VIEW_BIN);
 }
 
+/* Set by a page of the channel list that wants to go on over the live picture ("--picture"): the viewer starts the
+ * channel list's program with it once, when the first picture is on the panel */
+#define OFDM_OVER_ENV "OPEN_OFDM_OVER"
+
 /* The run directory of all mods */
 static inline const char *ofdm_run_root(void)
 {
