@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * channels.c — OpenOFDM channel picker for the tinkerglass console: a dark status bar, a dark panel with cyan
- * accent rules, a sidebar (Scan Now, the two bands, and pages such as Picture: SIDE[], pages.h) and the band's channel
- * grid (R1-R4 | R5-R8 | E1 F1 F2 F4, or L1-L4 | L5-L8) with each channel's status mark and signal bars. Drawn entirely with our own code and primitives.
+ * channels.c — OpenOFDM channel picker for the tinkerglass console: a side list (Scan, the two bands, and pages such as
+ * Picture: SIDE[], pages.h), the scan's line, and the band's channels as cards (R1-R4 | R5-R8 | E1 F1 F2 F4, or
+ * L1-L4 | L5-L8) with what the last scan heard there. How it looks: kit.h.
  */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
@@ -52,20 +52,20 @@ static const char *const PAGE[2][3][4] = {
 static const int PAGE_COLS[2] = { 3, 2 };
 
 /* The side list, top to bottom: the scan, the band pages, then pages of their own (pages.h), one line each */
-enum { PAGE_CONVERT = PAGE_EXIT + 1 };        /* convert.c, a program of its own, takes over */
-static int convert_open(tg_ui *ui, const page_env_t *env) { (void)ui; (void)env; return PAGE_CONVERT; }
+enum { PAGE_RECORDINGS = PAGE_EXIT + 1 };     /* recordings.c, a program of its own, takes over */
+static int recordings_open(tg_ui *ui, const page_env_t *env) { (void)ui; (void)env; return PAGE_RECORDINGS; }
 typedef struct {
     const char *label;
     int     band;       /* the band page it shows in PAGE, 1 on; 0: none */
     page_fn open;       /* the page OK (or RIGHT) opens */
 } side_t;
 static const side_t SIDE[] = {
-    { "Scan Now", 0, NULL },
+    { "Scan",     0, NULL },
     { "Raceband", 1, NULL },
     { "Lowband",  2, NULL },
     { "Picture",  0, picture_page },
     { "OSD",      0, osd_page },
-    { "Convert",  0, convert_open },            /* the last one: on the N3 only with convert= in dev.conf (docs/CONVERT.md) */
+    { "Recordings", 0, recordings_open },       /* the last one: on the N3 only with convert= in dev.conf (docs/CONVERT.md) */
 };
 #define NSIDE ((int)(sizeof SIDE / sizeof SIDE[0]))
 static int g_side = TG_CAPS_WIDE ? NSIDE : NSIDE - 1;      /* how many of them are shown */
@@ -157,120 +157,76 @@ typedef struct {
     char status[80];
 } view_t;
 
-static void draw_bars(tg_ui *ui, int x, int y, int level) {
+#define SIDE_W   (CH_POPUP ? 250 : 352)
+#define SIDE_H   (CH_POPUP ? 88 : 96)
+#define SIDE_GAP (CH_POPUP ? 12 : 16)
+#define GRID_X   (K_X + SIDE_W + (CH_POPUP ? 24 : 32))
+#define GRID_W   (K_X + K_W - GRID_X)
+#define GAP      (CH_POPUP ? 16 : 24)
+#define GRID_Y   (K_TOP + 96)
+#define CELL_W   ((GRID_W - 2 * GAP) / 3)
+#define CELL_H   ((K_END - GRID_Y - 3 * 16) / 4)
+
+static void draw_bars(tg_ui *ui, int right, int bottom, int level, uint32_t c) {
     for (int i = 0; i < 5; i++) {
-        int h = 12 + i * 9;
-        tg_ui_rect(ui, x + i * 14, y + 48 - h, 9, h, 0, i < level ? C_GREEN : C_DIM);
+        const int h = 14 + i * 8;
+        tg_ui_rect(ui, right - (5 - i) * 15 + 5, bottom - h, 10, h, 3, i < level ? c : K_LINE);
     }
 }
 
+/* A channel: its name and what is on it, then the frequency and how strong */
 static void draw_cell(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH], int c, int r) {
     const char *lbl = PAGE[v->page][c][r];
     if (!lbl) return;
-    const int x = PAGE_X + c * (CELL_W + 20), y = GRID_Y + r * (CELL_H + 10);
-    const int i = ch_of_label(lbl);
-    const int sel = v->focus == 1 && v->col == c && v->row == r;
-    if (sel) {
-        tg_ui_rect(ui, x, y, CELL_W, CELL_H, 0, C_SEL);
-        tg_ui_outline(ui, x, y, CELL_W, CELL_H, 0, 3, C_WHITE);
-    }
+    const int x = GRID_X + c * (CELL_W + GAP), y = GRID_Y + r * (CELL_H + 16), i = ch_of_label(lbl), pad = CH_POPUP ? 18 : 28;
+    const int on = v->focus == 1 && v->col == c && v->row == r, small = CELL_H < 140;
     const ch_row_t *row = i >= 0 ? &rows[i] : NULL;
-    /* only shown: 5.8 GHz SRD band (ofdm_channels.h), a channel outside it greyed */
-    const int srd = row ? ofdm_ch_srd(OFDM_CH[i].freq_mhz) : 0;
-    const char *note = srd == 2 ? "outside 5.8 GHz SRD" : srd == 1 ? "edge of band" : NULL;
-    /* status mark: green OpenOFDM narrow, amber OpenOFDM wide, grey nothing (yet) */
-    uint32_t mark = !row ? C_DIM : row->hit == 1 ? C_GREEN : row->hit == 2 ? C_AMBER : row->scanned ? C_GREY : C_DIM;
-    tg_ui_rect(ui, x + 22, y + 30, 30, 30, 0, mark);
-    const int lw = tg_ui_text(ui, TG_FONT_TITLE, x + 72, y + 18, lbl, !row ? C_DIM : srd == 2 ? C_GREY : C_WHITE);
-    char s[48];
-    if (!row) snprintf(s, sizeof s, "below range");
-    else if (row->scanned) snprintf(s, sizeof s, "%d MHz  %d dBm", OFDM_CH[i].freq_mhz, row->dbm);
-    else snprintf(s, sizeof s, "%d MHz", OFDM_CH[i].freq_mhz);
-    if (row && row->scanned && tg_ui_text_width(ui, TG_FONT_SMALL, s) > CELL_W - 72 - 8)     /* a narrow cell (the N3's card) */
-        snprintf(s, sizeof s, "%d  %d dBm", OFDM_CH[i].freq_mhz, row->dbm);
-    const int lh = tg_ui_line_height(ui, TG_FONT_SMALL);
-    int fy = note ? y + CELL_H - 8 - 2 * lh : y + 84;
-    if (fy < y + 72) fy = y + 72;                            /* under the bars */
-    if (note && srd == 2 && tg_ui_text_width(ui, TG_FONT_SMALL, note) > CELL_W - 84) note = "outside SRD";
-    tg_ui_text(ui, TG_FONT_SMALL, x + 72, fy, s, row ? C_GREY : C_DIM);
-    if (note) tg_ui_text(ui, TG_FONT_SMALL, x + 72, fy + lh, note, srd == 2 ? C_GREY : C_AMBER);
-    if (row) draw_bars(ui, x + CELL_W - 92, y + 24, level_of(row));
-    if (row && OFDM_CH[i].freq_mhz == v->saved_freq) {      /* left of the bars; "last" where "last used" is too long */
-        const char *lu = x + 72 + lw + 14 + tg_ui_text_width(ui, TG_FONT_SMALL, "last used") <= x + CELL_W - 104 ? "last used" : "last";
-        tg_ui_text(ui, TG_FONT_SMALL, x + 72 + lw + 14, y + 36, lu, C_RULE);
-    }
+    const int hit = row && row->hit;
+    const int top = y + (small ? 2 : 10), low = y + CELL_H - tg_ui_line_height(ui, TG_FONT_BODY) - (small ? 8 : 12), right = x + CELL_W - pad;
+    char t[32];
+    kit_row(ui, x, y, CELL_W, CELL_H, on, row ? K_PANEL : 0);
+    if (!on && hit) tg_ui_outline(ui, x, y, CELL_W, CELL_H, K_R, 2, K_GOOD);
+    const int lw = tg_ui_text(ui, TG_FONT_TITLE, x + pad, top, lbl, !row ? K_OFF : K_TEXT);
+    if (!row) { kit_text(ui, TG_FONT_BODY, x + pad, low, CELL_W - 2 * pad, CH_POPUP ? "Not usable" : "Below the radio's range", K_OFF); return; }
+    if (OFDM_CH[i].freq_mhz == v->saved_freq) kit_tag(ui, x + pad + lw + 16, top + 20, CH_POPUP ? "Last" : "Last watched", on ? K_TEXT : K_MUTED);
+    if (row->scanned) draw_bars(ui, right, top + 60, level_of(row), hit ? K_GOOD : K_MUTED);
+    snprintf(t, sizeof t, CH_POPUP ? "%d" : "%d MHz", OFDM_CH[i].freq_mhz);
+    tg_ui_text(ui, TG_FONT_BODY, x + pad, low, t, on ? K_TEXT : K_MUTED);
+    if (hit) snprintf(t, sizeof t, "%s", CH_POPUP ? "Signal" : row->hit == 2 ? "Signal, wide" : "Signal, narrow");
+    else if (row->scanned) snprintf(t, sizeof t, "%d dBm", row->dbm);
+    else t[0] = 0;
+    kit_right(ui, hit ? TG_FONT_STRONG : TG_FONT_BODY, right, low, t, hit ? K_GOOD : on ? K_TEXT : K_MUTED);
 }
 
 static void draw(tg_ui *ui, const view_t *v, const ch_row_t rows[NUM_CH]) {
     char s[96];
-#if CH_POPUP
-    /* the card: its corners stay clear (never drawn), the header over a rule, the sidebar beside a line */
-    tg_ui_rect(ui, OX, OY, OW, OH, 40, C_PANEL);
-    tg_ui_rect(ui, OX + 30, OY + BAR_H, OW - 60, 2, 0, C_RULE);
-    tg_ui_rect(ui, PAN_X + SIDE_W, OY + BAR_H + 30, 2, OH - BAR_H - 60, 0, C_DIM);
-    {
-        const int ty = OY + (BAR_H - tg_ui_line_height(ui, TG_FONT_BODY)) / 2;
-        int x = OX + 40;
-        x += tg_ui_text(ui, TG_FONT_TITLE, x, OY + (BAR_H - tg_ui_line_height(ui, TG_FONT_TITLE)) / 2, g_iq ? "IQ RECORDER" : "OPENOFDM", C_WHITE) + 40;
-        snprintf(s, sizeof s, "%s", ofdm_ch_label(v->saved_freq));
-        x += tg_ui_text(ui, TG_FONT_BODY, x, ty, s, C_WHITE) + 40;
-        x += tg_ui_text(ui, TG_FONT_BODY, x, ty, strcmp(v->band, "wide") == 0 ? "Wide" : strcmp(v->band, "narrow") == 0 ? "540p60 Narrow" : "Auto", C_WHITE) + 40;
-        snprintf(s, sizeof s, "Gain %d dB", v->gain);
-        tg_ui_text(ui, TG_FONT_BODY, x, ty, s, C_WHITE);
-    }
-#else
-    tg_ui_rect(ui, 0, 0, TG_UI_W, TG_UI_H, 0, 0xff000000u);
+    snprintf(s, sizeof s, "%s  \xc2\xb7  Gain %d dB", strcmp(v->band, "wide") == 0 ? "Wide band" : strcmp(v->band, "narrow") == 0 ? "Narrow band, 540p60" : "Band automatic", v->gain);
+    kit_page(ui, g_iq ? "IQ recorder" : "OpenOFDM", s);
 
-    /* status bar */
-    tg_ui_rect(ui, 0, 0, TG_UI_W, BAR_H, 0, C_BAR);
-    tg_ui_text(ui, TG_FONT_TITLE, 40, (BAR_H - tg_ui_line_height(ui, TG_FONT_TITLE)) / 2, g_iq ? "IQ RECORDER" : "OPENOFDM", C_WHITE);
-    const int ty = (BAR_H - tg_ui_line_height(ui, TG_FONT_BODY)) / 2;
-    snprintf(s, sizeof s, "RF: OpenOFDM %s", ofdm_ch_label(v->saved_freq));
-    tg_ui_text(ui, TG_FONT_BODY, 420, ty, s, C_WHITE);
-    snprintf(s, sizeof s, "Mode: %s",
-             strcmp(v->band, "wide") == 0 ? "Wide 27M" :
-             strcmp(v->band, "narrow") == 0 ? "540p60 Narrow" : "Auto");
-    tg_ui_text(ui, TG_FONT_BODY, 860, ty, s, C_WHITE);
-    snprintf(s, sizeof s, "Gain: %d dB", v->gain);
-    tg_ui_text(ui, TG_FONT_BODY, 1340, ty, s, C_WHITE);
-
-    /* the menu: dark panel with cyan accent rules left and right */
-    tg_ui_rect(ui, PAN_X, BAR_H, PAN_W, TG_UI_H - BAR_H, 0, C_PANEL);
-    tg_ui_rect(ui, PAN_X, BAR_H, 2, TG_UI_H - BAR_H, 0, C_RULE);
-    tg_ui_rect(ui, PAN_X + PAN_W - 2, BAR_H, 2, TG_UI_H - BAR_H, 0, C_RULE);
-    tg_ui_rect(ui, PAN_X + SIDE_W, BAR_H + 30, 2, TG_UI_H - BAR_H - 60, 0, C_DIM);
-#endif
-
-    /* sidebar: the page in view is marked, the focused row filled; a rule above the pages that are no band */
-    for (int k = 0; k < g_side; k++) {
+    /* the side list: the band in view stays marked while the grid has the keys; a rule above the pages that are no band */
+    for (int k = 0, y = K_TOP; k < g_side; k++, y += SIDE_H + SIDE_GAP) {
         const side_t *e = &SIDE[k];
-        const int y = OY + BAR_H + 40 + k * 96, on = v->focus == 0 && v->side == k;
-        const int shown = (k == 0 && v->scanning) || (e->band && v->page == e->band - 1);
-        const int room = SIDE_W - SIDE_PAD - (k ? SIDE_PAD + 24 : 10);
-        const int font = tg_ui_text_width(ui, TG_FONT_STRONG, e->label) <= room ? TG_FONT_STRONG :
-                         tg_ui_text_width(ui, TG_FONT_BODY, e->label) <= room ? TG_FONT_BODY : TG_FONT_SMALL;
-        if (e->open && !SIDE[k - 1].open) tg_ui_rect(ui, PAN_X + SIDE_PAD, y - 7, SIDE_W - 2 * SIDE_PAD, 2, 0, C_DIM);
-        if (on) tg_ui_rect(ui, PAN_X + 2, y, SIDE_W - 2, 84, 0, C_SEL);
-        if (shown) tg_ui_rect(ui, PAN_X + 2, y, 8, 84, 0, C_WHITE);
-        tg_ui_text(ui, font, PAN_X + SIDE_PAD, y + (84 - tg_ui_line_height(ui, font)) / 2, e->label, on ? C_WHITE : C_GREY);
-        if (k > 0) tg_ui_text(ui, TG_FONT_STRONG, PAN_X + SIDE_W - SIDE_PAD, y + (84 - tg_ui_line_height(ui, TG_FONT_STRONG)) / 2,
-                              ">", C_GREY);
+        const int on = v->focus == 0 && v->side == k, shown = (k == 0 && v->scanning) || (e->band && v->page == e->band - 1);
+        const int pad = CH_POPUP ? 18 : 28, font = kit_w(ui, TG_FONT_STRONG, e->label) <= SIDE_W - 2 * pad ? TG_FONT_STRONG : TG_FONT_BODY;
+        if (e->open && !SIDE[k - 1].open) { tg_ui_rect(ui, K_X + pad, y + 4, SIDE_W - 2 * pad, 2, 0, K_LINE); y += 10; }
+        kit_row(ui, K_X, y, SIDE_W, SIDE_H, on, shown ? K_RAISED : 0);
+        kit_text(ui, font, K_X + pad, kit_mid(ui, font, y, SIDE_H), SIDE_W - pad - 8, e->label, on || shown ? K_TEXT : K_MUTED);
+        if (k && !CH_POPUP) kit_tri(ui, K_X + SIDE_W - 34, y + SIDE_H / 2, 11, KIT_RIGHT, on ? K_ACCENT : K_OFF);
     }
 
-    /* the page: progress bar and its line, then the grid */
-    const int pb_y = OY + BAR_H + (CH_POPUP ? 50 : 70), pb_w = PAGE_W;
-    tg_ui_rect(ui, PAGE_X, pb_y, pb_w, 28, 0, C_WHITE);
-    const int fill = v->total ? pb_w * v->done / v->total : 0;
-    if (fill > 0) tg_ui_rect(ui, PAGE_X, pb_y, fill, 28, 0, v->scanning ? C_DGREEN : C_GREEN);
-    tg_ui_text(ui, TG_FONT_BODY, PAGE_X, pb_y + 48, v->status, C_WHITE);
-    tg_ui_text(ui, TG_FONT_STRONG, PAGE_X, GRID_Y - 60, v->page ? "Lowband" : "Raceband", C_GREY);
+    /* the scan's line; at the right what there is to know about the channel in focus */
+    const int sw = kit_text(ui, TG_FONT_STRONG, GRID_X, K_TOP + 4, GRID_W, v->status, K_TEXT);
+    const int f = v->focus == 1 && !v->scanning ? ch_of_label(PAGE[v->page][v->col][v->row]) : -1, srd = f >= 0 ? ofdm_ch_srd(OFDM_CH[f].freq_mhz) : 0;
+    char note[80] = "";
+    if (srd) snprintf(note, sizeof note, "%s is %s the 5.8 GHz SRD band", OFDM_CH[f].label, srd == 1 ? "at the edge of" : "outside");
+    if (note[0] && !CH_POPUP && sw + 40 + kit_w(ui, TG_FONT_BODY, note) <= GRID_W) kit_right(ui, TG_FONT_BODY, GRID_X + GRID_W, K_TOP + 4, note, K_WARN);
+    if (v->scanning) kit_bar(ui, GRID_X, K_TOP + 64, GRID_W, 14, v->done, v->total, K_ACCENT);
+    if (note[0] && CH_POPUP) kit_text(ui, TG_FONT_BODY, GRID_X, K_TOP + 46, GRID_W, note, K_WARN);
 
     for (int c = 0; c < PAGE_COLS[v->page]; c++)
         for (int r = 0; r < 4; r++) draw_cell(ui, v, rows, c, r);
 
-    tg_ui_text(ui, TG_FONT_SMALL, PAGE_X, OY + OH - 70,
-               v->scanning ? "Scanning...   BACK  stop" : v->focus ? g_iq ? "OK  open recorder     BACK  menu" : "OK  watch     BACK  menu" : "OK  select     BACK  close",
-               C_GREY);
+    kit_keys(ui, v->scanning ? "BACK|Stop the scan" : v->focus ? g_iq ? "OK|Open the recorder|BACK|Menu" : "OK|Watch|BACK|Menu" : "OK|Select|BACK|Close");
     tg_ui_present(ui);
 }
 
@@ -311,21 +267,15 @@ static int switch_from_analog(const char *dir, int interactive) {
         tgc_log('W', "open_ofdm", "Direct launch skipped: radio unavailable");
         return 0;
     }
-    tg_ui *ui = tg_ui_open_popup("open_ofdm_switch");
+    tg_ui *ui = kit_open_note("open_ofdm_switch");
     if (!ui) return 0;
     const char *error = "Cannot check Analog radio ownership";
     if (state < 0) goto failed;
-    tg_ui_message(ui, "Switch from Analog to OpenOFDM?", "OK  stop Analog video and switch     BACK  keep Analog");
-    if (tg_ui_present(ui) < 0) goto cancel;
-    for (;;) {
-        int k = tg_ui_key(ui, -1);
-        if (k == TG_UI_BACK || k == TG_UI_EXIT) goto cancel;
-        if (k == TG_UI_OK) break;
-    }
+    if (kit_ask(ui, "Switch to OpenOFDM?", "Analog is running and has the radio. Its video stops when you switch.", "Switch", "Keep Analog", 0) != 1) goto cancel;
 
     state = ofdm_analog_state(dir);
     if (state < 0) goto failed;
-    if (!state) { tg_ui_close(ui); return 1; }
+    if (!state) { kit_close(ui); return 1; }
 
     /* Same request as Analog's Select Aircraft hook. Its worker owns the
      * mode change, child shutdown and return to stock radio firmware. */
@@ -336,8 +286,7 @@ static int switch_from_analog(const char *dir, int interactive) {
         goto failed;
     }
     tgc_log('I', "open_ofdm", "Asked Analog to release the radio");
-    tg_ui_message(ui, "Switching to OpenOFDM...", "Waiting for Analog to stop. BACK closes OpenOFDM.");
-    tg_ui_present(ui);
+    kit_note(ui, "Switching to OpenOFDM", "Waiting for Analog to give the radio back...", "BACK|Close OpenOFDM");
     const int64_t end = tgc_mono_ms() + TG_OPEN_OFDM_ANALOG_WAIT_MS;
     while ((state = ofdm_analog_state(dir)) > 0) {
         if (tgc_mono_ms() >= end) {
@@ -348,16 +297,15 @@ static int switch_from_analog(const char *dir, int interactive) {
         if (k == TG_UI_BACK || k == TG_UI_EXIT) goto cancel;
     }
     if (state < 0) goto failed;
-    tg_ui_close(ui);
+    kit_close(ui);
     return 1;
 
 failed:
     tgc_log('W', "open_ofdm", "%s", error);
-    tg_ui_message(ui, error, "Select a DJI aircraft, wait for O4, then try OpenOFDM again.");
-    tg_ui_present(ui);
+    kit_note(ui, error, "Select a DJI aircraft, wait for O4, then try OpenOFDM again.", "OK|Close");
     tg_ui_key(ui, TG_OPEN_OFDM_ANALOG_NOTICE_MS);
 cancel:
-    tg_ui_close(ui);
+    kit_close(ui);
     return 0;
 }
 
@@ -366,8 +314,8 @@ static int radio_free(const char *dir, tg_ui *ui) {
     if (!ofdm_analog_state(dir)) return 1;
     tgc_log('W', "open_ofdm", "Radio unavailable");
     if (ui) {
-        tg_ui_message(ui, "Radio busy", "Reopen OpenOFDM to switch from Analog.");
-        tg_ui_present(ui);
+        kit_dim(ui);
+        kit_note(ui, "The radio is busy", "Analog has started. Open OpenOFDM again to switch.", "OK|Close");
         tg_ui_key(ui, TG_OPEN_OFDM_ANALOG_NOTICE_MS);
     }
     return 0;
@@ -386,14 +334,14 @@ static int do_scan(tg_ui *ui, view_t *v, ch_row_t rows[NUM_CH], const char *scan
         execl(ofdm_view_bin(bin, sizeof bin), "open_ofdm_view", "scan", "--gain", gain_s, "--out", scan_path, (char *)NULL);
         _exit(127);
     }
-    if (pid < 0) { snprintf(v->status, sizeof v->status, "Scan failed to start"); return -1; }
+    if (pid < 0) { snprintf(v->status, sizeof v->status, "The scan did not start"); return -1; }
     v->scanning = 1; v->done = 0; v->total = NUM_CH;
     for (int i = 0; i < NUM_CH; i++) rows[i] = (ch_row_t){ .dbm = -120 };
     int st = 0, whole = 0;      /* whole: it ran to its end; if not, the file may be an earlier scan's */
     for (;;) {
         pid_t w = waitpid(pid, &st, WNOHANG);
         v->done = load_rows(rows, tmp);
-        snprintf(v->status, sizeof v->status, "Scanning %d / %d", v->done, NUM_CH);
+        snprintf(v->status, sizeof v->status, v->done ? "Scanning: %d of %d channels" : "Getting the radio ready...", v->done, NUM_CH);
         draw(ui, v, rows);
         if (w == pid || w < 0) { whole = w == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0; break; }
         int k = tg_ui_key(ui, 150);
@@ -410,9 +358,9 @@ static int do_scan(tg_ui *ui, view_t *v, ch_row_t rows[NUM_CH], const char *scan
     }
     const int best = scan_pick(h, NUM_CH, &sole);
     if (!got) snprintf(v->status, sizeof v->status, "Scan stopped");
-    else if (!found) snprintf(v->status, sizeof v->status, "Scanning done: no OpenOFDM signal found");
-    else if (sole) snprintf(v->status, sizeof v->status, "Scanning done: one transmitter, on %s", OFDM_CH[best].label);
-    else snprintf(v->status, sizeof v->status, "Scanning done: %d OpenOFDM found", found);
+    else if (!found) snprintf(v->status, sizeof v->status, "No OpenOFDM signal found");
+    else if (sole) snprintf(v->status, sizeof v->status, "One transmitter found, on %s", OFDM_CH[best].label);
+    else snprintf(v->status, sizeof v->status, "%d channels with a signal found", found);
     if (best >= 0) grid_to_channel(v, best);
     if (!whole || !sole || got < NUM_CH || !v->open_found) return -1;
     for (int left = 30; left > 0; left--) {                 /* 3 s: OK now, any other key not at all */
@@ -420,7 +368,7 @@ static int do_scan(tg_ui *ui, view_t *v, ch_row_t rows[NUM_CH], const char *scan
         if (left % 10 == 0) draw(ui, v, rows);
         const int k = tg_ui_key(ui, 100);
         if (k == TG_UI_OK) break;
-        if (k != TG_UI_NONE) { snprintf(v->status, sizeof v->status, "Scanning done: one transmitter, on %s", OFDM_CH[best].label); return -1; }
+        if (k != TG_UI_NONE) { snprintf(v->status, sizeof v->status, "One transmitter found, on %s", OFDM_CH[best].label); return -1; }
     }
     return best;
 }
@@ -449,12 +397,11 @@ static int viewer_runs(void) {
 /* A message for some seconds, where a screen can be had: a popup, else nothing but the log */
 static void tell_user(const char *title, const char *text) {
     tgc_log('W', "open_ofdm_channels", "%s: %s", title, text);
-    tg_ui *ui = tg_ui_open_popup("open_ofdm_notice");
+    tg_ui *ui = kit_open_note("open_ofdm_notice");
     if (!ui) return;
-    tg_ui_message(ui, title, text);
-    tg_ui_present(ui);
+    kit_note(ui, title, text, "OK|Close");
     tg_ui_key(ui, TG_OPEN_OFDM_ANALOG_NOTICE_MS);
-    tg_ui_close(ui);
+    kit_close(ui);
 }
 
 /* OpenOFDM picked in the menu while DJI's camera view is open: the view has the video plane. It is closed first (the
@@ -575,23 +522,20 @@ static int tp_close_view(const char *run_dir) {
 }
 
 /* A screen for a moment: title, its lines; OK or BACK end it early */
-static void tp_show(const char *title, uint32_t tone, const char *const *lines, const uint32_t *colours, int n, int ms) {
+static void tp_show(const char *title, const char *const *lines, const uint32_t *colours, int n, int ms) {
     tg_ui *ui = tg_ui_open("open_ofdm_tests");
     if (!ui) return;
-    tg_ui_rect(ui, 0, 0, TG_UI_W, TG_UI_H, 0, 0xff000000u);
-    tg_ui_rect(ui, PAN_X, 160, PAN_W, TG_UI_H - 320, 0, C_PANEL);
-    tg_ui_rect(ui, PAN_X, 160, 2, TG_UI_H - 320, 0, C_RULE);
-    tg_ui_rect(ui, PAN_X + PAN_W - 2, 160, 2, TG_UI_H - 320, 0, C_RULE);
-    tg_ui_text(ui, TG_FONT_TITLE, PAN_X + 60, 210, title, tone);
+    kit_page(ui, title, "");
     const int lh = tg_ui_line_height(ui, TG_FONT_BODY) + 12;
-    for (int i = 0; i < n && 320 + i * lh < TG_UI_H - 200; i++)
-        tg_ui_text(ui, TG_FONT_BODY, PAN_X + 60, 320 + i * lh, lines[i], colours ? colours[i] : C_WHITE);
+    for (int i = 0; i < n && K_TOP + 40 + i * lh < K_END; i++)
+        kit_text(ui, TG_FONT_BODY, K_X, K_TOP + 40 + i * lh, K_W, lines[i], colours ? colours[i] : K_TEXT);
+    kit_keys(ui, "OK|Go on");
     tg_ui_present(ui);
     for (int left = ms; left > 0; left -= 100) {
         const int k = tg_ui_key(ui, 100);
         if (k == TG_UI_OK || k == TG_UI_BACK || k == TG_UI_EXIT) break;
     }
-    tg_ui_close(ui);
+    kit_close(ui);
 }
 
 /* One press. 1: open the last channel now; 0: nothing more to do. */
@@ -604,14 +548,14 @@ static int tp_step(const char *data_dir, const char *run_dir, int restart) {
     char err[96];
     if (tgc_read(plan_p, text, sizeof text) < 0) {
         const char *l[] = { "There is no test plan on the goggles:", plan_p };
-        tp_show("NO TEST PLAN", C_AMBER, l, NULL, 2, 4000);
+        tp_show("NO TEST PLAN", l, NULL, 2, 4000);
         return 0;
     }
     if (tp_parse(text, &plan, err, sizeof err) < 0) {
         snprintf(msg, sizeof msg, "open_ofdm: TEST PLAN BROKEN: %s", err);
         tp_log(run_dir, msg);
         const char *l[] = { TP_FILE, err, "Nothing was changed." };
-        tp_show("TEST PLAN BROKEN", C_AMBER, l, NULL, 3, 6000);
+        tp_show("TEST PLAN BROKEN", l, NULL, 3, 6000);
         return 0;
     }
     char pos_t[64] = "";
@@ -622,7 +566,7 @@ static int tp_step(const char *data_dir, const char *run_dir, int restart) {
         snprintf(msg, sizeof msg, "open_ofdm: TESTS DONE (%d)", plan.n);
         tp_log(run_dir, msg);
         const char *l[] = { "All tests of the plan are done.", "Restart tests begins at the first one again." };
-        tp_show("TESTS DONE", C_GREEN, l, NULL, 2, 4000);
+        tp_show("TESTS DONE", l, NULL, 2, 4000);
         return 0;
     }
 
@@ -630,7 +574,7 @@ static int tp_step(const char *data_dir, const char *run_dir, int restart) {
         snprintf(msg, sizeof msg, "open_ofdm: TEST %d/%d not applied: the channel did not close", idx + 1, plan.n);
         tp_log(run_dir, msg);
         const char *l[] = { "The open channel did not close.", "Nothing was changed: leave it with BACK and press again." };
-        tp_show("TEST NOT APPLIED", C_AMBER, l, NULL, 2, 6000);
+        tp_show("TEST NOT APPLIED", l, NULL, 2, 6000);
         return 0;
     }
 
@@ -658,7 +602,7 @@ static int tp_step(const char *data_dir, const char *run_dir, int restart) {
         snprintf(msg, sizeof msg, "open_ofdm: TEST %d/%d not applied: %s not written (%s)", idx + 1, plan.n, OFDM_DEV_FILE, strerror(errno));
         tp_log(run_dir, msg);
         const char *l[] = { "The settings could not be stored.", msg + 11 };
-        tp_show("TEST NOT APPLIED", C_AMBER, l, NULL, 2, 6000);
+        tp_show("TEST NOT APPLIED", l, NULL, 2, 6000);
         return 0;
     }
     char bad[TGC_CFG_KEY] = "";
@@ -668,7 +612,7 @@ static int tp_step(const char *data_dir, const char *run_dir, int restart) {
                  strerror(errno), bad[0] ? ", " : "", bad);
         tp_log(run_dir, msg);
         const char *l[] = { "The settings could not be stored.", msg + 11 };
-        tp_show("TEST NOT APPLIED", C_AMBER, l, NULL, 2, 6000);
+        tp_show("TEST NOT APPLIED", l, NULL, 2, 6000);
         return 0;
     }
     char pos_new[64];
@@ -688,14 +632,14 @@ static int tp_step(const char *data_dir, const char *run_dir, int restart) {
     int n = 0;
     for (int i = 0; i < nk; i++) {
         snprintf(rows[n], sizeof rows[n], "%s = %s", keys[i], vals[i]);
-        l[n] = rows[n]; c[n++] = C_WHITE;
+        l[n] = rows[n]; c[n++] = K_TEXT;
     }
-    if (!nk) { l[n] = "No settings: the channel opens as it is."; c[n++] = C_GREY; }
+    if (!nk) { l[n] = "No settings: the channel opens as it is."; c[n++] = K_MUTED; }
     if (skipped[0]) {
         snprintf(rows[n], sizeof rows[n], "SKIPPED: %.*s", (int)sizeof rows[n] - 12, skipped);
-        l[n] = rows[n]; c[n++] = C_AMBER;
+        l[n] = rows[n]; c[n++] = K_WARN;
     }
-    tp_show(title, C_WHITE, l, c, n, skipped[0] ? 5000 : 2500);
+    tp_show(title, l, c, n, skipped[0] ? 5000 : 2500);
     return 1;
 }
 
@@ -757,15 +701,20 @@ int main(int argc, char **argv) {
     }
     ch_row_t rows[NUM_CH];
     v.done = load_rows(rows, scan_path);
-    snprintf(v.status, sizeof v.status, v.done ? "Last scan" : "Scan Ready");
+    snprintf(v.status, sizeof v.status, v.done ? "Result of the last scan" : "Pick a channel, or scan for a signal");
 
     /* start on the last channel's page, in the grid */
     const int last = ofdm_ch_index(v.saved_freq);
     if (last >= 0) grid_to_channel(&v, last);
     else grid_enter(&v);
     v.side = side_of_band(v.page);
+    if (getenv(OFDM_SIDE_ENV)) {                               /* back from Recordings: there again */
+        unsetenv(OFDM_SIDE_ENV);
+        v.focus = 0;
+        for (int i = 0; i < g_side; i++) if (SIDE[i].open == recordings_open) v.side = i;
+    }
 
-    int launch = straight ? last : -1, convert = 0;
+    int launch = straight ? last : -1, recordings = 0;
     if (launch < 0 && !camera_view_first()) return 0;
     tg_ui *ui = launch >= 0 ? NULL : open_list(analog_dir);
     if (launch < 0) {
@@ -774,7 +723,7 @@ int main(int argc, char **argv) {
     }
     if (picture_only) {
         const int r = picture_page(ui, &env);
-        if (r != PAGE_WATCH) { tg_ui_close(ui); return 0; }
+        if (r != PAGE_WATCH) { kit_close(ui); return 0; }
         launch = last;                          /* none watched yet: the list, to choose one */
     }
     while (launch < 0) {
@@ -789,7 +738,7 @@ int main(int argc, char **argv) {
                 if (SIDE[v.side].open) {
                     const int r = SIDE[v.side].open(ui, &env);
                     if (r == PAGE_EXIT) break;
-                    if (r == PAGE_CONVERT) { convert = 1; break; }
+                    if (r == PAGE_RECORDINGS) { recordings = 1; break; }
                     if (r == PAGE_WATCH && last >= 0) launch = last;
                 } else if (v.side == 0) {
                     if (k == TG_UI_OK && radio_free(analog_dir, ui)) launch = do_scan(ui, &v, rows, scan_path);
@@ -806,11 +755,11 @@ int main(int argc, char **argv) {
         }
     }
     if (launch >= 0 && !radio_free(analog_dir, ui)) launch = -1;
-    if (ui) tg_ui_close(ui);
+    if (ui) kit_close(ui);
 
-    if (convert) {
+    if (recordings) {
         char b[256];
-        execl(ofdm_bin(b, sizeof b, "convert"), "convert", "--from-channels", (char *)NULL);
+        execl(ofdm_bin(b, sizeof b, "recordings"), "recordings", "--from-channels", (char *)NULL);
         return 1;
     }
     if (launch < 0) return 0;

@@ -134,9 +134,9 @@ int main(void) {
     CHECK(l.hide == (1u << OSD_EL_POSITION | 1u << OSD_EL_SPEED) && l.areas == 2);
     CHECK(page("ddddddddox") == PAGE_EXIT && page("dddddddddorrrdddox") == PAGE_EXIT);
     l = now(); CHECK(l.areas == (2 | 1 << 8));
-    /* back to normal: all of the file, not the menu's settings */
+    /* reset: all of the file and the characters; on or off stays */
     page("ddddddddddrlb"); CHECK(now().areas);
-    page("ddddddddddob"); l = now(); CHECK(!memcmp(&l, &normal, sizeof l) && !strcmp(g_font, "Font from SD card"));
+    page("ddddddddddob"); l = now(); CHECK(!memcmp(&l, &normal, sizeof l) && !strcmp(g_font, "Letters only"));
 
     /* a setting that is refused is said */
     static op_t o;

@@ -45,11 +45,19 @@ static inline void osd_burn_make(osd_burn_t *b, int w, int h, int cols, int rows
     osd_src_free(&src);
 }
 
-/* chars: OSD_FONT_*; sign: 1 leaves the record switch's "&0".."&9" out; conf: osd.conf's path or NULL. o is changed */
-static inline void osd_burn(osd_burn_t *b, uint8_t *y, int stride, int w, int h, ofdm_osd_t *o, int chars, int sign, const char *conf) {
-    if (o->cols <= 0 || o->rows <= 0) return;
+/* chars: OSD_FONT_*; sign: 1 leaves the record switch's "&0".."&9" out; conf: osd.conf's path or NULL. o is changed.
+ * 1: osd_burn_rows() may be called, by several threads too */
+static inline int osd_burn_begin(osd_burn_t *b, int w, int h, ofdm_osd_t *o, int chars, int sign, const char *conf) {
+    if (o->cols <= 0 || o->rows <= 0) return 0;
     if (!b->made || b->w != w || b->h != h || b->cols != o->cols || b->rows != o->rows) osd_burn_make(b, w, h, o->cols, o->rows, chars, conf);
     osd_prepare(o, sign, &b->skin.look);
-    (void)osd_draw_rows(y, stride, w, h, o, &b->skin, 0, h, 1);
+    return 1;
+}
+/* The lines top..top+n of the picture, y = the first of them */
+static inline void osd_burn_rows(const osd_burn_t *b, uint8_t *y, int stride, const ofdm_osd_t *o, int top, int n) {
+    (void)osd_draw_rows(y, stride, b->w, b->h, o, &b->skin, top, n, 1);
+}
+static inline void osd_burn(osd_burn_t *b, uint8_t *y, int stride, int w, int h, ofdm_osd_t *o, int chars, int sign, const char *conf) {
+    if (osd_burn_begin(b, w, h, o, chars, sign, conf)) osd_burn_rows(b, y, stride, o, 0, h);
 }
 #endif

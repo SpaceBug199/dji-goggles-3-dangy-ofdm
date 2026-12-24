@@ -45,6 +45,7 @@
 #include "tg_contract.h"
 #include "tg_open_ofdm_contract.h"
 #include "s2_gate.h"
+#include "../src/analog.h"
 #include "../src/paths.h"
 #include "tg_status.h"
 #include "tg_request.h"
@@ -59,6 +60,7 @@
 #include "doubt_guard.h"
 #include "cells_rec.h"
 #include "convert_run.h"
+#include "play.h"
 #include "avi_rec.h"
 #include "rec_mode.h"
 #include "iq_rec.h"
@@ -100,6 +102,7 @@
 #include "../hook/dsp_offload.h"
 
 static volatile int g_stop = 0;
+static volatile int g_to_analog = 0;                     /* Analog wants the radio (analog_round): it is left to it, not put back to stock */
 static volatile int g_ch_delta = 0;
 static int g_iq_mode;                                    /* --iq: the IQ recorder's page (iq_rec_live), whatever engine is set */
 static volatile int g_iq_press;                          /* OK there: start or stop */
@@ -267,10 +270,29 @@ static int cam_round(int *waited) {
     return 0;
 }
 
+/* The Analog mod does not ask before it takes the radio: its service holds its lock from the moment it wants it, and loads
+ * its own firmware at once. A viewer that went on would load OpenOFDM's again, and the two took the radio from each other
+ * until Analog gave up (seen on the Goggles 3, 2026-12-24). So the viewer ends, and does not load DJI's firmware on the way out:
+ * the radio is Analog's by then, which puts it back when it is done. */
+static void analog_round(void) {
+    if (g_stop || ofdm_analog_state(TG_PATH_ANALOG_DIR) != 1) return;
+    fprintf(stderr, "open_ofdm: Analog takes the radio: closing for it\n");
+    g_to_analog = 1;
+    g_stop = 1;
+}
+/* The way out of a receiver: DJI's firmware into the radio, unless the radio is Analog's now. 0: it is as it should be */
+static int radio_give_back(void) {
+    if (g_to_analog) { fprintf(stderr, "open_ofdm: the radio is left to Analog\n"); return 0; }
+    fprintf(stderr, "open_ofdm: restoring stock O4 radio firmware\n");
+    return radio_stock(1);
+}
+static const char *off_text(void) { return g_to_analog ? "Analog has the radio" : "Stock O4 restored"; }
+
 static void *cam_fn(void *arg) {
     (void)arg;
     int waited = 0;
     while (!g_stop && !__atomic_load_n(&g_cam_quit, __ATOMIC_RELAXED)) {
+        analog_round();
         usleep(cam_round(&waited) ? 200000 : 50000);
     }
     return NULL;
@@ -2852,7 +2874,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
                 draw_status_screen(&lctx, "RADIO DID NOT START", HUD_RED, "Radio did not start - press BACK and open the channel again", NULL);
                 message_for(2000);
             }
-            radio_stock(1);
+            radio_give_back();
             goto out_screen;
         }
         loaded_here = 1;
@@ -2861,7 +2883,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
             fprintf(stderr, "open_ofdm: radio park timed out\n");
             draw_status_screen(&lctx, "RADIO DID NOT START", HUD_RED, "Radio did not start - press BACK and open the channel again", NULL);
             message_for(2000);
-            radio_stock(1);
+            radio_give_back();
             goto out_screen;
         }
     } else if (run_dir && run_dir[0]) {
@@ -2875,7 +2897,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
         fprintf(stderr, "open_ofdm: radio_open failed\n");
         draw_status_screen(&lctx, "NO RADIO", HUD_RED, "The radio did not answer - press BACK, and restart the goggles if this repeats", NULL);
         message_for(2000);
-        if (loaded_here) radio_stock(1);
+        if (loaded_here) radio_give_back();
         goto out_screen;
     }
     /* Goggles N3, the wide filter (about +/-16.5 MHz, channel FIR off; stock +/-10 MHz cuts the 23.4 MHz signal's
@@ -4105,9 +4127,8 @@ live_done:
 #endif
     radio_close();
     if (loaded_here) {
-        draw_status_screen(&lctx, "STOPPING", HUD_WHITE, "Giving the radio back to the goggles...", NULL);
-        fprintf(stderr, "open_ofdm: restoring stock O4 radio firmware\n");
-        radio_stock(1);
+        draw_status_screen(&lctx, "STOPPING", HUD_WHITE, g_to_analog ? "Analog takes over..." : "Giving the radio back to the goggles...", NULL);
+        radio_give_back();
     }
 
 out_screen:
@@ -4124,7 +4145,7 @@ out_screen:
     pthread_mutex_destroy(&lctx.screen_mu);
     keys_stop();
     later_stop();
-    write_home_status("grey", "Off", "Stock O4 restored", "Off", 0);
+    write_home_status("grey", "Off", off_text(), "Off", 0);
     if (lock_fd >= 0) close(lock_fd);
     return 0;
 }
@@ -4682,11 +4703,10 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
     s2_radio_close();               /* nothing to do after s2_radio_drop() */
 
 out_radio:
-    draw_status_screen(&lctx, "STOPPING", HUD_WHITE, "Giving the radio back to the goggles...", NULL);
-    fprintf(stderr, "open_ofdm: restoring stock O4 radio firmware\n");
-    back = radio_stock(1);
-    if (back < 0) back = radio_stock(1);
-    fprintf(stderr, "open_ofdm: stock O4 radio firmware %s\n", back == 0 ? "is back" : "did NOT come back: switch the goggles off and on");
+    draw_status_screen(&lctx, "STOPPING", HUD_WHITE, g_to_analog ? "Analog takes over..." : "Giving the radio back to the goggles...", NULL);
+    back = radio_give_back();
+    if (back < 0) back = radio_give_back();
+    if (!g_to_analog) fprintf(stderr, "open_ofdm: stock O4 radio firmware %s\n", back == 0 ? "is back" : "did NOT come back: switch the goggles off and on");
 
 out_screen:
     cells_rec_stop();
@@ -4701,7 +4721,7 @@ out_screen:
     keys_stop();
     later_stop();
     if (back < 0) write_home_status("red", "Radio off", "Switch the goggles off and on", "Off", 0);
-    else write_home_status("grey", "Off", "Stock O4 restored", "Off", 0);
+    else write_home_status("grey", "Off", off_text(), "Off", 0);
     if (lock_fd >= 0) close(lock_fd);
     return 0;
 }
@@ -4966,6 +4986,8 @@ int main(int argc, char **argv) {
     const char *ap_path = ap_std, *cp_path = cp_std, *l1c_path = l1c_std, *rpc_path = rpc_std;
     const char *boot_path = ofdm_file(boot_b, sizeof boot_b, "assets/dsp_boot.bin");
     if (argc >= 2 && strcmp(argv[1], "convert") == 0) return convert_main(argc - 2, argv + 2);
+    if (argc >= 2 && strcmp(argv[1], "play") == 0) return play_main(argc - 2, argv + 2);
+    if (argc >= 2 && strcmp(argv[1], "thumbs") == 0) return thumbs_main(argc - 2, argv + 2);
     if (argc >= 2 && strcmp(argv[1], "c2d-test") == 0) return screen_c2d_test();
     if (argc >= 2 && strcmp(argv[1], "stock") == 0) return radio_stock(1) == 0 ? 0 : 1;
     if (argc >= 3 && strcmp(argv[1], "load") == 0) return radio_load(argv[2], &g_stop) == 0 ? 0 : 1;

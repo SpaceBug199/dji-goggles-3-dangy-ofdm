@@ -21,6 +21,7 @@
 
 static const char *const CHARS[] = { "Letters only", "With symbols", "Betaflight font", "Font from SD card" };     /* mod.json */
 #define NCHARS 4
+#define CHARS_NORMAL 0                  /* mod.json's default */
 static const char *const EL_LABEL[OSD_EL_COUNT] = { "Satellites", "GPS position", "Altitude", "Home distance", "Home arrow", "Speed",
     "Distance flown", "Battery voltage", "Current", "mAh used", "Timers", "Link quality", "RSSI" };
 #define FONTS_MAX 64
@@ -109,7 +110,7 @@ static void op_done(op_t *p) {
 /* ---- the rows ---- */
 enum { R_ON, R_CHARS, R_FONT, R_SIZE, R_X, R_Y, R_BRIGHT, R_OUTLINE, R_ELEMENTS, R_AREAS, R_RESET, ROWS };
 static const char *const LABEL[ROWS] = { "OSD", "Characters", "Font file", "Size", "Left / right", "Up / down", "Brightness", "Black edge",
-                                         "Hide elements", "Hide areas", "Back to normal" };
+                                         "Hide elements", "Hide areas", "Reset OSD" };
 
 /* The sizes in the order LEFT and RIGHT go through them: HDZero's, then percent */
 static int size_step(int size, int dir) {
@@ -205,16 +206,18 @@ static void sample_font(op_t *p) {
     if (osd_src_builtin(&p->src, 0) < 0) p->src_is[0] = 0;
 }
 
-static void draw_sample(tg_ui *ui, op_t *p, int x0, int y0, int w, int part) {
-    const int by = TG_UI_W / w, sw = TG_UI_W / by, sh = TG_UI_H / by;
+/* The whole picture with the OSD, w wide; or, large, the part of it that p->crop_* say, as large as in the goggles */
+static void draw_sample(tg_ui *ui, op_t *p, int x0, int y0, int w, int large) {
+    const int h = w * 9 / 16;
+    static uint32_t small[TG_UI_W / 2 * (TG_UI_H / 2)];
     uint32_t *const px = tg_ui_pixels(ui);
     for (int y = 0; y < TG_UI_H; y++) memset(g_luma + (size_t)y * TG_UI_W, y < 480 ? 150 - y / 12 : 60 + (y - 480) / 12, TG_UI_W);
-    p->crop_x = 0; p->crop_y = TG_UI_H - part;
+    p->crop_x = 0; p->crop_y = TG_UI_H - h;
     if (p->on) {
         ofdm_osd_t o;
         sample_grid(&o);
         const osd_geom_t g = osd_geom(TG_UI_W, TG_UI_H, o.cols, o.rows, &p->look);
-        p->crop_x = g.x0; p->crop_y = within(g.y0 + 16 * g.ch, 0, TG_UI_H - part);      /* the last four rows */
+        p->crop_x = within(g.x0, 0, TG_UI_W - w); p->crop_y = within(g.y0 + 20 * g.ch - h, 0, TG_UI_H - h);      /* down to the last row */
         p->skin.chars = p->chars;
         sample_font(p);
         if (p->chars && p->src.lum && (p->skin.sheet.cw != g.cw || p->skin.sheet.ch != g.ch || !p->skin.sheet.px ||
@@ -226,85 +229,72 @@ static void draw_sample(tg_ui *ui, op_t *p, int x0, int y0, int w, int part) {
         osd_prepare(&o, 1, &p->look);
         osd_draw_rows(g_luma, TG_UI_W, TG_UI_W, TG_UI_H, &o, &p->skin, 0, TG_UI_H, 1);
     }
-    for (int y = 0; y < sh; y++)
-        for (int x = 0; x < sw; x++) {
-            int sum = 0;
-            for (int k = 0; k < by * by; k++) sum += g_luma[(size_t)(y * by + k / by) * TG_UI_W + (size_t)(x * by + k % by)];
-            const uint32_t v = (uint32_t)(sum / (by * by));
-            px[(size_t)(y0 + y) * TG_UI_W + (size_t)(x0 + x)] = 0xff000000u | v << 16 | v << 8 | v;
-        }
-    /* as large as in the picture: the corner with the battery */
-    for (int y = 0; y < part; y++)
-        for (int x = 0; x < sw; x++) {
-            const uint32_t v = g_luma[(size_t)(p->crop_y + y) * TG_UI_W + (size_t)(p->crop_x + x)];
-            px[(size_t)(y0 + sh + 60 + y) * TG_UI_W + (size_t)(x0 + x)] = 0xff000000u | v << 16 | v << 8 | v;
-        }
-    tg_ui_text(ui, TG_FONT_SMALL, x0, y0 + sh + 60 - tg_ui_line_height(ui, TG_FONT_SMALL) - 6, "Bottom left, full size", C_GREY);
+    if (large) {
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+            px[(size_t)(y0 + y) * TG_UI_W + (size_t)(x0 + x)] = 0xff000000u | 0x010101u * g_luma[(size_t)(p->crop_y + y) * TG_UI_W + (size_t)(p->crop_x + x)];
+        return;
+    }
+    for (int y = 0; y < TG_UI_H / 2; y++) for (int x = 0; x < TG_UI_W / 2; x++) {
+        const uint8_t *const l = g_luma + (size_t)(2 * y) * TG_UI_W + 2 * x;
+        small[(size_t)y * (TG_UI_W / 2) + (size_t)x] = 0xff000000u | 0x010101u * (uint32_t)((l[0] + l[1] + l[TG_UI_W] + l[TG_UI_W + 1]) / 4);
+    }
+    kit_image(ui, x0, y0, w, h, small, TG_UI_W / 2, TG_UI_H / 2, 0);
 }
 
 /* ---- the screens ---- */
-static void fit(tg_ui *ui, int right, int left, int y, const char *s, uint32_t c) {      /* set to the right, smaller if it is long */
-    const int font = tg_ui_text_width(ui, TG_FONT_STRONG, s) <= right - left ? TG_FONT_STRONG : TG_FONT_SMALL;
-    char t[OSD_NAME_MAX];
-    snprintf(t, sizeof t, "%s", s);
-    for (size_t n = strlen(t); n > 4 && tg_ui_text_width(ui, font, t) > right - left; n--) snprintf(t + n - 4, 4, "...");
-    tg_ui_text(ui, font, right - tg_ui_text_width(ui, font, t), y + (tg_ui_line_height(ui, TG_FONT_STRONG) - tg_ui_line_height(ui, font)) / 2, t, c);
-}
-
-static void small(tg_ui *ui, int x, int y, int w, const char *s, uint32_t c) {
-    char t[96];
-    snprintf(t, sizeof t, "%s", s);
-    for (size_t n = strlen(t); n > 4 && tg_ui_text_width(ui, TG_FONT_SMALL, t) > w; n--) snprintf(t + n - 4, 4, "...");
-    if (t[0]) tg_ui_text(ui, TG_FONT_SMALL, x, y, t, c);
-}
-
-static void draw_page(tg_ui *ui, op_t *p, int sel) {
-    const int x = PAN_X + (CH_POPUP ? 40 : 60), w = CH_POPUP ? 620 : 860, rh = CH_POPUP ? 66 : 76, top = OY + BAR_H + (CH_POPUP ? 20 : 36);
-    const int sx = x + w + 50, sw = CH_POPUP ? 480 : 640, lh = tg_ui_line_height(ui, TG_FONT_SMALL);
-    page_frame(ui, "OSD", "UP/DOWN  choose     LEFT/RIGHT  change     BACK  channel list");
+static void draw_page(tg_ui *ui, op_t *p, int sel, int large) {
+    const int w = CH_POPUP ? 640 : 880, gap = 8, rh = (K_END - K_TOP + gap) / ROWS, h = rh - gap, pad = CH_POPUP ? 20 : 28;
+    const int sx = K_X + w + (CH_POPUP ? 36 : 56), sw = K_X + K_W - sx;
+    kit_page(ui, "OSD", "");
     for (int r = 0; r < ROWS; r++) {
-        const int y = top + r * rh, on = r == sel, ty = y + (rh - 6 - tg_ui_line_height(ui, TG_FONT_STRONG)) / 2;
-        const int opens = r == R_ELEMENTS || r == R_AREAS;
+        const int y = K_TOP + r * rh, on = r == sel, ty = kit_mid(ui, TG_FONT_STRONG, y, h), right = K_X + w - pad;
         char v[OSD_NAME_MAX];
         row_text(p, r, v, sizeof v);
-        if (on) tg_ui_rect(ui, x - 20, y, w + 40, rh - 6, 0, C_SEL);
-        tg_ui_text(ui, TG_FONT_STRONG, x, ty, LABEL[r], on ? C_WHITE : C_GREY);
-        if (r == R_RESET) { if (on) fit(ui, x + w, x + w - 60, ty, "OK", C_RULE); continue; }
-        if (!opens) tg_ui_text(ui, TG_FONT_STRONG, x + (CH_POPUP ? 250 : 340), ty, "<", on ? C_RULE : C_DIM);
-        tg_ui_text(ui, TG_FONT_STRONG, x + w - 18, ty, ">", on ? C_RULE : C_DIM);
-        fit(ui, x + w - 34, x + (CH_POPUP ? 280 : 370), ty, v, r == R_FONT && p->chars != OSD_FONT_FILE ? C_GREY : C_WHITE);
+        kit_row(ui, K_X, y, w, h, on, K_PANEL);
+        tg_ui_text(ui, TG_FONT_STRONG, K_X + pad, ty, LABEL[r], on ? K_TEXT : K_MUTED);
+        if (r == R_RESET) continue;
+        if (r == R_ON || r == R_OUTLINE) { kit_switch(ui, right, y, h, r == R_ON ? p->on : p->look.outline); continue; }
+        if (r != R_ELEMENTS && r != R_AREAS) { kit_choice(ui, K_X + pad + (CH_POPUP ? 200 : 260), right, y, h, v, on, r == R_FONT && p->chars != OSD_FONT_FILE ? K_OFF : K_TEXT); continue; }
+        kit_right(ui, TG_FONT_STRONG, right - 40, ty, v, K_TEXT);
+        kit_tri(ui, right - 12, y + h / 2, 13, KIT_RIGHT, on ? K_ACCENT : K_OFF);
     }
-    tg_ui_text(ui, TG_FONT_SMALL, sx, top, "A sample, not your quad's OSD", C_GREY);
-    draw_sample(ui, p, sx, top + lh + 8, sw, CH_POPUP ? 180 : 220);
-    const int below = top + lh + 8 + sw * 9 / 16 + 60 + (CH_POPUP ? 180 : 220) + 16;
-    if (p->failed) small(ui, sx, below, sw, "Could not be stored", C_AMBER);
+    draw_sample(ui, p, sx, K_TOP, sw, large);
+    int y = K_TOP + sw * 9 / 16 + 24;
+    kit_text(ui, TG_FONT_STRONG, sx, y, sw, large ? "Bottom left, as large as in flight" : "The whole picture", large ? K_WARN : K_TEXT);
+    y = kit_wrap(ui, TG_FONT_BODY, sx, y + 50, sw, 2, "A sample, not your quad's OSD.", K_MUTED) + 24;
+    if (p->failed) kit_wrap(ui, TG_FONT_BODY, sx, y, sw, 2, "Could not be stored.", K_WARN);
     else if (p->on) {
-        small(ui, sx, below, sw, p->bad, C_AMBER);
-        small(ui, sx, below + (p->bad[0] ? lh + 4 : 0), sw, p->note, C_GREY);
+        if (p->bad[0]) y = kit_wrap(ui, TG_FONT_BODY, sx, y, sw, 3, p->bad, K_WARN) + 8;
+        if (p->note[0]) kit_wrap(ui, TG_FONT_BODY, sx, y, sw, 2, p->note, K_MUTED);
     }
+    kit_keys(ui, sel == R_RESET ? "OK|Reset|BACK|Channels" : sel == R_ELEMENTS || sel == R_AREAS ? "OK|Choose|BACK|Channels" :
+                 sel == R_ON || sel == R_OUTLINE ? "OK|On or off|BACK|Channels" : large ? "<>|Change|OK|Zoom out|BACK|Channels" : "<>|Change|OK|Zoom in|BACK|Channels");
     tg_ui_present(ui);
 }
 
 /* What is not shown: the elements in two columns, or the nine areas as they lie on the picture. PAGE_LIST: back */
 static int hide_page(tg_ui *ui, op_t *p, int areas) {
-    const int n = areas ? 9 : OSD_EL_COUNT, cols = areas ? 3 : 2, x = PAN_X + (CH_POPUP ? 40 : 60), w = PAN_W - (CH_POPUP ? 80 : 120);
-    const int cw = w / cols, rh = areas ? (CH_POPUP ? 180 : 200) : (CH_POPUP ? 84 : 92), top = OY + BAR_H + 90;
+    const int n = areas ? 9 : OSD_EL_COUNT, cols = areas ? 3 : 2, lines = (n + cols - 1) / cols, gap = 14, top = K_TOP + 70;
+    const int cw = (K_W + gap) / cols, rh = (K_END - top + gap) / lines, h = rh - gap;
     unsigned *const set = areas ? &p->look.areas : &p->look.hide;
     for (int sel = 0;;) {
-        page_frame(ui, areas ? "OSD: HIDE AREAS" : "OSD: HIDE ELEMENTS", "Joystick  choose     OK  show or hide     BACK  OSD");
-        tg_ui_text(ui, TG_FONT_SMALL, x, OY + BAR_H + 30, areas ? "Nothing is shown there, warnings neither. With any flight controller." :
-                   "Known by Betaflight's symbols, not with INAV or ArduPilot: hide areas there.", C_GREY);
+        kit_page(ui, areas ? "Hide areas" : "Hide elements", p->failed ? "Could not be stored" : "");
+        kit_text(ui, TG_FONT_BODY, K_X, K_TOP - 2, K_W, areas ? "Nothing is shown in a hidden area, warnings neither. Works with every flight controller." :
+                 "For Betaflight. With INAV or ArduPilot hide areas instead.", K_MUTED);
         for (int i = 0; i < n; i++) {
             static const char *const AREA[9] = { "Top left", "Top", "Top right", "Left", "Middle", "Right", "Bottom left", "Bottom", "Bottom right" };
-            const int cx = x + i % cols * cw, y = top + i / cols * rh, gone = *set >> i & 1u, h = rh - 8;
-            const int ty = y + (h - tg_ui_line_height(ui, TG_FONT_STRONG)) / 2;
-            tg_ui_rect(ui, cx, y, cw - 8, h, 0, i == sel ? C_SEL : areas ? C_BAR : C_PANEL);
-            tg_ui_text(ui, TG_FONT_STRONG, cx + 20, ty, areas ? AREA[i] : EL_LABEL[i], gone ? C_GREY : C_WHITE);
-            const char *const s = gone ? "Hidden" : "Shown";
-            tg_ui_text(ui, TG_FONT_SMALL, cx + cw - 28 - tg_ui_text_width(ui, TG_FONT_SMALL, s),
-                       y + (h - tg_ui_line_height(ui, TG_FONT_SMALL)) / 2 + (areas ? 50 : 0), s, gone ? C_AMBER : C_GREEN);
+            const int cx = K_X + i % cols * cw, y = top + i / cols * rh, gone = *set >> i & 1u;
+            const char *const s = gone ? "Hidden" : "Shown", *const l = areas ? AREA[i] : EL_LABEL[i];
+            kit_row(ui, cx, y, cw - gap, h, i == sel, gone ? 0 : K_PANEL);
+            if (areas) {
+                kit_centre(ui, TG_FONT_STRONG, cx, cw - gap, y + h / 2 - 50, l, gone ? K_OFF : K_TEXT);
+                kit_centre(ui, TG_FONT_BODY, cx, cw - gap, y + h / 2 + 2, s, gone ? K_WARN : K_MUTED);
+            } else {
+                kit_text(ui, TG_FONT_STRONG, cx + 28, kit_mid(ui, TG_FONT_STRONG, y, h), cw - gap - 200, l, gone ? K_OFF : K_TEXT);
+                kit_right(ui, TG_FONT_BODY, cx + cw - gap - 28, kit_mid(ui, TG_FONT_BODY, y, h), s, gone ? K_WARN : K_MUTED);
+            }
         }
-        if (p->failed) tg_ui_text(ui, TG_FONT_SMALL, x, OY + OH - 110, "Could not be stored", C_AMBER);
+        kit_keys(ui, *set >> sel & 1u ? "OK|Show it|BACK|OSD" : "OK|Hide it|BACK|OSD");
         tg_ui_present(ui);
         const int k = tg_ui_key(ui, -1);
         if (k == TG_UI_EXIT) return PAGE_EXIT;
@@ -319,9 +309,9 @@ static int hide_page(tg_ui *ui, op_t *p, int areas) {
 
 int osd_page(tg_ui *ui, const page_env_t *env) {
     static op_t p;                      /* large */
-    int sel = 0, ret = PAGE_LIST;
+    int sel = 0, ret = PAGE_LIST, large = 0;
     op_load(&p, env);
-    draw_page(ui, &p, sel);
+    draw_page(ui, &p, sel, large);
     for (;;) {
         const int k = tg_ui_key(ui, -1);
         if (k == TG_UI_EXIT) { ret = PAGE_EXIT; break; }
@@ -333,10 +323,15 @@ int osd_page(tg_ui *ui, const page_env_t *env) {
             if ((sel == R_ELEMENTS || sel == R_AREAS) && k != TG_UI_LEFT) {
                 if (hide_page(ui, &p, sel == R_AREAS) == PAGE_EXIT) { ret = PAGE_EXIT; break; }
             } else if (sel == R_RESET) {
-                if (k == TG_UI_OK) { p.look = OSD_LOOK_DEFAULT; op_store(&p); }     /* osd.conf's: the two settings stay */
-            } else op_step(&p, sel, k == TG_UI_LEFT ? -1 : 1);
+                if (k == TG_UI_OK) {                         /* osd.conf's, and the characters; on or off stays */
+                    p.look = OSD_LOOK_DEFAULT;
+                    op_store(&p);
+                    if (p.chars != CHARS_NORMAL) op_setting(&p, "osd_font", CHARS[p.chars = CHARS_NORMAL]);
+                }
+            } else if (k == TG_UI_OK && sel != R_ON && sel != R_OUTLINE) large = !large;
+            else op_step(&p, sel, k == TG_UI_LEFT ? -1 : 1);
         }
-        draw_page(ui, &p, sel);
+        draw_page(ui, &p, sel, large);
     }
     op_done(&p);
     return ret;

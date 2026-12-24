@@ -109,18 +109,19 @@ static void pic_step(pic_t *p, int what, int dir) {
 }
 
 static void value_text(const pic_t *p, int f, char *out, size_t n) {
-    snprintf(out, n, LOOK_FIELD[f].neutral ? "%d%s" : p->set.v[f] ? "%+d%s" : "%d%s", p->set.v[f], LOOK_FIELD[f].unit);
+    if (f == LOOK_GAMMA) snprintf(out, n, "%d.%02d", p->set.v[f] / 100, p->set.v[f] % 100);
+    else snprintf(out, n, LOOK_FIELD[f].neutral ? "%d%s" : p->set.v[f] ? "%+d%s" : "%d%s", p->set.v[f], LOOK_FIELD[f].unit);
 }
 
 /* A value's place in its range, filled from where it is neutral */
-static void slider(tg_ui *ui, int x, int y, int w, int h, const pic_t *p, int f, uint32_t fill, uint32_t rest) {
+static void slider(tg_ui *ui, int x, int y, int w, int h, const pic_t *p, int f) {
     const look_field_t *d = &LOOK_FIELD[f];
     const int zero = w * (d->neutral - d->min) / (d->max - d->min), at = w * (p->set.v[f] - d->min) / (d->max - d->min);
-    tg_ui_rect(ui, x, y, w, h, h / 2, rest);
+    tg_ui_rect(ui, x, y, w, h, h / 2, K_LINE);
     const int a = at < zero ? at : zero, b = at < zero ? zero : at;
-    if (b > a) tg_ui_rect(ui, x + a, y, b - a, h, 0, fill);
-    tg_ui_rect(ui, x + zero - 1, y - 4, 2, h + 8, 0, C_GREY);
-    tg_ui_rect(ui, x + at - 5, y - 6, 10, h + 12, 5, C_WHITE);
+    if (b > a) tg_ui_rect(ui, x + a, y, b - a, h, 0, K_ACCENT);
+    tg_ui_rect(ui, x + zero - 1, y - 5, 3, h + 10, 0, K_MUTED);
+    tg_ui_rect(ui, x + at - h, y - h / 2, 2 * h, 2 * h, h, K_TEXT);
 }
 
 /* ---- the page ---- */
@@ -160,67 +161,57 @@ static void draw_sample(tg_ui *ui, int x0, int y0, int w, int h, const look_t *l
         }
 }
 
-static void draw_page(tg_ui *ui, const pic_t *p, int sel, int alone) {
-    const int x = PAN_X + (CH_POPUP ? 40 : 60), w = CH_POPUP ? 720 : 940, rh = CH_POPUP ? 84 : 92, top = OY + BAR_H + 40;
-    const int sx = x + w + 40, sw = PAN_X + PAN_W - sx - (CH_POPUP ? 40 : 60), sh = sw * 9 / 16;
-    page_frame(ui, "PICTURE", alone ? "UP/DOWN  choose     LEFT/RIGHT  change     BACK  close" :
-               "UP/DOWN  choose     LEFT/RIGHT  change     BACK  channel list");
+/* before: the sample as received, to compare */
+static void draw_page(tg_ui *ui, const pic_t *p, int sel, int alone, int before) {
+    const int w = CH_POPUP ? 640 : 880, gap = 10, rh = (K_END - K_TOP + gap) / ROWS, h = rh - gap, pad = CH_POPUP ? 20 : 28;
+    const int sx = K_X + w + (CH_POPUP ? 36 : 56), sw = K_X + K_W - sx, sh = sw * 9 / 16;
+    kit_page(ui, "Picture", "");
     for (int r = 0; r < ROWS; r++) {
-        const int y = top + r * rh, on = r == sel, ty = y + (rh - 8 - tg_ui_line_height(ui, TG_FONT_STRONG)) / 2;
-        const uint32_t c = on ? C_WHITE : C_GREY;
+        const int y = K_TOP + r * rh, on = r == sel, ty = kit_mid(ui, TG_FONT_STRONG, y, h), right = K_X + w - pad;
         char v[24];
-        if (on) tg_ui_rect(ui, x - 20, y, w + 40, rh - 8, 0, C_SEL);
-        if (r == R_LOOK) {
-            tg_ui_text(ui, TG_FONT_STRONG, x, ty, "Look", c);
-            tg_ui_text(ui, TG_FONT_STRONG, x + 260, ty, "<", on ? C_RULE : C_DIM);
-            tg_ui_text(ui, TG_FONT_STRONG, x + 300, ty, LOOK_NAME[p->look], C_WHITE);
-            tg_ui_text(ui, TG_FONT_STRONG, x + 300 + tg_ui_text_width(ui, TG_FONT_STRONG, LOOK_NAME[p->look]) + 24, ty, ">", on ? C_RULE : C_DIM);
-        } else if (r < R_LIVE) {
-            const int f = r - R_VALUES;
-            tg_ui_text(ui, TG_FONT_STRONG, x, ty, LOOK_FIELD[f].label, c);
-            slider(ui, x + 260, y + (rh - 8) / 2 - 5, w - 260 - 130, 10, p, f, C_RULE, C_DIM);
-            value_text(p, f, v, sizeof v);
-            tg_ui_text(ui, TG_FONT_STRONG, x + w - tg_ui_text_width(ui, TG_FONT_STRONG, v), ty, v, C_WHITE);
-        } else {
-            tg_ui_text(ui, TG_FONT_STRONG, x, ty, r == R_LIVE ? "Adjust over the live picture" : "Back to Natural", c);
-            if (on) tg_ui_text(ui, TG_FONT_STRONG, x + w - tg_ui_text_width(ui, TG_FONT_STRONG, "OK"), ty, "OK", C_RULE);
-        }
+        kit_row(ui, K_X, y, w, h, on, K_PANEL);
+        kit_text(ui, TG_FONT_STRONG, K_X + pad, ty, w - 2 * pad - 40, r == R_LOOK ? "Look" : r == R_LIVE ? "Adjust over live picture" : r == R_RESET ? "Reset picture" : LOOK_FIELD[r - R_VALUES].label,
+                 on ? K_TEXT : K_MUTED);
+        if (r == R_LOOK) kit_choice(ui, K_X + 260, right, y, h, LOOK_NAME[p->look], on, K_TEXT);
+        else if (r < R_LIVE) {
+            slider(ui, K_X + pad + 260, y + h / 2 - 6, w - 260 - 2 * pad - 130, 12, p, r - R_VALUES);
+            value_text(p, r - R_VALUES, v, sizeof v);
+            kit_right(ui, TG_FONT_STRONG, right, ty, v, K_TEXT);
+        } else if (r == R_LIVE) kit_tri(ui, right - 12, y + h / 2, 13, KIT_RIGHT, on ? K_ACCENT : K_OFF);
     }
     look_t l;
     look_build(&l, &p->set);
-    const int lh = tg_ui_line_height(ui, TG_FONT_SMALL);
-    int y = top;
-    tg_ui_text(ui, TG_FONT_SMALL, sx, y, "As received (a drawn sample)", C_GREY);
-    draw_sample(ui, sx, y + lh + 8, sw, sh, NULL);
-    y += lh + sh + 36;
-    tg_ui_text(ui, TG_FONT_SMALL, sx, y, LOOK_NAME[p->look], C_WHITE);
-    draw_sample(ui, sx, y + lh + 8, sw, sh, &l);
-    y += lh + sh + 30;
-    if (p->failed) tg_ui_text(ui, TG_FONT_SMALL, sx, y, "Could not be stored", C_AMBER);
-    else {
-        tg_ui_text(ui, TG_FONT_SMALL, sx, y, "While you watch:", C_GREY);
-        tg_ui_text(ui, TG_FONT_SMALL, sx, y + lh + 4, "joystick right", C_GREY);
-    }
+    draw_sample(ui, sx, K_TOP, sw, sh, before ? NULL : &l);
+    int y = K_TOP + sh + 24;
+    kit_text(ui, TG_FONT_STRONG, sx, y, sw, before ? "As received" : LOOK_NAME[p->look], before ? K_WARN : K_TEXT);
+    y = kit_wrap(ui, TG_FONT_BODY, sx, y + 50, sw, 2, "A drawn sample, not your camera.", K_MUTED) + 24;
+    if (p->failed) kit_wrap(ui, TG_FONT_BODY, sx, y, sw, 2, "Could not be stored.", K_WARN);
+    else kit_wrap(ui, TG_FONT_BODY, sx, y, sw, 4, "While watching, push the joystick right to change the live picture.", K_MUTED);
+    char keys[96];
+    snprintf(keys, sizeof keys, "%s|BACK|%s", sel < R_LIVE ? before ? "<>|Change|OK|Show changed" : "<>|Change|OK|Show original" : sel == R_LIVE ? "OK|Open the channel" : "OK|Reset", alone ? "Close" : "Channels");
+    kit_keys(ui, keys);
     tg_ui_present(ui);
 }
 
 int picture_page(tg_ui *ui, const page_env_t *env) {
     pic_t p;
-    int sel = 0, ret = PAGE_LIST;
+    int sel = 0, ret = PAGE_LIST, before = 0;
     pic_load(&p, env);
-    draw_page(ui, &p, sel, env->alone);
+    draw_page(ui, &p, sel, env->alone, before);
     for (;;) {
         const int k = tg_ui_key(ui, 1000);
         if (k == TG_UI_EXIT) { ret = PAGE_EXIT; break; }
         if (k == TG_UI_BACK) break;
         if (k == TG_UI_NONE) continue;
+        const int was = before;
+        before = 0;
         if (k == TG_UI_UP && sel > 0) sel--;
         else if (k == TG_UI_DOWN && sel < ROWS - 1) sel++;
         else if ((k == TG_UI_LEFT || k == TG_UI_RIGHT) && sel < R_LIVE) pic_step(&p, sel, k == TG_UI_RIGHT ? 1 : -1);
-        else if (k == TG_UI_OK && sel == R_LOOK) pic_step(&p, 0, 1);
+        else if (k == TG_UI_OK && sel < R_LIVE) before = !was;
         else if (k == TG_UI_OK && sel == R_RESET) pic_preset(&p, LOOK_NATURAL);
         else if (k == TG_UI_OK && sel == R_LIVE) { setenv(OFDM_OVER_ENV, "--picture", 1); ret = PAGE_WATCH; break; }
-        draw_page(ui, &p, sel, env->alone);
+        draw_page(ui, &p, sel, env->alone, before);
     }
     pic_done(&p);
     return ret;
@@ -228,39 +219,31 @@ int picture_page(tg_ui *ui, const page_env_t *env) {
 
 /* ---- the bar over the live picture ---- */
 enum { T_LOOK, T_VALUES, T_RESET = T_VALUES + LOOK_VALUES, TILES };
-#define TILE_W  204
-#define TILE_H  118
+#define TILE_W  232
+#define TILE_H  122
 #define TGAP    12
-#define TPAD    16
-#define FOOT_H  34
+#define TPAD    20
+#define FOOT_H  66
 #define PBAR_W  (TILES * TILE_W + (TILES - 1) * TGAP + 2 * TPAD)
 #define PBAR_H  (TILE_H + 2 * TPAD + FOOT_H)
 #define PBAR_X  ((TG_UI_W - PBAR_W) / 2)
-#define PBAR_Y  (TG_UI_H - PBAR_H - 30)
-
-static void centred(tg_ui *ui, int font, int x, int w, int y, const char *s, uint32_t c) {
-    tg_ui_text(ui, font, x + (w - tg_ui_text_width(ui, font, s)) / 2, y, s, c);
-}
+#define PBAR_Y  (TG_UI_H - PBAR_H - 34)
 
 static void draw_bar(tg_ui *ui, const pic_t *p, int sel) {
-    uint32_t *px = tg_ui_pixels(ui);
-    for (int y = PBAR_Y; y < PBAR_Y + PBAR_H; y++) memset(px + (size_t)y * TG_UI_W + PBAR_X, 0, PBAR_W * 4);
-    tg_ui_rect(ui, PBAR_X, PBAR_Y, PBAR_W, PBAR_H, 26, 0xd8101214u);
+    kit_fill(ui, PBAR_X, PBAR_Y, PBAR_W, PBAR_H, 0);
+    tg_ui_rect(ui, PBAR_X, PBAR_Y, PBAR_W, PBAR_H, K_R_BIG, 0xe60e1316u);
     for (int i = 0; i < TILES; i++) {
-        const int x = PBAR_X + TPAD + i * (TILE_W + TGAP), y = PBAR_Y + TPAD, on = i == sel;
+        const int x = PBAR_X + TPAD + i * (TILE_W + TGAP), y = PBAR_Y + TPAD, on = i == sel, f = i - T_VALUES;
         char v[24] = "";
-        tg_ui_rect(ui, x, y, TILE_W, TILE_H, 16, on ? 0xff2c3137u : 0xff1c1f23u);
-        if (on) tg_ui_outline(ui, x, y, TILE_W, TILE_H, 16, 3, C_WHITE);
-        const int f = i - T_VALUES;
-        centred(ui, TG_FONT_SMALL, x, TILE_W, y + 12, i == T_LOOK ? "Look" : i == T_RESET ? "Back to" : LOOK_FIELD[f].label, C_GREY);
-        if (i == T_LOOK || i == T_RESET) snprintf(v, sizeof v, "%s", LOOK_NAME[i == T_LOOK ? p->look : LOOK_NATURAL]);
+        kit_row(ui, x, y, TILE_W, TILE_H, on, K_PANEL);
+        kit_centre(ui, TG_FONT_BODY, x, TILE_W, y + 6, i == T_LOOK ? "Look" : i == T_RESET ? "Reset" : LOOK_FIELD[f].label, K_MUTED);
+        if (i == T_LOOK || i == T_RESET) snprintf(v, sizeof v, "%s", i == T_LOOK ? LOOK_NAME[p->look] : "Picture");
         else value_text(p, f, v, sizeof v);
-        centred(ui, TG_FONT_STRONG, x, TILE_W, y + 44, v, i == T_RESET && !on ? C_GREY : C_WHITE);
-        if (i != T_LOOK && i != T_RESET) slider(ui, x + 22, y + TILE_H - 20, TILE_W - 44, 6, p, f, C_RULE, C_DIM);
+        kit_centre(ui, TG_FONT_STRONG, x, TILE_W, y + 50, v, i == T_RESET && !on ? K_MUTED : K_TEXT);
+        if (i != T_LOOK && i != T_RESET) slider(ui, x + 28, y + TILE_H - 20, TILE_W - 56, 8, p, f);
     }
-    centred(ui, TG_FONT_SMALL, PBAR_X, PBAR_W, PBAR_Y + PBAR_H - FOOT_H - 6, p->failed ? "Could not be stored" :
-            sel == T_RESET ? "LEFT/RIGHT  choose     OK  back to Natural     BACK  close" : "LEFT/RIGHT  choose     UP/DOWN  change     BACK  close",
-            p->failed ? C_AMBER : C_GREY);
+    if (p->failed) tg_ui_text(ui, TG_FONT_BODY, PBAR_X + TPAD, PBAR_Y + PBAR_H - 66, "Could not be stored", K_WARN);
+    else kit_keys_at(ui, PBAR_X + TPAD, PBAR_Y + PBAR_H - 68, sel == T_RESET ? "<>|Choose|OK|Reset|BACK|Close" : "<>|Choose|^v|Change|BACK|Close");
     tg_ui_present(ui);
 }
 
@@ -288,7 +271,7 @@ int picture_bar(const page_env_t *env) {
         else if (k == TG_UI_OK && sel == T_RESET) pic_preset(&p, LOOK_NATURAL);
         draw_bar(ui, &p, sel);
     }
-    tg_ui_close(ui);
+    kit_close(ui);
     pic_done(&p);
     return 0;
 }

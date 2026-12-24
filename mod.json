@@ -36,7 +36,7 @@
     "bins": {
       "channels": { "src": ["src/channels.c", "src/picture.c", "src/osd_page.c"], "libs": ["m"], "use": ["ui"] },
       "explain": { "src": ["src/explain.c"], "use": ["ui"] },
-      "convert": { "src": ["src/convert.c"], "use": ["ui"] },
+      "recordings": { "src": ["src/recordings.c"], "use": ["ui"] },
       "open_ofdm_view": { "src": ["view/*.c"], "libs": ["dl", "m"], "cflags": ["-O3", "-ffast-math", "-mcpu=cortex-a55+fp16+dotprod", "-fno-math-errno", "-fno-trapping-math"] }
     },
     "images": {
@@ -289,11 +289,18 @@
       "priority": 211
     },
     {
+      "label": "Recordings",
+      "subtitle": "Watch lossless recordings, make an MP4, delete",
+      "run": "recordings",
+      "kind": "app",
+      "priority": 212
+    },
+    {
       "label": "What do these do?",
       "subtitle": "The main settings explained",
       "run": "explain",
       "kind": "app",
-      "priority": 212
+      "priority": 213
     },
     {
       "label": "IQ recorder",
@@ -301,7 +308,7 @@
       "run": "channels",
       "args": ["--iq"],
       "kind": "app",
-      "priority": 213
+      "priority": 214
     }
   ],
   "home": {

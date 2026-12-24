@@ -38,6 +38,22 @@ static inline uint64_t cells_in_bytes(const cells_in_t *in) {
     return in->before + (at > 0 ? (uint64_t)at : 0u);
 }
 
+/* A record's first 128 bytes can be believed */
+static inline int cells_head_ok(const cells_rec_t *h) {
+    const size_t cells = (size_t)h->rows * h->units * 2u * ((size_t)h->luma + h->chroma);
+    return h->magic == CELLS_MAGIC && h->version >= 1 && h->version <= CELLS_VERSION && h->kind == CELLS_PICTURE && h->size % CELLS_ALIGN == 0 && h->size &&
+           h->size <= CELLS_REC_MAX && h->n_cells <= cells && cells <= OFDM_MAX_STREAM && h->osd_cols <= OFDM_OSD_COLS && h->osd_rows <= OFDM_OSD_ROWS &&
+           (size_t)h->osd_at + 2u * h->osd_cols * h->osd_rows <= h->size && (size_t)h->cells_at + (h->n_cells + 1u) / 2u <= h->size && h->doubt_at <= h->size;
+}
+/* Test builds of 540p90 wrote period_ns where marks, engine and grade_n are now */
+static inline void cells_head_mend(cells_rec_t *h) {
+    uint32_t p;
+    memcpy(&p, &h->marks, 4);
+    if (h->version == 1 && p >= 1000000u && p <= 100000000u && !h->image[0]) {
+        h->period_ns = p; h->marks = 0; h->engine = 0; h->grade_n = 0;
+    }
+}
+
 /* The next whole record or NULL; what is damaged is stepped over, a page at a time */
 static inline const cells_rec_t *cells_next(cells_in_t *in) {
     cells_rec_t *h = (cells_rec_t *)(void *)in->rec;
@@ -52,10 +68,7 @@ static inline const cells_rec_t *cells_next(cells_in_t *in) {
             fclose(in->f); in->f = NULL;
             continue;
         }
-        const size_t cells = (size_t)h->rows * h->units * 2u * ((size_t)h->luma + h->chroma);
-        if (h->magic != CELLS_MAGIC || h->version < 1 || h->version > CELLS_VERSION || h->kind != CELLS_PICTURE || h->size % CELLS_ALIGN || !h->size ||
-            h->size > CELLS_REC_MAX || h->n_cells > cells || cells > OFDM_MAX_STREAM || h->osd_cols > OFDM_OSD_COLS || h->osd_rows > OFDM_OSD_ROWS ||
-            (size_t)h->osd_at + 2u * h->osd_cols * h->osd_rows > h->size || (size_t)h->cells_at + (h->n_cells + 1u) / 2u > h->size || h->doubt_at > h->size) {
+        if (!cells_head_ok(h)) {
             in->skipped += CELLS_ALIGN;
             continue;
         }
@@ -63,11 +76,7 @@ static inline const cells_rec_t *cells_next(cells_in_t *in) {
         const size_t more = h->size - CELLS_ALIGN;
         uint32_t end;
         if (fread(in->rec + CELLS_ALIGN, 1, more, in->f) == more && (memcpy(&end, in->rec + h->size - 4, 4), end == (CELLS_MAGIC ^ h->seq))) {
-            uint32_t p;                  /* test builds of 540p90 wrote period_ns where marks, engine and grade_n are now */
-            memcpy(&p, &h->marks, 4);
-            if (h->version == 1 && p >= 1000000u && p <= 100000000u && !h->image[0]) {
-                h->period_ns = p; h->marks = 0; h->engine = 0; h->grade_n = 0;
-            }
+            cells_head_mend(h);
             return h;
         }
         in->skipped += CELLS_ALIGN;      /* torn: look on behind its first page */
