@@ -482,6 +482,8 @@ struct ofdm_frontend {
     int                upstream;                        /* ofdm_dsp_set_upstream */
     int                fly_keep;                        /* ofdm_dsp_set_fly_keep */
     int                carrier_marks;                   /* ofdm_dsp_set_carrier_marks */
+    int                lost, lost_ok;                   /* ofdm_dsp_set_lost; pictures in a row that passed the usual rules */
+    ofdm_dsp_lost_t    lc;                              /* since that call */
     bad_carriers_t     bc;                              /* the places in a symbol that come wrong every time (bad_carriers.h) */
     unsigned           bc_turn;                         /* pictures: which rows bc looks at */
     int                by_pil;                          /* the last packet was of an AP that slices by its pilots (BAD_SYM_PIL) */
@@ -683,7 +685,8 @@ static void fe_start_frame(ofdm_frontend_t *fe, uint64_t s, int picture) {
     fe->skipped = 0;
     fe->picture.run = 0;
     fe->picture.header = seen;
-    if (fe->in_frame) fe->dropped++;
+    if (fe->in_frame) { fe->dropped++; fe->lc.cut++; }
+    fe->lc.begun++;
     fe->in_frame = 1;
     fe->have_start = 1;
     fe->frame_start = start;
@@ -763,6 +766,19 @@ void ofdm_dsp_set_doubt(ofdm_frontend_t *fe, int on) {
 
 void ofdm_dsp_set_upstream(ofdm_frontend_t *fe, int on) { if (fe) fe->upstream = on != 0; }
 void ofdm_dsp_set_fly_keep(ofdm_frontend_t *fe, int on) { if (fe) fe->fly_keep = on != 0; }
+/* The picture is lost (view.c: none for WARN_US). From here on fe->lost lets damaged pictures through that the usual rules
+ * drop: a damaged live one says more than a frozen one. It ends by itself after three in a row that pass those rules, so
+ * normal reception is never touched. Not before the first picture: noise on an empty channel is not to be shown. */
+void ofdm_dsp_set_lost(ofdm_frontend_t *fe) {
+    if (!N3_SNOW || !fe || !fe->fly_keep || !fe->frames || fe->lost) return;
+    fe->lost = 1;
+    fe->lost_ok = 0;
+    memset(&fe->lc, 0, sizeof fe->lc);
+}
+int ofdm_dsp_lost(const ofdm_frontend_t *fe, ofdm_dsp_lost_t *out) {
+    if (out) *out = fe->lc;
+    return fe->lost;
+}
 void ofdm_dsp_set_carrier_marks(ofdm_frontend_t *fe, int on) { if (fe) fe->carrier_marks = on != 0; }
 int  ofdm_dsp_bad_carriers(const ofdm_frontend_t *fe, uint32_t *looks, uint32_t *found) {
     if (!fe) return 0;
@@ -1034,7 +1050,18 @@ void ofdm_dsp_push_doubts(ofdm_frontend_t *fe, uint32_t sym_idx, uint8_t ph, uin
             /* e607670: a picture begun on the sequences (not on schedule) is not dropped for noise alone */
             const int drop_noise = (snow ? fe->seq_left == 0 : (!fe->by_pil || fe->seq_left == 0 || fe->frame_sched))
                                    && 2 * fe->frame_noise > fe->frame_syms;
-            if ((fe->frame_sched && 2 * fe->frame_bad > fe->frame_syms) || drop_noise) {
+            int drop = (fe->frame_sched && 2 * fe->frame_bad > fe->frame_syms) || drop_noise;
+            /* N3, the picture lost (ofdm_dsp_set_lost): anything with something in it is shown, only a picture that is all
+             * but noise is not; three in a row that pass the usual rules end that */
+            if (fe->lost) {
+                fe->lost_ok = drop ? 0 : fe->lost_ok + 1;
+                if (fe->lost_ok >= 3) fe->lost = 0;
+                const int empty = 8 * fe->frame_noise > 7 * fe->frame_syms;
+                if (empty) fe->lc.noise++;
+                else if (drop) fe->lc.damaged++;
+                drop = empty;
+            }
+            if (drop) {
                 fe->dropped++;
             } else {
                 __atomic_store_n(&fe->frames, fe->frames + 1u, __ATOMIC_RELAXED);

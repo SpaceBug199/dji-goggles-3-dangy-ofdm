@@ -45,8 +45,12 @@ typedef struct {
     int nohdr;                                  /* picture AT's header unreadable: placed by the flywheel */
     int mid;                                    /* picture AT's symbols at -10 dB (between BAD_SYM and BAD_KEEP) */
     int keep;                                   /* ofdm_dsp_set_fly_keep */
+    int lost;                                   /* ofdm_dsp_set_lost before picture AT */
+    int snow;                                   /* picture AT is all but noise */
 } what_t;
 
+static int still;                               /* ofdm_dsp_lost at the end */
+static ofdm_dsp_lost_t lc;
 static ofdm_dsp_count_t run(what_t w) {
     static uint8_t nib[448], code[896];
     const int16_t dl[6] = { 0 };
@@ -63,6 +67,7 @@ static ofdm_dsp_count_t run(what_t w) {
         const int len = 426 + (p % 7 == 6), holes[4] = { 30 + (int)(rn() % 90), 180 + (int)(rn() % 60), 300 + (int)(rn() % 100), 424 };
         int before = at;
         at = 0;
+        if (w.lost && p == AT) ofdm_dsp_set_lost(fe);
         for (int k = 0; k < len; k++, idx++, ph = (ph + 3) & 3) {
             const int hole = k == holes[0] || k == holes[1] || k == holes[2] || (len == 427 && k == holes[3]);
             const int pic = k >= 17 && !hole, last = k == 2 && tail >= 0;
@@ -83,6 +88,7 @@ static ofdm_dsp_count_t run(what_t w) {
             const int in = p == AT && k >= 150, n = k - 150;
             const int loud = in && n < w.loud;
             if (loud) for (int i = 0; i < OFDM_EQ_NB; i++) code[i] = 12 | (rn() & 3);       /* all on the outer ring */
+            if (w.snow && p == AT && pic) for (int i = 0; i < OFDM_EQ_NB; i++) code[i] = rn() & 3;    /* all on the inner ring */
             for (int i = 0; i < 448; i++) nib[i] = (uint8_t)(code[2 * i] | code[2 * i + 1] << 4);
             if (in && n < w.skip) continue;
             if (in && n < w.hidden) { idx--; continue; }
@@ -96,6 +102,7 @@ static ofdm_dsp_count_t run(what_t w) {
     }
     ofdm_dsp_count_t c;
     ofdm_dsp_count(fe, &c);
+    still = ofdm_dsp_lost(fe, &lc);
     ofdm_dsp_destroy(fe);
     return c;
 }
@@ -165,6 +172,17 @@ int main(void) {
     CHECK(!others() && came[AT] && !wrong[AT]); /* with its header read nothing changes */
     run((what_t){ .mid = 1 });
     CHECK(!others() && came[AT] && !wrong[AT]);
+#if TG_TUNE_LAYOUT == 2
+    /* the picture lost (ofdm_dsp_set_lost): a damaged one is shown, one of noise is not, three good ones end it */
+    run((what_t){ .nohdr = 1, .loud = 300, .keep = 1, .lost = 1 });
+    CHECK(came[AT] && lc.damaged == 1 && !still);
+    run((what_t){ .nohdr = 1, .snow = 1, .keep = 1, .lost = 1 });
+    CHECK(!came[AT] && lc.noise == 1);
+    run((what_t){ .keep = 1, .lost = 1 });
+    CHECK(!others() && came[AT] && !wrong[AT] && !still && !lc.damaged);     /* good ones: as without */
+    run((what_t){ .nohdr = 1, .loud = 300, .lost = 1 });
+    CHECK(!came[AT] && !still);                 /* without fly_keep: not at all */
+#endif
     printf(fails ? "%d FAILED\n" : "dsp_symbols: ok\n", fails);
     return fails != 0;
 }
