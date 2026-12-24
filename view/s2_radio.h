@@ -42,7 +42,7 @@ typedef struct {
     int keep_shift;    /* S2_DEMOD_KEEP_SHIFT (default 1) */
     int skip_ahead;    /* S2_DEMOD_SKIP_AHEAD (default 1) */
     int agc_peaks;     /* S2_DEMOD_AGC_PEAKS (default 1) */
-    int gain_hold_db;  /* S2_GAIN_HOLD_OFF or -15..45 */
+    int gain_hold_db;  /* S2_GAIN_HOLD_OFF or -33..45 */
     int agc_max_db;    /* 0: the firmware's top (45 dB); else the AGC goes no higher (4 antennas, ant4/ images; S2_DEMOD_AGC_MAX_SHIFT) */
     int iqmc_mode;     /* 2 = neutral/valid=0 (default), 1 = AUTO_IQMC, 0 = leave L1C untouched */
 } s2_stream_opts_t;
@@ -68,6 +68,11 @@ int s2_radio_tune(int freq_mhz, int band_narrow, int two_ant, int gain_db, int u
 
 /* Start continuous Phase C demodulation streaming (`struct s2_ofdm_sym_pkt` x 32 per URB). */
 int s2_radio_start(int two_ant, int auto_fe);
+
+/* Returns 1 when the active 4-antenna stream uses Door 2 planar 16-bit DMA (12-bit RMS scale). */
+int s2_radio_is_door2(void);
+/* 1: opt out of Door 2 planar 16-bit DMA (e.g. for S2_DEM_DELAY=3 images whose held spectra fill upper DMEM). */
+void s2_radio_set_no_door2(int no_door2);
 
 /* Non-blocking mid-stream gain latch (when auto_fe == 0 or manual override). */
 int s2_radio_gain(int gain_db, int two_ant);
