@@ -46,6 +46,7 @@ For the N3 follow [docs/BUILD-N3.md](docs/BUILD-N3.md) instead. Before working o
 | `src/` | the preload into DJI's UI: `entry.c`, recording (`record.c`, `movtime.c`, `rec_times.c`), stock UI tweaks, aircraft list |
 | `src/channels.c`, `src/pages.h` | the channel list app (**Apps → OpenOFDM**); its side menu's pages are one line each in `SIDE[]` |
 | `src/picture.c`, `view/look.h` | brightness, contrast, colour: the page *Picture* and the bar over the live picture; what they do to the pixels |
+| `src/osd_page.c`, `view/osd_*` | the OSD: the page *OSD*; fonts, `osd.conf`, hidden elements, drawing (`osd_skin.c` makes it ready beside the picture's thread) |
 | `view/` | `open_ofdm_view`: OFDM receiver (E3T engine), DSP engine client, video decode, OSD, HUD, recording of cells |
 | `hook/` | images for the radio chip (Sparrow2): raw-IQ hook (E3T), 2-antenna DSP engine (`ap_ofdm.c`, `cp_ofdm.c`, `s2/`), `l1c/` |
 | `dsp/` | Python assembler, simulator and builder of the CEVA-XC DSP images (`dsp_boot.bin`, `dsp_rpc*.bin`) |

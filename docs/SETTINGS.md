@@ -46,7 +46,7 @@ setting that belongs to one engine only is shown with that engine. A hidden sett
 | **Set the panel first** | Off | With *Panel at camera rate*: lets a recording wait until the panel is set | Simulated |
 | **Record all 60 pictures** | Off | With *Panel at camera rate*: DJI's recording gets all 60 pictures a second instead of 30 | Not tried live |
 | **Recordings at true speed** | Off | Writes the true frame times into the finished file | Hardly |
-| **OSD characters** | Letters only | Adds Betaflight's symbols, or uses its whole font | Not tried live |
+| **OSD characters** | Letters only | Adds Betaflight's symbols, uses its whole font, or a [font from the SD card](#osd-fonts) with your flight controller's own symbols | Not tried live |
 | **Warnings** | `Signal and battery` | WEAK SIGNAL, SIGNAL LOST on a picture that stands still, the goggles' battery; `Recording too`: also NO REC. `Off`: none, SIGNAL LOST neither | Not tried live |
 | **Open what the scan finds** | Off | Opens the channel when the scan finds a single transmitter | Not tried live |
 | **HUD position**, **HUD size** | Top, Medium | Where and how large the HUD is | Flown |
@@ -83,6 +83,49 @@ Moving a value makes a `Custom` of the look that was shown, in place of the old 
   gives a video the same looks. *DJI* records what the panel shows, so with the look.
 - **The brightness of the panel itself** and its switching off are DJI's settings, in DJI's own menu. tinkerglass has no
   interface for them, and OpenOFDM does not touch the display's registers.
+
+## OSD fonts
+
+**OSD characters → Font from SD card** draws the flight controller's OSD with a font file: its letters and all its
+symbols and icons, for Betaflight, INAV (both of its pages), ArduPilot and QUICKSILVER. Fonts do not come with the mod;
+copy your own to the folder `OpenOFDM/fonts` on the SD card.
+
+- **Format:** that of the HDZero goggles, a BMP of 24 bits a dot with 512 characters, 16 a row: 384x1152 (24x36 a
+  character) or 576x1728 (36x54, sharper), also with HDZero's 6-dot lines (486x1350, 678x1926). RGB 127,127,127 is clear.
+  HDZero's own fonts are in its [goggle firmware](https://github.com/hd-zero/hdzero-goggle), folder
+  `mkapp/app/resource/OSD/FC`.
+- **Name:** as on the HDZero goggles, by what the flight controller calls itself: `BTFL_FHD_000.bmp`, then
+  `BTFL_000.bmp`; `INAV_…`, `ARDU_…`, `QUIC_…`, `EMUF_…` (then Betaflight's). Last `font.bmp`, for any. Another flight
+  controller's font is never taken, as its symbols are others.
+- **Walksnail and msp-osd (wtfos) fonts** are PNGs. `python3 tools/osd_png2bmp.py FONT.png --fc INAV` makes a BMP of one
+  ([tools](../tools/README.md#osd_png2bmppy-a-walksnail-or-msp-osd-font-for-openofdm)).
+- The OSD is drawn in shades of grey: coloured symbols keep their shape and brightness, not their colour.
+- The file is read once a channel is open and the first OSD has come, beside the picture, and kept in memory: the card
+  can go then. Without a card, without a file or with one that is not right, the built-in Betaflight font is used; the
+  log says why (`open_ofdm: OSD font …`). A missing one is looked for again every 2 seconds.
+
+## The OSD page
+
+**Apps → OpenOFDM → OSD** (below the bands in the channel list) has all of the OSD's settings, with a sample of what they
+do: on or off, characters, font file, size, place, brightness, the black edge, and which elements and areas are hidden.
+LEFT and RIGHT change a value; it is stored at once. The sample is a drawn Betaflight OSD, not your quad's.
+
+On, off and the characters are the menu's settings. The others are kept in
+`/data/tinkerglass/data/open_ofdm/osd.conf`, one `key=value` a line, which can be written by hand too; the picture follows
+it within about a second:
+
+| Key | Values (default) | What it does |
+|---|---|---|
+| `font` | `auto`, a file name | This file of `OpenOFDM/fonts` before the ones above |
+| `size` | `full`, `hdzero`, `70`..`99` | `full`: the characters' grid over the whole picture. `hdzero`: as large as on the HDZero goggles, whose OSD of 50x18 characters keeps a margin round it (53x20 fills the picture there too). A number: percent of `full`, in the middle |
+| `x`, `y` | `-300`..`300`, `-170`..`170` (`0`) | Moves the OSD right and down, in dots of the 1920x1080 panel. It never leaves the picture, so there is room only with a smaller size |
+| `bright` | `40`..`100` (`100`) | How bright the characters are, in percent |
+| `outline` | `1`, `0` | `0`: without the black edge round the characters |
+| `hide` | names with commas between, none | Elements that are not shown: `satellites`, `position` (latitude and longitude), `altitude`, `home` (distance), `arrow` (way home), `speed`, `distance` (flown), `battery`, `current`, `mah`, `timer`, `link`, `rssi`. Known by Betaflight's symbols, so not with INAV or ArduPilot |
+| `hide_areas` | digits `1`..`9`, none | Ninths of the OSD that are not shown at all, warnings neither: `1` top left, `3` top right, `9` bottom right. With any flight controller |
+
+What is hidden is missing in the goggles and in what they record from the screen (DJI's recorder). Lossless recordings
+(`.cells`) keep the OSD as it was received, and the record switch works as before.
 
 ## Development: dev.conf
 
@@ -151,7 +194,7 @@ The goggles keep a mod.json of at most 12 KiB as compact JSON (`limits.mod_manif
 - **Set the panel first** (`match_first`): Not flown yet. For Panel at camera rate, which has no effect while DJI's recorder runs. A recording asked for while the panel is about to be set starts right after it, 6 seconds later at the latest (the link bar says WAIT). While the OSD says DISARMED, the first 2 or 3 seconds of a known camera are kept back, so that the picture does not go black once it is there, and a recording that runs already is interrupted once for about a second and goes on in a new file. In flight nothing of this happens: the panel stays at 100 Hz and the recording goes on.
 - **Record all 60 pictures** (`rec_all`): Experimental, not tested on the goggles yet. While the panel runs at the camera's 60 Hz (Panel at camera rate), a recording gets every picture instead of every second one, as DJI does it with an aircraft of 60 fps. Only for a recording begun after the panel has changed its rate. Changes one value in DJI's media service while a recording of ours runs. Nothing changes at the panel's own 100 Hz.
 - **Recordings at true speed** (`rec_times`): Once a recording is over, its file gets frame times that add up to the time it really took: DJI's own make it play too slow. Only the times are written, never the pictures. Off by default: it changes the finished file on the SD card and has hardly been tested.
-- **OSD characters** (`osd_font`): With symbols adds Betaflight's own signs to the large letters: battery, link quality, arrows, horizon, cross hairs, units. Betaflight font has its smaller letters as well. Letters only leaves the signs out.
+- **OSD characters** (`osd_font`): With symbols adds Betaflight's own signs to the large letters: battery, link quality, arrows, horizon, cross hairs, units. Betaflight font has its smaller letters as well. Letters only leaves the signs out. Font from SD card takes letters and symbols from a file, see [OSD fonts](#osd-fonts). INAV's and ArduPilot's symbols have other numbers than Betaflight's: with the built-in font only their letters are drawn, never a wrong symbol.
 - **Warnings** (`warnings`): Signal and battery: WEAK SIGNAL when more than about a tenth of the picture is wrong, SIGNAL LOST on the last picture when nothing new came for 0.3 seconds (afterwards the first picture is shown only once it is whole), and the goggles' battery at 15 %. Recording too: also NO REC when the radio's record switch is on, or the quad is armed, and nothing is recorded, and when the SD card is missing or nearly full. Armed is known only if the OSD has Betaflight's element Disarmed. Off: none of them. Signal lost warning (lost) is part of this now.
 - **Open what the scan finds** (`scan_open`): When Scan Now finds a single transmitter, its channel opens after 3 seconds. With a second one about as strong on another channel, the strongest is marked and you choose.
 - **HUD position** (`hud_vpos`): Top, Middle or Bottom when on the Left or Right side; with Center, Bottom moves the strip to the bottom edge.

@@ -25,25 +25,30 @@ static inline void osd_text_table(osd_text_t *t, int scale) {
     t->scale = scale;
 }
 
-static inline void osd_text_rim(osd_text_t *t, uint8_t *y, int w, int h, int stride, int x0, int y0, int scale, char c, uint8_t luma) {
+/* outline 0: the character alone, as hud_text() draws it */
+static inline void osd_text(osd_text_t *t, uint8_t *y, int w, int h, int stride, int x0, int y0, int scale, char c, uint8_t luma, int outline) {
     if (scale < 1 || scale > OSD_TEXT_MAX || x0 < 1 || x0 - 1 + OSD_TEXT_W > w) {
         const char s[2] = { c, 0 };
-        hud_text_rim(y, w, h, stride, x0, y0, scale, s, luma);
+        (outline ? hud_text_rim : hud_text)(y, w, h, stride, x0, y0, scale, s, luma);
         return;
     }
     if (t->scale != scale) osd_text_table(t, scale);
     uint8_t g[7];
     hud_glyph(c, g);
     const int n = 7 * scale;
+    const uint8_t edge = outline ? 0xff : 0;
     for (int r = y0 < 1 ? -y0 : -1; r <= n && y0 + r < h; r++) {
         const unsigned here = r >= 0 && r < n ? g[r / scale] & 31u : 0u;
         const uint8_t *up = t->dot[r >= 1 ? g[(r - 1) / scale] & 31u : 0u], *down = t->dot[r + 1 < n ? g[(r + 1) / scale] & 31u : 0u];
         const uint8_t *on = t->dot[here], *side = t->wide[here];
         uint8_t *d = y + (long)(y0 + r) * stride + x0 - 1;
         for (int x = 0; x < OSD_TEXT_W; x++) {
-            const uint8_t rim = up[x] | down[x] | side[x], v = (uint8_t)((d[x] & ~rim) | (16 & rim));
+            const uint8_t rim = (up[x] | down[x] | side[x]) & edge, v = (uint8_t)((d[x] & ~rim) | (16 & rim));
             d[x] = (uint8_t)((v & ~on[x]) | (luma & on[x]));
         }
     }
+}
+static inline void osd_text_rim(osd_text_t *t, uint8_t *y, int w, int h, int stride, int x0, int y0, int scale, char c, uint8_t luma) {
+    osd_text(t, y, w, h, stride, x0, y0, scale, c, luma, 1);
 }
 #endif /* OFDM_OSD_TEXT_H */

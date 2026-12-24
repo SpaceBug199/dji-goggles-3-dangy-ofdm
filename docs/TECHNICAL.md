@@ -73,7 +73,7 @@ The setting **Reception engine: E3T**, `--engine hook` or, without `--engine`, a
 ## Using It
 
 1. **Choose your band mode:** In mod settings, **RF Band** defaults to **Auto** (detects Wide `720p60`/`540p90`/`1080p30` at 27 MS/s vs Narrow `540p60` at 17 MS/s), or can be locked to **Wide** or **Narrow**.
-2. **Open the channel picker:** Go to **Apps → OpenOFDM** (or the experimental **OPENOFDM** row in **Select Aircraft**). The picker shows a sidebar with **Scan Now**, **Raceband**, and **Lowband**, and the channel grid (`R1–R4 | R5–R8 | E1 F1 F2 F4`, or `L1–L4 | L5–L8`) with signal bars and detected narrow/wide status marks. `L1–L3` are below Sparrow2's 5470 MHz lower bound and appear dimmed.
+2. **Open the channel picker:** Go to **Apps → OpenOFDM** (or the experimental **OPENOFDM** row in **Select Aircraft**). The picker shows a sidebar with **Scan Now**, **Raceband**, **Lowband** and **OSD** (its settings), and the channel grid (`R1–R4 | R5–R8 | E1 F1 F2 F4`, or `L1–L4 | L5–L8`) with signal bars and detected narrow/wide status marks. `L1–L3` are below Sparrow2's 5470 MHz lower bound and appear dimmed.
 3. **Controls & HUD:**
    - **UP / DOWN** steps channels live; **BACK** exits and restores the stock O4 radio.
    - Before video locks, the status screen displays acquisition progress (**RF → SYNC → LOCK → VIDEO**), signal level, and diagnostic hints.

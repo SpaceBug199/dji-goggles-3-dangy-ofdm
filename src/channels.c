@@ -26,6 +26,7 @@
 #include "tgc.h"
 #include "paths.h"
 #include "pages.h"
+#include "osd_page.h"
 #include "analog.h"
 #include "../view/ch_memo.h"
 #include "../view/ofdm_channels.h"
@@ -61,6 +62,7 @@ static const side_t SIDE[] = {
     { "Raceband", 1, NULL },
     { "Lowband",  2, NULL },
     { "Picture",  0, picture_page },
+    { "OSD",      0, osd_page },
 };
 #define NSIDE ((int)(sizeof SIDE / sizeof SIDE[0]))
 static int side_of_band(int page) {

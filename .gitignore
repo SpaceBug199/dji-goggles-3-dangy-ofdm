@@ -15,3 +15,5 @@ s2_stop_test.d/
 tools/cells
 tools/cells.exe
 /t
+reacq_test.bin
+reacq_test.d/
