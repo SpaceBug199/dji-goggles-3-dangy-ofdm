@@ -95,6 +95,7 @@
 #include "camera_view.h"
 #include "picstream.h"
 #include "genlock.h"
+#include "panel_clock.h"
 #include "ofdm_tables.h"
 #include "settings.h"
 #include "scan_pick.h"
@@ -1145,6 +1146,12 @@ static const char *rates_path(char *out, size_t n) {
     return out;
 }
 
+_Static_assert((int)GL_CLOCK == TG_CLOCK_MOST_PPM, "genlock.h and the contract differ");
+
+/* There while the panel's clock may be moved (panel_clock.h). Beside dev.conf, which turns that on, not in the run directory: it
+ * must outlive a viewer that is killed */
+#define PANEL_CLOCK_MARK TG_PATH_DATA "/open_ofdm/panel-clock-moved"
+
 /* Caller holds G.mu. The rate is known from before, so the panel can be set soon after the first pictures */
 static int panel_soon(uint64_t now) {
     return __atomic_load_n(&g_match, __ATOMIC_RELAXED) && !screen_is_away() && __atomic_load_n(&g_match_first, __ATOMIC_RELAXED) && (G.g.known || G.has_rate) &&
@@ -1252,7 +1259,7 @@ static void *panel_fn(void *arg) {
     run_path(panel_file, sizeof panel_file, PANEL_FILE); run_path(rec_file, sizeof rec_file, RECORDER_FILE);
     int told = screen_refresh() > 14000 ? PANEL_SLOW : PANEL_FREE;
     word_write(panel_file, told);
-    int was_direct = __atomic_load_n(&g_direct, __ATOMIC_RELAXED), was_native = __atomic_load_n(&g_aspect, __ATOMIC_RELAXED) == 1;
+    int was_direct = __atomic_load_n(&g_direct, __ATOMIC_RELAXED), was_native = __atomic_load_n(&g_aspect, __ATOMIC_RELAXED) == 1, locked = 0;
     for (;;) {
         usleep(50000);
         const uint64_t now = now_us();       /* (SIGNAL LOST: hud_sample, from the last picture) */
@@ -1264,8 +1271,12 @@ static void *panel_fn(void *arg) {
         screen_beam(&bm);
         int say;
         const int rec = want || ours ? word_read(rec_file) : REC_OFF;
+        const int opened = want && panel_clock_open();         /* once a viewer, with the setting panel_follow only */
+        if (opened) fprintf(stderr, "open_ofdm: panel clock: follows the camera (panel_follow)\n");
+        const int clock = panel_clock_is_open();
         pthread_mutex_lock(&G.mu);
-        const int quit = G.quit, shows = now - G.seen < 1000000u;
+        if (opened) gl_lock(&G.g, 1);
+        const int quit = G.quit, keep = G.keep, shows = now - G.seen < 1000000u;
         if (now - watched >= 1000000u && shows) { watched = now; gl_watch(&G.g, &bm); }
         const int other = direct != was_direct || native != was_native;                /* wants another moment of the sync: learn it anew, from 100 Hz */
         was_direct = direct; was_native = native;
@@ -1281,10 +1292,19 @@ static void *panel_fn(void *arg) {
         const int act = want && !other && !G.plain ? gl_panel(&G.g, &bm, runs_so, ground, (double)now) : GL_LEAVE;
         G.held += act == GL_HELD;
         if (G.plain) G.g.set = 0;
+        const double ppm = clock ? gl_follow(&G.g, &bm, shows, (double)now) : 0.0;
+        const int no_use = locked && !G.g.lock;                /* gl_vain: the sync did not go where it should have */
+        locked = G.g.lock;
         const int due = pf_step(&G.pf, __atomic_load_n(&g_match_first, __ATOMIC_RELAXED), act == GL_SET && shows && !quit, shows && !quit && panel_soon(now), rec, ground, now, &say);
         /* while the recorder runs the panel would not take that either */
         const int back = ours && (rec != REC_RUNS || quit) && ((ground == 1 && !runs_so && bm.steady >= BEAM_STEADY) || (quit && !G.keep) || !want || other || G.plain || act == GL_OWN);
         pthread_mutex_unlock(&G.mu);
+        if (no_use) fprintf(stderr, "open_ofdm: panel clock: does not move the panel, left alone from now on\n");
+        if (clock && !panel_clock_set(ppm)) {                  /* DJI's camera view has, or had, the panel: from its own rate */
+            pthread_mutex_lock(&G.mu);
+            gl_unclock(&G.g);
+            pthread_mutex_unlock(&G.mu);
+        }
         if (say == PANEL_FREE && screen_refresh() > 14000) say = PANEL_SLOW;   /* a recording then gets all 60 (record.c) */
         if (say != told) { told = say; word_write(panel_file, say); }
         rate_save(quit);
@@ -1301,7 +1321,34 @@ static void *panel_fn(void *arg) {
                 screen_panel_end();
             }
         }
-        if (quit) return NULL;
+        if (quit) {
+            /* The same camera again (keep): the panel keeps its timing, so the clock its rate. Else the next tune begins at 0 */
+            if (!keep) {
+                panel_clock_own();
+                pthread_mutex_lock(&G.mu);
+                gl_unclock(&G.g);
+                pthread_mutex_unlock(&G.mu);
+            } else if (clock) {
+                /* only its rate: what it was working off goes on for seconds here with nobody to stop it. At most 0.5 s */
+                screen_beam(&bm);
+                double was = 1e9;
+                for (int i = 0; i < 30; i++) {
+                    pthread_mutex_lock(&G.mu);
+                    const double is = gl_follow(&G.g, &bm, 0, (double)now_us());
+                    pthread_mutex_unlock(&G.mu);
+                    if (is == was) break;
+                    was = is;
+                    if (!panel_clock_set(is)) {
+                        pthread_mutex_lock(&G.mu);
+                        gl_unclock(&G.g);
+                        pthread_mutex_unlock(&G.mu);
+                        break;
+                    }
+                    usleep(17000);
+                }
+            }
+            return NULL;
+        }
     }
 }
 
@@ -1429,6 +1476,7 @@ static void *pic_worker_fn(void *arg) {
     if (!G.keep) {                                             /* else the camera is expected where it was */
         char path[300];
         memset(&G.g, 0, sizeof G.g); memset(&G.pf, 0, sizeof G.pf);
+        gl_lock(&G.g, panel_clock_is_open());               /* (panel_fn gave it its own rate) */
         G.held = 0; G.first = 0; G.has_rate = 0;
         rates_read(&G.rates, rates_path(path, sizeof path));
     }
@@ -1650,6 +1698,10 @@ static void pic_times(pic_worker_t *w, char *out, size_t n) {
     snprintf(out + at, n - at, " panel=%d/%d cam=%+.1fppm/%ds slack=%.1fms held=%u gnd=%d", G.g.set, G.g.sets, gl_ppm(&G.g), G.g.m, G.g.set ? G.g.slack * 1e-3 : 0.0, G.held, __atomic_load_n(&g_ground, __ATOMIC_RELAXED));
     at = strlen(out);
     snprintf(out + at, n - at, " rec=%d ref=%d want=%.2fms", G.rec, G.pf.refused, G.g.req * 1e-3);
+    if (panel_clock_is_open()) {                               /* ppm: as it runs, of that learnt; 0: found of no use */
+        at = strlen(out);
+        snprintf(out + at, n - at, " clock=%+.1f/%+.2fppm/%d", G.g.clock, G.g.learnt, G.g.lock);
+    }
     pthread_mutex_unlock(&G.mu);
     pthread_mutex_unlock(&w->mu);
 }
@@ -2733,6 +2785,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
     if (set.iq_rec && TG_CAPS_WIDE) g_iq_mode = screen_claims_ok = 1;
     char iq_key[300];
     unlink(run_path(iq_key, sizeof iq_key, IQ_KEY_FILE));      /* left by a recorder that was killed */
+    panel_clock_start(PANEL_CLOCK_MARK, set.panel_follow);     /* (ours alone by now: one_view) */
     hud_ui_read(cfg_path);                                     /* (the status page before the HUD runs) */
     look_set(&set);
     __atomic_store_n(&g_show_osd, access(cfg_path, F_OK) == 0 ? set.osd : show_osd, __ATOMIC_RELAXED);
@@ -4065,6 +4118,7 @@ out_screen:
     __atomic_store_n(&g_live, NULL, __ATOMIC_RELEASE);
     cam_stop();
     if (lctx.screen_ok) screen_close();
+    panel_clock_end();                                         /* also if the screen never opened */
     pthread_mutex_destroy(&lctx.screen_mu);
     keys_stop();
     later_stop();
@@ -4172,6 +4226,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
     ofdm_settings_t set;
     const char *cfg_path = TG_PATH_CONFIG "/" OFDM_SETTINGS_FILE;
     ofdm_settings_read(cfg_path, &set);
+    panel_clock_start(PANEL_CLOCK_MARK, set.panel_follow);     /* (ours alone by now: one_view) */
     hud_ui_read(cfg_path);                                     /* (the status page before the HUD runs) */
     if (!set.read) set.osd = show_osd;
     int back = 0;               /* the stock radio at the end: 0, or -1 */
@@ -4684,6 +4739,7 @@ out_screen:
     __atomic_store_n(&g_live, NULL, __ATOMIC_RELEASE);
     cam_stop();
     if (lctx.screen_ok) screen_close();
+    panel_clock_end();                                         /* also if the screen never opened */
     pthread_mutex_destroy(&lctx.screen_mu);
     keys_stop();
     later_stop();

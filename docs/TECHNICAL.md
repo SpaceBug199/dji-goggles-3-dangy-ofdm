@@ -189,7 +189,7 @@ c++ -std=c++20 -O2 -w -Iview -I"$FP/tools" -I"$FP/dsp" -I"$FP" -I"$FP/dsp/hdz" t
 
 This runs the receiver `v4`. For `Flown` or `v3`, add `"-DRX_NAME(x)=ofdm_flown_##x" -include view/ofdm_rx_names.h` (or `ofdm_v3_##x`) to the last `c++`. All three end with `RESULT: ALL PASS`.
 
-The rules that need no radio have small tests of their own in `test/` (`agc`, `band_memo`, `engine_select`, `cp_follow`, `genlock`, `panel_first`, `rx_select`, `pair`, `mrc4`, `mend`, `conceal`, `record`, `record_stop`, `record_cells`, `cells`, `rec_times`, `movtime`, `hud_warn`, `osd_font`, `osd_text`, `scan_pick`, `block_late`, `one_view`, `revive`, `s2_stop`); the first lines of most say how to build them. `genlock_test.c` simulates the way from the air to the panel; `genlock` and `panel_first` cover the 90 Hz panel of 540p90 too, `cells` the 90 fps of 540p90 from the record to the video, `rec_times` the 22.2 ms slot of a 90 Hz panel.
+The rules that need no radio have small tests of their own in `test/` (`agc`, `band_memo`, `engine_select`, `cp_follow`, `genlock`, `trim`, `panel_clock`, `panel_first`, `rx_select`, `pair`, `mrc4`, `mend`, `conceal`, `record`, `record_stop`, `record_cells`, `cells`, `rec_times`, `movtime`, `hud_warn`, `osd_font`, `osd_text`, `scan_pick`, `block_late`, `one_view`, `revive`, `s2_stop`); the first lines of most say how to build them. `genlock_test.c` simulates the way from the air to the panel; `genlock` and `panel_first` cover the 90 Hz panel of 540p90 too, `cells` the 90 fps of 540p90 from the record to the video, `rec_times` the 22.2 ms slot of a 90 Hz panel.
 
 ### Offline Capture & Replay
 
@@ -217,6 +217,34 @@ If Analog has the radio, **BACK** keeps Analog running. **OK** stops Analog vide
 The picker writes `analog-leave`, the same request Analog uses when selecting a DJI aircraft. Analog's worker changes its saved mode and its service restores the stock radio. The picker waits up to 30 seconds for the service to release `service.lock` and clear its current boot ID from `radio`. A service crash can release the lock while Analog still needs to restore the radio. Power-on resume never requests a switch.
 
 The Analog-to-OpenOFDM switch was confirmed on DJI Goggles 3 with a temporary RAM install. Host tests also covered cancellation, a failed leave request and a timeout with the radio still locked.
+
+## The panel's clock (`view/genlock.h`, `view/trim.c`)
+
+**Why the delay drifted.** With *Panel at camera rate* the panel is set once to a timing of whole pixels and rows, a few
+millionths longer than the camera's picture. Nothing corrects the rest: in v0.2.2 it was measured as 0.41 ms a minute, and after
+about 35 minutes pictures were repeated and skipped for 2.3 minutes. Setting the panel again makes it black, so that is not done
+in flight.
+
+<img src="../media/results/panel-follow.png" alt="Delay from USB to the panel's refresh over time, from the goggles' log (koorya): without it 3.8 to 18.4 ms in 36 minutes, then a slip; with it 3.6 ms for 55 minutes" width="720">
+
+**How it follows** (setting *Panel follows the camera*, `panel_follow`, off by default; from the Analog mod). Bench tested on one Goggles 3 (2026-12-25, 55 minutes: from USB to the panel's refresh 3.6 to 3.8 ms all the time and one repeated picture; without it 0.41 ms more every minute, up to 18.4 ms, then a slip), not flown.
+The pixel clock is `media0_pll / 10`, and the 24-bit fraction of that PLL can be written while it runs. Every 50 ms
+`gl_follow()` says how much faster or slower the clock has to be: the difference between the panel's timing and the camera's
+rate, a slowly learnt rest, and a pull that takes the sync to where it is wanted. At most 250 millionths from the clock's own
+rate, 10 at once. Without a picture it goes on at the last rate. The panel's timing is chosen as without
+`panel_follow`, so the clock makes up a few millionths, or what a stored rate was wrong by. Where the sync goes is compared with what
+the clock was told: if it goes as if the clock stood still, or the wrong way, the clock is left alone after half a minute to
+a minute, and the panel is treated as without `panel_follow`. On the ground (OSD `DISARMED`) a sync more than 5 ms late is still put right by setting the panel anew.
+
+`trim.c` writes only if the device tree and the registers are those of the known PLL. The same PLL feeds the panel's DSI
+link, the front camera and the second display path; they move with it.
+
+**It gets its own rate back** (`view/panel_clock.c`): by the same steps when the panel goes back to 100 Hz; at once when the
+channel or the viewer ends, before DJI's camera view gets the panel, and in the handler of a crash. For a viewer that is
+killed there is a file, `data/open_ofdm/panel-clock-moved`, while the clock may be moved: the next viewer finds it and puts the clock
+back, whatever the setting. A restart of the goggles always does. Without that file and with the setting off `/dev/mem` is not opened.
+
+In the log: `clock=+4.2/+0.13ppm/1`: how far the clock is moved, how much of that was learnt, and `1` while it is in use.
 
 ## The 2D unit (`view/c2d.c`, setting `c2d`)
 

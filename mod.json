@@ -27,6 +27,7 @@
     "takes the joystick pushed right over its picture for a bar of picture settings",
     "hides stock link messages, keeps the goggles awake and caches background-clip polls while running",
     "records with the goggles' recorder, losslessly, or both, by the Record button, a radio switch (Betaflight AUX value in the OSD) or at the first picture",
+    "moves the panel's pixel clock slightly (off by default) and puts it back",
     "opens the last channel after power-on (can be turned off)",
     "adds OPENOFDM to Select Aircraft, a channel selector to Apps and a status row to Home"
   ],
@@ -104,7 +105,7 @@
       "default": "Hide",
       "options": ["Show", "Soften", "Hide", "Hide rows", "Hide (cells)"],
       "live": true,
-      "help": "Soften: bad blocks drawn soft. Hide: odd blocks from the last pictures; Hide rows: whole rows too. Hide (cells): by each carrier's doubt (test). E3T: Hide softens.",
+      "help": "Soften: bad blocks soft. Hide: odd blocks from the last pictures; Hide rows: whole rows too. Hide (cells): by each carrier's doubt (test). E3T: Hide softens.",
       "when": { "ui_mode": "Advanced" }
     },
     "recording": {
@@ -113,7 +114,7 @@
       "default": "Lossless (60 fps)",
       "options": ["Off", "DJI (30 fps)", "Lossless (60 fps)", "Both"],
       "live": true,
-      "help": "What Record and the radio switch start. Lossless: every picture (60 or 90/s), 620 MB/min, folder OpenOFDM; tools/cells2video.py makes MP4s."
+      "help": "What Record and the radio switch start. Lossless: every picture, 620 MB/min, folder OpenOFDM; tools/cells2video.py makes MP4s."
     },
     "rec_start": {
       "type": "enum",
@@ -151,7 +152,7 @@
       "default": "Last picture 8 s",
       "options": ["Search page at once", "Last picture 5 s", "Last picture 8 s", "Last picture 15 s", "Last picture 30 s", "Last picture always"],
       "live": true,
-      "help": "Keeps the last picture with SIGNAL LOST and the seconds while it searches; then the search page. At once: as before."
+      "help": "Keeps the last picture with SIGNAL LOST and the seconds while it searches; then the search page."
     },
     "band": {
       "type": "enum",
@@ -168,7 +169,7 @@
       "default": "Auto",
       "options": ["Auto", "720p60", "1080p30", "540p90"],
       "live": true,
-      "help": "Auto: the mode the VTX sends. A fixed mode is decoded even before the VTX names it; if the VTX names another, that one counts. 540p90: panel at 90 Hz. 540p90 needs a 90 fps VTX and camera (Race V3 + Nano 90). Not flown. N3: panel stays 60 Hz."
+      "help": "Auto: the mode the VTX sends. A fixed mode counts until the VTX names another. 540p90: panel at 90 Hz, needs a 90 fps VTX and camera. N3: panel stays 60 Hz."
     },
     "aspect": {
       "type": "enum",
@@ -176,7 +177,7 @@
       "default": "16:9 Fullscreen",
       "options": ["16:9 Fullscreen", "Native (1:1)", "Camera aspect ratio"],
       "live": true,
-      "help": "16:9 Fullscreen fills the panel. Native shows each pixel at 1:1, small in the middle, 1.5 to 3 ms later than fullscreen. Camera aspect ratio keeps 4:3 cameras and 540 modes at 4:3 with black side bars."
+      "help": "Fullscreen fills the panel. Native: 1:1, small in the middle, 1.5 to 3 ms later. Camera aspect ratio: 4:3 cameras and 540 modes at 4:3 with black bars."
     },
     "look": {
       "type": "enum",
@@ -199,8 +200,16 @@
       "label": "Panel at camera rate",
       "default": true,
       "live": true,
-      "help": "Panel at the camera's 60 Hz: about 6 ms less latency. Black for a moment when set, only while DISARMED if it can. 540p90: 100 Hz.",
+      "help": "Panel at the camera's 60 Hz: about 6 ms less latency. Black for a moment when set, if it can only while DISARMED. 540p90: 100 Hz.",
       "when": { "ui_mode": "Advanced" }
+    },
+    "panel_follow": {
+      "type": "bool",
+      "label": "Panel follows the camera",
+      "default": false,
+      "live": true,
+      "help": "Stops the latency creeping up (0.4 ms a minute). Not flown.",
+      "when": { "ui_mode": "Advanced", "match": true }
     },
     "match_first": {
       "type": "bool",

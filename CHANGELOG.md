@@ -5,6 +5,18 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 
 ## [Unreleased]
 
+### Panel follows the camera (koorya)
+
+- **The panel's clock can follow the camera**: new setting *Panel follows the camera* (Advanced, off by default, Goggles 3).
+  With *Panel at camera rate* the panel was set a few millionths too slow and nothing corrected it: the delay crept by 0.41 ms
+  a minute, and after about 35 minutes pictures were repeated and skipped for 2.3 minutes. Now the panel's pixel clock is
+  moved by up to 250 millionths while it runs, without a black picture, and gets its own rate back at the end, for DJI's
+  camera view and after a crash. The way to do it is the [Analog
+  mod](https://github.com/tinkerglass-org/tinkerglass-mod-analog)'s.
+- Bench tested by koorya for 55 minutes on v0.2.3, and [measured with a camera](https://lab.kdf.kz/tinkerglass/open_ofdm/0.2.4-panel-follow/)
+  for 30: about 5.3 ms in the middle of the screen without a drift. Not flown, and not run on goggles as merged here
+  ([TECHNICAL.md](docs/TECHNICAL.md#the-panels-clock-viewgenlockh-viewtrimc)).
+
 ### Menu and recordings
 
 - **Recordings** in the channel list and on the mod's page (Goggles 3) takes the place of *Convert*: the lossless
