@@ -20,6 +20,7 @@
 #include "../gen/tg_open_ofdm_contract.h"
 #include "../hook/cp_offload.h"
 #include "s2_gate.h"
+#include "session_log.h"
 
 #define START_RETRY_NO_CP (-2)
 
@@ -466,6 +467,7 @@ int radio_stock(int wait) {
 }
 
 int radio_load(const char *path, const volatile int *stop) {
+    ofdm_log_load(stderr, path, time(NULL));
     size_t n, cp_n = 0;
     uint8_t *hook = slurp(path, HOOK_MAX, &n);
     if (!hook) return -1;
@@ -486,8 +488,10 @@ int radio_load(const char *path, const volatile int *stop) {
     if (n < HOOK_MIN) { free(hook); free(cp); return fail("%s is no hook", path); }
     if (agent(0, AGENT_MS) < 0) { free(hook); free(cp); return fail("the stock service does not stop"); }   /* radio_stock() follows */
     int r = reset(2000) < 0 ? -1 : start_with(hook, n, cp, cp_n), fd = -1;
-    if (r == START_RETRY_NO_CP && !stopped())
+    if (r == START_RETRY_NO_CP && !stopped()) {
+        ofdm_log_load(stderr, path, time(NULL));
         r = reset(2000) < 0 ? -1 : start_with(hook, n, NULL, 0);
+    }
     free(hook);
     free(cp);
     if (r == 0 && (fd = usb_wait(0x2ca3, 0x1020, 10000)) < 0 && !stopped()) r = fail("it did not start with the hook");
@@ -665,6 +669,7 @@ out:
 
 int radio_load_s2(const char *ap_path, const char *cp_path, const volatile int *stop) {
     if (!OPENOFDM_G3_S2_ENGINE_SUPPORTED) return fail("the on-chip engine is not available on these goggles");
+    ofdm_log_load(stderr, ap_path, time(NULL));
     size_t ap_n = 0, cp_n = 0;
     uint8_t *ap = slurp(ap_path, AP_IMAGE_MOST, &ap_n);
     uint8_t *cp = ap ? slurp(cp_path, CP_IMAGE_MOST, &cp_n) : NULL;
@@ -784,6 +789,7 @@ out:
 
 static int load_s2_lite(const char *ap_path, const char *l1c_path, const char *cp_path,
                         const volatile int *stop) {
+    ofdm_log_load(stderr, ap_path, time(NULL));
     size_t ap_n = 0, l1c_n = 0, cp_n = 0;
     uint8_t *ap = slurp(ap_path, AP_IMAGE_MOST, &ap_n);
     uint8_t *l1c = ap ? slurp(l1c_path, 65536u, &l1c_n) : NULL;

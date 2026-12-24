@@ -95,6 +95,19 @@ with an app that speaks it. The client can also fetch the log files of the power
 - It goes over USB-C. For Wi-Fi set `iq_net=1` in `dev.conf`, only in a network you trust: there is no password.
 - The logs can hold more than radio data (the goggles' system log, device details): look at them before you pass them on.
 
+## Reading the receiver log
+
+Each live or IQ capture session in `open_ofdm.log` starts with the installed plugin version and the goggles' UTC time.
+Each Sparrow2 load attempt records its own start time and image name, including retries.
+
+```text
+==== open_ofdm version=0.2.3 utc=2026-12-24T16:30:01Z
+open_ofdm: Sparrow2 load image=ap_ofdm4.bin utc=2026-12-24T16:30:02Z
+```
+
+The version comes from the Tinkerglass install index. An unavailable version or unset clock appears as `unknown`.
+The viewer build date identifies when the code was compiled.
+
 ## What to send
 
 - The recordings of both goggles and the clips, named by setup (`A`, `B`, `C`)

@@ -41,6 +41,7 @@
 #include "ch_memo.h"
 #include "hud.h"
 #include "load.h"
+#include "session_log.h"
 #include "ofdm_channels.h"
 #include "ofdm_frontend.h"
 #include "ofdm_hud.h"
@@ -1124,6 +1125,7 @@ int run_iq_capture(int freq_mhz, int band_sel, int gain_db, const char *hook_pat
         if (freopen(logp, "a", stderr)) setvbuf(stderr, NULL, _IOLBF, 0);
     }
     iq_log_tee_start();
+    ofdm_log_session(stderr, time(NULL));
 
     char lockp[256];
     snprintf(lockp, sizeof lockp, "%s/view.lock", (run_dir && run_dir[0]) ? run_dir : "/tmp");

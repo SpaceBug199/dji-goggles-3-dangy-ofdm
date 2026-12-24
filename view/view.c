@@ -84,6 +84,7 @@
 #include "osd_skin.h"
 #include "cpu_account.h"
 #include "load.h"
+#include "session_log.h"
 #include "radio.h"
 #include "revive.h"
 #include "reacq.h"
@@ -1044,8 +1045,6 @@ static void sd_log_tee(void) {
         g_tee.in = g_tee.out = g_tee.sd = -1;
     }
     pthread_attr_destroy(&a);
-    time_t tt = time(NULL);
-    fprintf(stderr, "\n==== open_ofdm %s", ctime(&tt));
 }
 
 /* Debugging: while shot.req exists, the next picture is written as it goes to the panel (NV12, w x h in the name). */
@@ -2690,6 +2689,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
             fprintf(stderr, "open_ofdm: video + IQ on: the decoded raw IQ also goes to a connected phone or PC\n");
     }
     sd_log_tee();
+    ofdm_log_session(stderr, time(NULL));
     test_read();
     {
         static int dsp_done;
@@ -4156,6 +4156,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
         if (freopen(logp, "a", stderr)) setvbuf(stderr, NULL, _IOLBF, 0);
     }
     sd_log_tee();
+    ofdm_log_session(stderr, time(NULL));
 
     char lockp[256], cells_wish[256];
     snprintf(cells_wish, sizeof cells_wish, "%s/%s", (run_dir && run_dir[0]) ? run_dir : "/tmp", CELLS_WISH);
