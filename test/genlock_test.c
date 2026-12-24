@@ -3,7 +3,11 @@
  *   cc -O2 -Iview test/genlock_test.c -lm -o genlock_test && ./genlock_test
  * Rows come as measured in a recording (first row 256 us after the beginning, 177.85 us each), in USB blocks of 783 us;
  * decoding 122 us a row (11 ms a picture in the goggles' log), now and then held up. Wait: from a row complete on the air
- * to the panel's first pass over it. */
+ * to the panel's first pass over it.
+ *
+ * With `follow` the panel has a clock that can be moved, and its thread runs as view.c's does: every 50 ms or a little later, and it
+ * knows only the syncs that were seen until then. Where the sync really is against where it is wanted is taken from the
+ * simulation (true_x), not from what genlock.h believes. */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -56,29 +60,54 @@ static double nap_late(double block, double grid) {
     }
     return late;
 }
+/* ---- the panel's clock ---- */
+static int follow;                /* it can be moved, and is */
+static int flaps;                 /* one fade after the other */
+static int no_lock;               /* with `follow`: the same panel and thread, but genlock.h knows of no clock */
+static double gain = 1;           /* what the clock does of what it is told; 0: takes no notice, -1: the wrong way round */
+static double settle = 120;       /* s: what is counted for `follow` begins then */
+static double trace[128]; static int traced;                    /* true_x at every full minute */
+typedef struct { double vs, base, per, row, next, seen, q[64]; int qn; double lo, hi, x, in, most, step, was; } panel_t_;
+
+/* The syncs seen until t */
+static void panel_saw(panel_t_ *p, beam_t *bm, double t) {
+    int k = 0;
+    for (; k < p->qn && p->q[k] <= t; k++) beam_seen(bm, (uint64_t)p->q[k]);
+    memmove(p->q, p->q + k, (size_t)(p->qn -= k) * sizeof *p->q);
+}
+/* The clock is moved at t: what is left of this refresh goes on with the new one */
+static void panel_clock(panel_t_ *p, double t, double ppm) {
+    const double per = p->base / (1 + ppm * 1e-6);
+    while (p->vs + p->per <= t) p->vs += p->per;
+    if (p->vs <= t) p->vs = t + (p->vs + p->per - t) * per / p->per - per;
+    p->per = per;
+}
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
 static int cmp(const void *a, const void *b) { const double x = *(double *)a, y = *(double *)b; return x < y ? -1 : x > y; }
-typedef struct { double mean, p99, top, mid, bot, sync, tail, late, rep, set_s, slack, ppm, last_set, after, req, counted, uneven, lost, steady; int sets, off, hz100, held, set; } res_t;
+typedef struct { double lo, hi, in, most, step, first_un, last_un, learnt, would; long un; int lock; double gave, end; double mean, p99, top, mid, bot, sync, tail, late, rep, set_s, slack, ppm, last_set, after, req, counted, uneven, lost, steady; int sets, off, hz100, held, set; } res_t;
 
 /* lock: 0 the panel's 100 Hz, 1 genlock; margin: for 100 Hz; ppm, warm: the camera's clock, and how much it slows down with
  * a time constant of 60 s; cut: no pictures for `away` from this second on; hold: mean of the hold-ups, us */
 static res_t run(int lock, int margin, double ppm, double warm, double cut, double hold, int secs, unsigned seed) {
     rs = seed * 7919ULL + 1; for (int i = 0; i < 8; i++) rnd();
     res_t R = { 0 };
-    genlock_t g; memset(&g, 0, sizeof g);
+    genlock_t g; memset(&g, 0, sizeof g); gl_lock(&g, follow && !no_lock);
     double back = 1e18, as = 0, lm = 0; long an = 0, ln = 0;                    /* after: the mean from 10 s after the cut on */
     beam_t bm; memset(&bm, 0, sizeof bm);
     double vs = rnd() * 10000, per = 9991.92, row = 8.986, shown_from = 0;
     const double grid = 21152 / 27.0, gridp = rnd() * grid;
     double busy = 0, air = 20000 + rnd() * 16667; const double t0 = air; double  last_sync = 0, watch = 0;
     long n = 0, tears = 0, reps = 0, np = 0, np2 = 0, uneven = 0, lost = 0; double sum = 0, st = 0, sm = 0, sb = 0, ssync = 0, stail = 0;
+    panel_t_ P = { .next = 1, .lo = 1e9, .hi = -1e9, .in = -1 };
+    R.first_un = R.last_un = -1; traced = 0;
+    const int skip = secs > 600 ? 10 : 1; long kept = 0;                        /* of a long run every tenth row is noted for p99 */
     static double *all; static long cap; if (!all) all = malloc((cap = 8000000) * sizeof *all);
     for (long pic = 0; air < secs * 1e6; pic++) {
         const double t = air * 1e-6;
         const double Tc = PIC_US * (1 + (ppm + warm * (1 - exp(-t / 60))) * 1e-6);
         air += Tc;
-        if (cut > 0 && t > cut) { air += floor(away * 1e6 / Tc) * Tc + jump; cut = 0; back = air; if (ppm2 < 1e8) ppm = ppm2; }
+        if (cut > 0 && t > cut) { air += floor(away * 1e6 / Tc) * Tc + jump; cut = 0; back = air; if (follow) last_sync = 0; if (ppm2 < 1e8) ppm = ppm2; if (flaps) { cut = air * 1e-6 + 3 + rnd() * 20; away = 0.2 * pow(450, rnd()); } }
         /* up to the worker: end of the radio's block, hook and USB 1000, unpack and tracking 300, equalizer 590 behind */
         double av[MAX_ROWS], done[MAX_ROWS], late_by = 0;
         const double since = (air - t0) * 1e-6, pipe = 1000 + 300 + 590 + (since < jam_s ? jam * (1 - since / jam_s) : 0);
@@ -109,11 +138,60 @@ static res_t run(int lock, int margin, double ppm, double warm, double cut, doub
             done[r] = busy = s + M->dec + ex(6) + late_by;
         }
         /* the panel until then */
+        if (follow) {                                                 /* view.c: panel_fn, all its rounds since the last picture */
+            const double off = M->from * M->sym + M->row * M->sym - 256 + pipe;     /* what a beginning is later than on the air, at best */
+            for (; P.next < b; P.next += 50000 + ex(1500) + (rnd() < 0.01 ? ex(20000) : 0)) {
+                const double now = P.next;
+                P.vs = vs; P.per = per; P.base = bm.own > 0 ? bm.own : 9991.92;
+                while (P.vs + P.per <= now) P.vs += P.per;
+                if (direct) beam_seen(&bm, (uint64_t)(P.vs + P.per + 30 + ex(40)));   /* screen_tick */
+                else panel_saw(&P, &bm, now);
+                const int shows = now - P.seen < 1e6;
+                if (now - watch >= 1e6 && shows) { watch = now; gl_watch(&g, &bm); }
+                const double s = now * 1e-6;
+                const int act = gl_panel(&g, &bm, bm.own > 0, s > lands || (!ground && s < arms) ? 1 : ground, now);
+                R.held += act == GL_HELD;
+                if (act == GL_OWN) { P.vs = P.vs + P.per - 9991.92; P.per = 9991.92; row = 8.986; memset(&bm, 0, sizeof bm); P.qn = 0; R.hz100++; }
+                if (act == GL_SET && shows) {
+                    R.sets++; R.last_set = s; if (!R.set_s) R.set_s = s;
+                    gl_take(&g);
+                    P.base = (double)g.h * g.v / BEAM_PIXELS; P.per = P.base / (1 + gain * g.clock * 1e-6); row = g.h / BEAM_PIXELS;
+                    double at = gl_sync(&g) + (-250 + rnd() * 800);         /* panel_set tries until it is within these */
+                    while (at < now + 600000) at += P.per;
+                    P.vs = at - 60 * P.per; while (P.vs + P.per <= now) P.vs += P.per;
+                    memset(&bm, 0, sizeof bm); bm.own = P.base; P.qn = 0; last_sync = 0;
+                    gl_done(&g, 1);
+                }
+                const double c = gl_follow(&g, &bm, shows, now);
+                if (!g.lock && !R.gave) R.gave = s;
+                if (fabs(c - P.was) > P.step) P.step = fabs(c - P.was);
+                if (fabs(c) > P.most) P.most = fabs(c);
+                P.was = c;
+                P.base = bm.own > 0 ? bm.own : 9991.92;
+                panel_clock(&P, now, gain * c);
+                vs = P.vs; per = P.per;
+                if (bm.own > 0 && g.req > 0 && air - now < 2 * Tc) {
+                    double x = fmod(vs - (air + off + g.req), per);
+                    if (x < -0.3 * per) x += per;
+                    if (x > 0.7 * per) x -= per;
+                    P.x = x;
+                    if (s > settle) { if (x < P.lo) P.lo = x; if (x > P.hi) P.hi = x; }
+                    if (now > back) { if (fabs(x) > 300) P.in = -1; else if (P.in < 0) P.in = (now - back) * 1e-6; }
+                }
+            }
+            panel_saw(&P, &bm, b);
+        } else if (secs > 600 && bm.own > 0) {
+            double x = fmod(vs - (air + M->from * M->sym + M->row * M->sym - 256 + pipe + g.req), per);
+            if (x < -0.3 * per) x += per;
+            if (x > 0.7 * per) x -= per;
+            P.x = x;
+        }
+        if (traced < 128 && t >= 60.0 * traced) trace[traced++] = P.x;
         while (vs + per < b) { vs += per; }
         double sync = 0; int early = 0;
         const int is_lock = lock && bm.own > 0;       /* the panel does, whether or not it is meant to */
         const double row1 = lock ? g.T0 > 0 && g.h ? gl_next(&g) : 14.58 : row;
-        if (lock) { const double T0 = PIC_US / M->every; const int other = g.T0 != T0; g.every = M->every; gl_begin(&g, T0, b_at); if (other && stored < 1e8) gl_rate(&g, stored); if (!g.set || g.due) { int h, v; (rows_timing ? gl_timing_rows : gl_timing)((gl_period(&g) > 0 ? gl_period(&g) : T0) * gl_slower(&g), M == &P720 ? 177.85 / 12 : ROW_US / M->lines, &h, &v); g.h = h; g.v = v; } }
+        if (lock) { const double T0 = PIC_US / M->every; const int other = g.T0 != T0; g.every = M->every; gl_begin(&g, T0, b_at); if (other && stored < 1e8) gl_rate(&g, stored); if (!g.set || g.due) (rows_timing ? gl_timing_rows : gl_timing)(gl_period(&g) * gl_slower(&g), M == &P720 ? 177.85 / 12 : ROW_US / M->lines, &g.h, &g.v); }
         double need = -1e18, t_push = 0;
         for (int r = 0; r < ROWS; r++) {
             const double w = direct ? gl_row_direct(r, M->lines, row1, done[r]) : gl_row(r, M->lines, row1, done[r]);
@@ -127,6 +205,7 @@ static res_t run(int lock, int margin, double ppm, double warm, double cut, doub
         }
         if (!early) t_push = done[ROWS - 1];
         if (lock) gl_need(&g, need);
+        P.seen = b;
         sync = vs; while (sync < t_push + 1200) sync += per;
         if (direct) { sync = vs; while (sync + GL_BLANK * row < done[0]) sync += per; }       /* a row is seen when the panel comes by next */
         if (pic > 30 && last_sync > 0) {
@@ -134,7 +213,8 @@ static res_t run(int lock, int margin, double ppm, double warm, double cut, doub
             if (lock && g.set && want > (M->every + 0.5) * per) reps++;
         }
         /* pacing, whatever the panel: a picture that stays for more or fewer refreshes than `every`, or is never seen */
-        if (pic > 60 && last_sync > 0 && (!lock || is_lock)) { np2++; if (sync <= last_sync) lost++; else if (fabs((sync - last_sync) / per - M->every) > 0.5) uneven++; }
+        if (pic > 60 && last_sync > 0 && (!lock || is_lock)) { np2++; if (sync <= last_sync) lost++; else if (fabs((sync - last_sync) / per - M->every) > 0.5) uneven++;
+            if (t > settle && (sync <= last_sync || fabs((sync - last_sync) / per - M->every) > 0.5)) { R.un++; if (R.first_un < 0) R.first_un = t; R.last_un = t; } }
         /* a picture that the next one overtakes is not seen; its rows do not count */
         if (pic > 60 && (!lock || is_lock) && sync > last_sync) {
             int tore = 0;
@@ -142,7 +222,7 @@ static res_t run(int lock, int margin, double ppm, double warm, double cut, doub
                 double at = sync + (GL_BLANK + r * M->lines) * row;
                 while (done[r] > at) { tore = 1; at += per; }
                 const double w = at - ON_AIR(r);
-                if (n < cap) all[n] = w;
+                if (n % skip == 0 && kept < cap) all[kept++] = w;
                 n++; sum += w;
                 if (air > back + 10e6) { an++; as += w; }
                 if (is_lock) { ln++; lm += w; }
@@ -153,8 +233,10 @@ static res_t run(int lock, int margin, double ppm, double warm, double cut, doub
         }
         last_sync = sync;
         /* the display lets go of the one before at that sync */
-        beam_seen(&bm, (uint64_t)(sync + 30 + ex(40)));
+        if (follow && !direct) { if (P.qn < 64) P.q[P.qn++] = sync + 30 + ex(40); }
+        else if (!follow) beam_seen(&bm, (uint64_t)(sync + 30 + ex(40)));
         (void)shown_from;
+        if (follow) continue;
         if (!lock) continue;
         if (b - watch > 1e6) { watch = b; gl_watch(&g, &bm); }
         const int act = gl_panel(&g, &bm, bm.own > 0, t > lands || (!ground && t < arms) ? 1 : ground, b);
@@ -175,7 +257,8 @@ static res_t run(int lock, int margin, double ppm, double warm, double cut, doub
     }
     R.after = an ? as / an / 1e3 : 0;
     if (!np) return R;
-    const long m = n < cap ? n : cap;
+    const long m = kept;
+    R.lo = P.lo; R.hi = P.hi; R.in = P.in; R.most = P.most; R.step = P.step; R.learnt = g.learnt; R.would = g.would / 1e3; R.lock = g.lock; R.end = g.clock;
     qsort(all, (size_t)m, sizeof *all, cmp);
     R.mean = sum / n / 1e3; R.p99 = all[(long)(m * 0.999)] / 1e3;
     R.top = st / np / 1e3; R.mid = sm / np / 1e3; R.bot = sb / np / 1e3; R.sync = ssync / np / 1e3; R.tail = stail / np / 1e3;
@@ -188,6 +271,163 @@ static res_t run(int lock, int margin, double ppm, double warm, double cut, doub
 static void show(const char *s, res_t r) {
     printf("%-34s mean %5.2f top %5.2f mid %5.2f bottom %5.2f p99.9 %5.2f  sync %5.2f tail %4.2f late %.2f%% repeated %.2f%% sets %d (%.1f s) off %d slack %.1f ppm %.1f\n",
            s, r.mean, r.top, r.mid, r.bot, r.p99, r.sync, r.tail, r.late, r.rep, r.sets, r.last_set, r.off, r.slack, r.ppm);
+}
+
+/* ---- the panel's clock follows the camera ---- */
+static void show_x(const char *s, res_t r) {
+    printf("%-40s sync %+5.0f to %+4.0f us off, sets %d, uneven or lost %ld, clock at most %.0f ppm, camera %+.1f ppm, mean %.2f ms\n", s, r.lo, r.hi, r.sets, r.un, r.most, r.ppm, r.mean);
+}
+#define LIMITS(r) CHECK((r).most <= GL_CLOCK && (r).step <= GL_STEP + 1e-9 && !(r).hz100 && !(r).off && (r).lock, "clock %.0f ppm, steps of %.1f, 100 Hz %d, off %d", (r).most, (r).step, (r).hz100, (r).off)
+
+static void clock_runs(double hold) {
+    char s[90];
+    const double held_up = often;
+    /* Without it: the measured goggles (v0.2.2, camera +2.1 ppm, 3486x1136): +0.41 ms a minute, and after some 35 minutes pictures
+     * that are repeated and skipped for two */
+    M = &P720; stored = 2.1; ground = 0; often = 0;
+    { const res_t e = run(1, 0, 2.1, 0, 0, hold, 3600, 1);
+      const double slope = (trace[25] - trace[5]) / 20e3;
+      printf("no clock, 60 minutes: %+.3f ms a minute, %ld pictures uneven or lost, from minute %.1f to %.1f\n", slope, e.un, e.first_un / 60, e.last_un / 60);
+      CHECK(slope > 0.38 && slope < 0.44 && e.un > 500 && e.first_un > 1800 && e.last_un < 2700 && e.last_un - e.first_un > 60, "the saw-tooth"); }
+    follow = 1;
+    { const res_t e = run(1, 0, 2.1, 0, 0, hold, 3600, 1);
+      const double slope = (trace[55] - trace[5]) / 50e3;
+      show_x("the same with a clock", e); printf("  %+.4f ms a minute\n", slope); LIMITS(e);
+      CHECK(fabs(slope) < 0.01 && e.sets == 1 && !e.un && e.lo > -300 && e.hi < 300, "it follows"); }
+    /* An hour with all kinds of cameras. (Nothing held up: every uneven picture is the clock's fault) */
+    static const double OFF[] = { 1e9, 20, -20, 0 }, WARM[] = { 0, 15, 8 };
+    double lo = 0, hi = 0;
+    for (int c = 0; c < 21; c++) {
+        const double ppm = -30 + 10 * (c / 3), off = OFF[(c + c / 3) % 4], warm = WARM[(c + c / 3) % 3];
+        ground = c % 3 - 1; stored = off > 1e8 ? off : ppm + off; rows_timing = c & 1;
+        const res_t e = run(1, 0, ppm, warm, 0, hold, 3600, 500u + c);
+        LIMITS(e);
+        CHECK(e.lo > -300 && e.hi < 300 && e.sets == 1 && !e.un, "an hour, %+.0f ppm, warms up by %.0f, stored %.0f off, ground %d: %.0f to %.0f us, sets %d, uneven %ld", ppm, warm, off, ground, e.lo, e.hi, e.sets, e.un);
+        if (e.lo < lo) lo = e.lo;
+        if (e.hi > hi) hi = e.hi;
+    }
+    rows_timing = 0;
+    printf("21 cameras for an hour: sync %+.0f to %+.0f us off\n", lo, hi);
+    often = held_up; ground = 0; stored = 5;
+    { const res_t e = run(1, 0, 5, 8, 0, hold, 3600, 1); show_x("an hour, held up now and then", e); LIMITS(e);
+      CHECK(e.lo > -300 && e.hi < 300 && e.uneven + e.lost < 0.3, "held up: %.2f %%", e.uneven + e.lost); }
+    /* the other modes, and rows that go into the picture on the panel */
+    static const struct { const mode_t_ *m; const char *s; int direct; } MODE[] = { { &P720, "720p60 direct", 1 }, { &P540_60, "540p60", 0 }, { &P1080_30, "1080p30", 0 }, { &P540_90, "540p90", 0 } };
+    often = 0;
+    for (int i = 0; i < 4; i++) for (int k = 0; k < 4; k++) {
+        const double ppm = k & 1 ? 30 : -30;
+        M = MODE[i].m; direct = MODE[i].direct; stored = k == 3 ? ppm + 20 : k == 2 ? ppm - 20 : 1e9; ground = k % 3 - 1;
+        const res_t e = run(1, 0, ppm, k * 5, 0, hold, 900, 600u + k);
+        snprintf(s, sizeof s, "%s, %+.0f ppm", MODE[i].s, ppm); show_x(s, e); LIMITS(e);
+        CHECK(e.lo > -300 && e.hi < 300 && e.sets == 1 && !e.un, "%s", s);
+    }
+    /* The camera is off for a moment and begins anywhere. In flight, or where that is not known, the clock brings the sync back;
+     * on the ground it may be a second of black instead */
+    stored = 5; settle = 1e9;
+    static const double PAUSE[] = { 0.2, 1.5, 12 };
+    for (int i = 0; i < 4; i++) for (ground = -1; ground <= 1; ground++) {
+        double longest = 0, at = 0; int sets = 0;
+        M = i == 3 ? &P720 : MODE[i].m; direct = i < 3 && MODE[i].direct;
+        if (ground < 0 && i < 3) continue;
+        for (int k = 0; k < 3; k++) for (jump = 50 + 300 * k; jump < PIC_US; jump += 900) {
+            away = PAUSE[k];
+            const res_t e = run(1, 0, 5, 0, 60, hold, 60 + (int)away + 75, 700u + k);
+            LIMITS(e);
+            CHECK(e.in >= 0 && e.in < 60 && e.sets <= 1 + (ground > 0), "%.1f s away, begins %.0f us later, ground %d: sets %d, there after %.1f s", away, jump, ground, e.sets, e.in);
+            if (e.in > longest) { longest = e.in; at = jump; }
+            if (e.sets > sets) sets = e.sets;
+        }
+        printf("%s, camera switched off and on, ground %d: within 0.3 ms after %.1f s at most (%.1f ms later), sets %d\n", i == 3 ? "720p60" : MODE[i].s, ground, longest, at / 1e3, sets);
+    }
+    M = &P720; direct = 0; settle = 120;
+    /* Fades: one of 0.2 to 90 s in a camera that warms up, then half an hour of one after the other */
+    jump = 0; ground = 0;
+    static const double FADE[] = { 0.2, 0.9, 2, 3.3, 4, 9, 30, 90 };
+    lo = hi = 0;
+    for (int i = 0; i < 16; i++) {
+        away = FADE[i / 2];
+        const res_t e = run(1, 0, i & 1 ? -20 : 20, 15, 130, hold, 400, 800u + i);
+        LIMITS(e);
+        CHECK(e.lo > -300 && e.hi < 300 && e.sets == 1 && !e.un, "a fade of %.1f s: %.0f to %.0f us, sets %d, uneven %ld", away, e.lo, e.hi, e.sets, e.un);
+        if (e.lo < lo) lo = e.lo;
+        if (e.hi > hi) hi = e.hi;
+    }
+    printf("fades of 0.2 to 90 s: sync %+.0f to %+.0f us off\n", lo, hi);
+    flaps = 1;
+    for (ground = -1; ground <= 1; ground++) {
+        away = 1;
+        const res_t e = run(1, 0, 25, 10, 130, hold, 1800, 820u); show_x("half an hour of fades", e); LIMITS(e);
+        CHECK(e.lo > -300 && e.hi < 300 && e.sets == 1 && !e.un, "fades");
+    }
+    flaps = 0;
+    /* The receiver's queue at the start: the sync was put too late, and goes where it should be without another black panel */
+    jam = 2000; jam_s = 4;
+    for (ground = -1; ground <= 1; ground++) {
+        const res_t e = run(1, 0, 5, 0, 0, hold, 300, 4);
+        CHECK(e.sets == 1 && e.lo > -300 && e.hi < 300 && fabs(e.req - e.would) < 0.2, "2 ms for 4 s: sets %d, wants %.2f ms (%.2f)", e.sets, e.req, e.would);
+    }
+    jam = jam_s = 0;
+    /* Another camera in flight: with a rate that the clock reaches it is followed, else all is as without a clock */
+    ground = 0; jump = 8000; away = 4; settle = 300;
+    static const double OTHER_PPM[] = { -25, 60, 130, 300 };
+    for (int i = 0; i < 4; i++) {
+        ppm2 = OTHER_PPM[i];
+        const res_t e = run(1, 0, 5, 0, 130, hold, 600, 4);
+        snprintf(s, sizeof s, "another camera, %+.0f ppm", ppm2); show_x(s, e); LIMITS(e);
+        CHECK(e.sets == 1 && fabs(e.ppm - ppm2) < 1.5 && (i == 3 || (e.lo > -300 && e.hi < 300 && !e.un)), "%s", s);
+    }
+    ppm2 = 1e9; settle = 120;
+    /* A clock that takes no notice is found out within a minute and given up. With a good stored rate all is then as in the same run
+     * without a clock. With a wrong one the panel is set again on the ground, a little later than without and so perhaps with another
+     * timing, whose luck in an hour differs either way: the six cameras are compared together. The wrong way round (inverted) the
+     * clock pushes the sync away first, and that has to end */
+    static const double CAM[] = { -30, -10, 0, 2.1, 20, 30 }, OFF2[] = { 0, 20, -20 };
+    jump = 0; settle = 0;
+    for (int way = 0; way < 2; way++) for (ground = 0; ground <= 1; ground++) for (int k = 0; k < 3; k++) {
+        if (way && k) continue;
+        double mean = 0, mean0 = 0; long un = 0, un0 = 0;
+        for (int i = 0; i < 6; i++) {
+            stored = CAM[i] + OFF2[k]; gain = 0; no_lock = 1;
+            const res_t o = run(1, 0, CAM[i], 0, 0, hold, 3600, 900u + i);
+            no_lock = 0; gain = way ? -1 : 0;
+            const res_t e = run(1, 0, CAM[i], 0, 0, hold, 3600, 900u + i);
+            CHECK(!e.lock && e.end == 0.0 && e.gave < 90 && e.sets <= o.sets + 1 + way && e.hz100 <= o.hz100, "%s: lock %d, given up after %.1f s, sets %d (%d), 100 Hz %d (%d)", way ? "inverted" : "stuck", e.lock, e.gave, e.sets, o.sets, e.hz100, o.hz100);
+            if (!way && !k) CHECK(e.un <= o.un + 60 && fabs(e.mean - o.mean) < 0.05, "stuck, %+.1f ppm, ground %d: uneven or lost %ld (%ld), mean %.2f (%.2f) ms", CAM[i], ground, e.un, o.un, e.mean, o.mean);
+            printf("clock %s, %+5.1f ppm, stored %+3.0f off, ground %d: given up after %4.1f s, uneven or lost %ld (without %ld), mean %.2f (%.2f) ms, sets %d (%d)\n",
+                   way ? "inverted" : "stuck", CAM[i], OFF2[k], ground, e.gave, e.un, o.un, e.mean, o.mean, e.sets, o.sets);
+            un += e.un; un0 += o.un; mean += e.mean / 6; mean0 += o.mean / 6;
+        }
+        printf("  all six: uneven or lost %ld (%ld), mean %.2f (%.2f) ms\n", un, un0, mean, mean0);
+        CHECK(un <= un0 + 600 && mean < mean0 + 0.3, "%s, stored %+.0f off, ground %d: worse than without a clock", way ? "inverted" : "stuck", OFF2[k], ground);
+    }
+    gain = 1; follow = 0; stored = 1e9; often = held_up; jump = 8000; away = 10; settle = 120; ground = 1;
+    /* The clock gets its own rate back, whatever ends it */
+    for (int how = 0; how < 5; how++) {
+        genlock_t g; memset(&g, 0, sizeof g);
+        gl_lock(&g, 1);
+        gl_begin(&g, 16667, 1e6); gl_rate(&g, -30);
+        g.h = 3486; g.v = 1136; g.m = GL_FIRST; g.req = 3000; gl_done(&g, 1);
+        beam_t b = { .at = 1e6, .period = g.given, .own = g.given, .steady = BEAM_STEADY };
+        double now = 1e6, c = 0;
+        for (int i = 0; i < 40; i++) c = gl_follow(&g, &b, 0, now += 50000);
+        CHECK(fabs(c - gl_fit(g.given, gl_period(&g))) < 0.01 && c > 30, "at the camera's rate: %.2f", c);
+        /* what it was working off ends without pictures, soon enough for view.c's rounds at the end of a tune */
+        g.quick = 0;
+        for (int i = 0; i < 40; i++) { now += 50000; g.last = b.at = now; c = gl_follow(&g, &b, 1, now); }
+        CHECK(fabs(c) == GL_CLOCK, "3 ms or more off: %.2f", c);
+        double before = 1e9; int rounds = 0;
+        for (; rounds < 30 && c != before; rounds++) { before = c; c = gl_follow(&g, &b, 0, now += 17000); }
+        CHECK(c == before && fabs(c - gl_fit(g.given, gl_period(&g)) - g.learnt) < 0.01, "only its rate after %d rounds: %.2f", rounds, c);
+        gl_camera(&g, g.T0);
+        CHECK(g.lock && fabs(gl_follow(&g, &b, 1, now += 50000) - c) < 0.01, "a new camera: the clock goes on");
+        if (how == 0) { gl_refused(&g); b.own = 0; }
+        if (how == 1) { gl_done(&g, 0); b.own = 0; }
+        if (how == 2) g.off = 1;
+        if (how == 3) gl_lock(&g, 0);
+        if (how == 4) { gl_unclock(&g); b.own = 0; CHECK(gl_follow(&g, &b, 1, now += 50000) == 0.0, "unclock"); }
+        for (int i = 0; i < 40; i++) c = gl_follow(&g, &b, 1, now += 50000);
+        CHECK(c == 0.0, "its own rate again, %d: %.2f", how, c);
+    }
 }
 
 int main(int ac, char **av) {
@@ -354,6 +594,7 @@ int main(int ac, char **av) {
     int worst = 0; double mx = 0; for (unsigned s = 0; s < 40; s++) { res_t e = run(1, 0, rnd() * 80 - 40, rnd() * 10, 0, hold, 120, 100u + s); if (e.sets > worst) worst = e.sets; if (e.mean > mx) mx = e.mean; CHECK(!e.off, "seed %u", s); }
     printf("40 cameras: at most %d sets, worst mean %.2f ms\n", worst, mx);
     int h, v; gl_timing(PIC_US, 14.82, &h, &v); printf("nominal timing %dx%d: %.2f ppm long\n", h, v, (h * (double)v / BEAM_PIXELS / PIC_US - 1) * 1e6);
+    clock_runs(hold);
     printf(fails ? "FAIL %d\n" : "ok\n", fails);
     return fails != 0;
 }

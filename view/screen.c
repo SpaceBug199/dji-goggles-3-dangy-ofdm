@@ -19,6 +19,7 @@
 #include <unistd.h>
 #include "tg_contract.h"
 #include "quickkey.h"
+#include "panel_clock.h"
 #include "c2d.h"
 
 #define PANEL_W 1920
@@ -303,6 +304,7 @@ static int mode_set(uint32_t mode) { uint32_t w[64] = { mode }; return H.mode_se
 static const int CRASH[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT };
 static struct sigaction g_crash_old[sizeof CRASH / sizeof *CRASH];
 static void on_crash(int sig) {
+    panel_clock_crash();                /* first: what follows may hang */
     if (S.own && S.disp) {
         S.own = 0;
         signal(SIGALRM, SIG_DFL);
@@ -310,6 +312,7 @@ static void on_crash(int sig) {
         (void)mode_set(MODE_PANEL);
         (void)H.output(S.disp, 1);
     }
+    panel_clock_crash();                /* another thread may have been about to write it: that is done by now */
     for (size_t i = 0; i < sizeof CRASH / sizeof *CRASH; i++) sigaction(CRASH[i], &g_crash_old[i], NULL);
     raise(sig);
 }
@@ -602,6 +605,7 @@ void screen_stats(screen_stats_t *s) {
 
 void screen_close(void) {
     pthread_mutex_lock(&S.panel_mu);
+    panel_clock_give();                 /* DJI's panel from here on */
     if (S.disp) {
         if (TG_PANEL_FIXED ? (S.h && S.v != (int)NTSC[T_V]) : (S.own || S.h)) {
             if (mode_set(S.mode)) fprintf(stderr, "screen: the panel keeps our timing\n");
@@ -643,6 +647,7 @@ static void set_away(int away) {
 int screen_away(void) {
     pthread_mutex_lock(&S.panel_mu);
     if (S.away || !S.disp) {            /* not open yet: screen_open() leaves the panel alone */
+        panel_clock_give();
         __atomic_store_n(&S.away, 1, __ATOMIC_RELEASE);
         pthread_mutex_unlock(&S.panel_mu);
         return 0;
@@ -658,6 +663,7 @@ int screen_away(void) {
         S.h = S.v = 0;
         screen_rhythm(0.0);
     }
+    panel_clock_give();                 /* also at 100 Hz: it may still be on its way back */
     pthread_rwlock_wrlock(&S.hw);       /* no picture on its way to the plane */
     set_away(1);
     if (S.plane >= 0) {
@@ -679,6 +685,7 @@ int screen_back(void) {
     pthread_mutex_lock(&S.panel_mu);
     if (!S.away || !S.disp) {           /* not open: screen_open() takes it all */
         __atomic_store_n(&S.away, 0, __ATOMIC_RELEASE);
+        panel_clock_take();
         pthread_mutex_unlock(&S.panel_mu);
         return 0;
     }
@@ -698,6 +705,7 @@ int screen_back(void) {
     pthread_rwlock_wrlock(&S.hw);
     set_away(0);
     pthread_rwlock_unlock(&S.hw);
+    panel_clock_take();
     pthread_mutex_unlock(&S.panel_mu);
     return 0;
 }

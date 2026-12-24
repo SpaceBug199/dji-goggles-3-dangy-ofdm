@@ -42,6 +42,11 @@ https://github.com/zoladkow/tinkerglass-mod-analog-n3-bz
 
 Licensed under the GNU General Public License v3.0 or later (GPL-3.0-or-later).
 -------------------------------------------------------------------------------
+tinkerglass-mod-analog — the panel's clock following the camera (view/trim.c, view/trim.h, changed)
+https://github.com/tinkerglass-org/tinkerglass-mod-analog (commit bae86d2)
+
+Licensed under the GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later).
+-------------------------------------------------------------------------------
 
 This is a modified version of tinkerglass-mod-open-ofdm by earlynerd
 (https://github.com/earlynerd/tinkerglass-mod-open-ofdm), changed in December 2026: see CHANGELOG.md and the git

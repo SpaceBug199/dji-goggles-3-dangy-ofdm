@@ -26,6 +26,7 @@
     "draws the video on the VIDEO0 plane and a reception HUD on core.display's overlay card",
     "hides stock link messages, keeps the goggles awake and caches background-clip polls while running",
     "records with the goggles' recorder, losslessly, or both, by the Record button, a radio switch (Betaflight AUX value in the OSD) or at the first picture",
+    "with Panel follows the camera, moves the panel's pixel clock by up to 250 millionths through /dev/mem while a picture is shown, and puts it back",
     "opens the last channel after power-on (can be turned off)",
     "adds OPENOFDM to Select Aircraft, a channel selector to Apps and a status row to Home"
   ],
@@ -191,6 +192,14 @@
       "live": true,
       "help": "Panel at the camera's 60 Hz: about 6 ms less latency. Black for a moment when set, only while DISARMED if it can. 540p90: 100 Hz.",
       "when": { "ui_mode": "Advanced" }
+    },
+    "panel_follow": {
+      "type": "bool",
+      "label": "Panel follows the camera",
+      "default": false,
+      "live": true,
+      "help": "Keeps the latency of Panel at camera rate from creeping up (0.4 ms a minute). From the next time a channel is opened. Goggles 3 only. Bench tested, not flown.",
+      "when": { "ui_mode": "Advanced", "match": true }
     },
     "match_first": {
       "type": "bool",
