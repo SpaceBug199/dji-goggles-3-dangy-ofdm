@@ -9,6 +9,7 @@ typedef struct screen_buf { uint8_t *y, *uv; int stride; } screen_buf_t;
 typedef struct { uint32_t pushed, shown, dropped, errors, flips, flip_sum, flip_min, flip_max; } screen_stats_t;
 
 /* Centred on the panel; also makes the UI see-through. While the screen is taken it waits as long as wait() is not 0 */
+extern int screen_claims_ok;            /* set before screen_open: the OK key is ours too (the IQ recorder) */
 int  screen_open(int w, int h, int (*wait)(void));
 int  screen_resize(int w, int h);
 screen_buf_t *screen_get(void);         /* a buffer to draw into, NULL while the display has all */

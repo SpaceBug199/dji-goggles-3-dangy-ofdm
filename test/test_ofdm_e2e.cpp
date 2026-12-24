@@ -1129,10 +1129,11 @@ static int run_sparrow2_hw27_iq66_test(const char *label, const hdz::Mode &tx_mo
     return pass ? 0 : 1;
 }
 
-/* The IQ recorder (view/iq_rec.h): native RXDFE 27.000 MS/s + HW +500 kHz NCO -> the hook's IQ88 packer (iqp_pack_iq88, from
- * two-word ring records) in its frames of 15864 samples with their own shifts -> the frames as the recorder writes them
- * (OFDM_E2E_IQP=<file>: kept for tools/iq2cs16.py) -> E3T. What was recorded is a picture again */
-static int run_iqrec_iq88_test(const char *label, const hdz::Mode &tx_mode, uint8_t exp_status, double cfo_hz) {
+/* The IQ recorder (view/iq_rec.h): the ring at 30.72 MS/s (r30; or 27.000) + HW +500 kHz NCO -> the hook's IQ88 packer
+ * (iqp_pack_iq88, from two-word ring records) in its frames of 15864 samples with their own shifts -> the frames as the
+ * recorder writes them (OFDM_E2E_IQP=<file>: kept for tools/iq2cs16.py) -> E3T through the resampler, as --replay does.
+ * What was recorded is a picture again */
+static int run_iqrec_iq88_test(const char *label, const hdz::Mode &tx_mode, uint8_t exp_status, double cfo_hz, bool r30 = true) {
     kp::hdztx::Options opt;
     opt.mode = &tx_mode;
     opt.offset_hz = cfo_hz - 500000.0;
@@ -1150,7 +1151,9 @@ static int run_iqrec_iq88_test(const char *label, const hdz::Mode &tx_mode, uint
         iq40[2 * i + 1] = int16_t(std::clamp(std::lround(re * s + im * c), -32768L, 32767L));
     }
     std::vector<int16_t> iq27;
-    resample_40_to_2700_hq(iq40, iq27);
+    if (r30) resample_40_to_3072_hq(iq40, iq27);
+    else     resample_40_to_2700_hq(iq40, iq27);
+    const uint32_t rate = r30 ? 30720000u : 27000000u, ffmt = r30 ? IQP_FMT_IQ88_30M : IQP_FMT_IQ88_27M;
     /* on the radio's 12-bit scale (full scale about 2047), as the ring holds them */
     int32_t big = 1;
     for (size_t i = 0; i < iq27.size(); i++) big = std::max(big, std::abs(int32_t(iq27[i])));
@@ -1167,26 +1170,27 @@ static int run_iqrec_iq88_test(const char *label, const hdz::Mode &tx_mode, uint
     FILE *fo = keep ? std::fopen(keep, "wb") : nullptr;
     ofdm_frontend_t *fe = ofdm_frontend_create(27000000u, 0.0, 8, OFDM_BAND_WIDE);
     ofdm_resampler_t rs;
-    if (!fe || ofdm_resampler_init(&rs, 27000000u, 0.0, OFDM_BAND_WIDE) < 0) return 1;
+    if (!fe || ofdm_resampler_init(&rs, rate, 0.0, OFDM_BAND_WIDE) < 0) return 1;
     if (ofdm_frontend_start_thread(fe) < 0) return 1;
     CheckCtx ctx;
     ofdm_frontend_set_row_cb(fe, on_row_check, &ctx);
-    std::vector<uint8_t> frame(sizeof(struct iqp_frame_hdr) + iqp_payload_bytes(IQP_FMT_IQ88_27M, FR));
+    std::vector<uint8_t> frame(sizeof(struct iqp_frame_hdr) + iqp_payload_bytes(ffmt, FR));
+    if (iqp_frame_bytes(ffmt, FR) != 31744u) return 1;
     std::vector<ofdm_cf_t> rs_out(ofdm_resampler_capacity(&rs, FR));
     uint32_t shift = 99u, shifts = 0u, seq = 0u;
     uint32_t pk = 0u;
     for (size_t i = 0; i < 65536 && i < n27; i += 16) IQP_PEAK_UPDATE(pk, ring[2 * i]);
-    shift = iqp_pick_shift(IQP_FMT_IQ88_27M, pk, shift);
+    shift = iqp_pick_shift(ffmt, pk, shift);
     for (size_t off = 0; off + FR <= n27; off += FR) {
         struct iqp_frame_hdr h;
         const uint32_t peak = iqp_pack_iq88(&ring[2 * off], FR, shift, frame.data() + sizeof h);
-        h.magic = IQP_MAGIC; h.seq = uint16_t(seq++); h.fmt = IQP_FMT_IQ88_27M; h.shift = uint8_t(shift);
+        h.magic = IQP_MAGIC; h.seq = uint16_t(seq++); h.fmt = uint8_t(ffmt); h.shift = uint8_t(shift);
         h.n = uint16_t(FR); h.peak = uint16_t(std::min(peak, 0xffffu)); h.lost = 0u;
         std::memcpy(frame.data(), &h, sizeof h);
         if (fo) std::fwrite(frame.data(), 1, frame.size(), fo);
         const size_t got = ofdm_resampler_process_iq88(&rs, frame.data() + sizeof h, FR, h.shift, rs_out.data());
         ofdm_frontend_push_resampled(fe, rs_out.data(), got, on_frame_check, &ctx);
-        const uint32_t ns = iqp_pick_shift(IQP_FMT_IQ88_27M, peak, shift);
+        const uint32_t ns = iqp_pick_shift(ffmt, peak, shift);
         shifts += ns != shift;
         shift = ns;
     }
@@ -1539,7 +1543,8 @@ int main(int argc, char **argv) {
     fail |= run_sparrow2_hw27_iq66_test("Sparrow2 HW 27.0M IQ66 720p60 +NCO",   hdz::k720p60, OFDM_BAND_WIDE, 0x99, -15500.0, false);
     fail |= run_sparrow2_hw27_iq66_test("Sparrow2 HW 27.0M IQ66 720p60 Mirror", hdz::k720p60, OFDM_BAND_WIDE, 0x99, -15500.0, true);
     fail |= run_sparrow2_hw27_iq66_test("Sparrow2 HW 27.0M IQ66 540p90 +NCO",   hdz::k540p90, OFDM_BAND_WIDE, 0xEE, -15500.0, false);
-    fail |= run_iqrec_iq88_test("IQ recorder HW 27.0M IQ88 720p60 +NCO", hdz::k720p60, 0x99, -15500.0);
+    fail |= run_iqrec_iq88_test("IQ recorder ring 30.72M IQ88 720p60 +NCO", hdz::k720p60, 0x99, -15500.0);
+    fail |= run_iqrec_iq88_test("IQ recorder HW 27.0M IQ88 720p60 +NCO", hdz::k720p60, 0x99, -15500.0, false);
     /* Sparrow2 Phase C standalone 2-ant MRC demodulator (AP+DSP -> 480 B/sym s2_ofdm_sym_pkt -> thin host) */
     fail |= run_sparrow2_phase_c_test("Sparrow2 Phase C 2-Ant MRC 720p60",      hdz::k720p60, OFDM_BAND_WIDE, 0x99, -15500.0);
     fail |= run_sparrow2_phase_c_test("Sparrow2 Phase C 2-Ant MRC 540p90",      hdz::k540p90, OFDM_BAND_WIDE, 0xEE,  +8200.0);

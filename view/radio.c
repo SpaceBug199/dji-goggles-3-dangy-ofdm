@@ -1220,6 +1220,8 @@ static void plan(int small) {
     const int ofdm20 = (flags & IQP_F_OFDM20) != 0, ofdm27 = !n3mrc && (flags & (IQP_F_OFDM27_CP | IQP_F_OFDM27_HW)) != 0,
               ofdm30 = (n3mrc || (flags & IQP_F_OFDM30) != 0) && !ofdm27;
     const int four = !small && !ofdm27 && !n3mrc && (flags & IQP_F_FOUR) && R.antennas == RADIO_ALL, raw = four || ((flags & IQP_F_COMBINE) && R.antennas == RADIO_ALL);
+    /* the IQ recorder (RADIO_FLAGS_IQ88): 2 bytes a sample in frames of 31 KiB, as the 6-bit 27 MS/s stream's */
+    const int iq88 = TG_CAPS_WIDE && !small && ofdm30 && !n3mrc && (flags & IQP_F_IQ88) && !(flags & IQP_F_OFDM27_CP);
     const unsigned hdr = (unsigned)sizeof(struct iqp_frame_hdr);
     R.urbs = small ? SMALL_URBS : URBS;
     /* one packet more than a frame: the zero-length packet the radio ends every frame with then completes the frame's own
@@ -1227,11 +1229,10 @@ static void plan(int small) {
     /* the Goggles N3's USB requests take 16 KiB at the most (hook.c usb_pool_widen_n3) */
     const unsigned f30 = TG_CAPS_WIDE ? RADIO_FRAME_MAX : RADIO_FRAME_2;
     const unsigned f27 = TG_CAPS_WIDE ? RADIO_FRAME_31K : RADIO_FRAME_2;     /* N3: 10912 6-bit samples in 16 KiB */
-    R.urb = small ? IQP_SMALL_URB : four ? RADIO_FRAME_MAX : ofdm30 ? f30 : ofdm27 ? f27 : (raw || ofdm20) ? RADIO_FRAME_2 : (RADIO_FRAME + 1024u);
+    R.urb = small ? IQP_SMALL_URB : four ? RADIO_FRAME_MAX : iq88 ? RADIO_FRAME_31K : ofdm30 ? f30 : ofdm27 ? f27 : (raw || ofdm20) ? RADIO_FRAME_2 : (RADIO_FRAME + 1024u);
     R.first = (req_t){ MAGIC, CMD_IQ_STREAM_PACKED, { small ? SMALL_CHUNK : CHUNK, (uint32_t)R.antennas,
         small ? IQP_SMALL_N : four ? (RADIO_FRAME_MAX - 1024u - hdr) / 8u : raw ? (RADIO_FRAME_2 - hdr - IQP_PH8X2_PRELUDE) / 2u :
-        ofdm27 ? ((TG_CAPS_WIDE && (flags & IQP_F_IQ88) && (flags & IQP_F_OFDM27_HW)) ? (f27 - hdr) / 2u : ((f27 - hdr) / 3u) * 2u) :
-        ofdm30 ? (f30 - hdr) : (ofdm20 ? RADIO_FRAME_2 : RADIO_FRAME) - hdr,
+        ofdm27 ? ((f27 - hdr) / 3u) * 2u : iq88 ? (RADIO_FRAME_31K - hdr) / 2u : ofdm30 ? (f30 - hdr) : (ofdm20 ? RADIO_FRAME_2 : RADIO_FRAME) - hdr,
         (small ? R.flags : R.flags & ~IQP_F_CP_OFFLOAD) | IQP_F_KEEP } };
     __atomic_store_n(&R.small, small, __ATOMIC_RELEASE);
 }

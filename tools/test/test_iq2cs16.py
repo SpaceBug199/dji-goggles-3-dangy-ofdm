@@ -83,6 +83,39 @@ def run(work):
         st = iq.convert([base + '.iqp', base + '_2.iqp'], None, info=True)
         check(st['shifts'] == {4: 5, 3: 5}, '%d bits: shifts %s' % (bits, st['shifts']))
 
+    # the recorder's IQ88_30M (30.72 MS/s): cs16 as it is, demod resampled to 27 MS/s with the time kept
+    n, fs, f0 = 15864, 30.72e6, 3.1e6
+    t = np.arange(12 * n + 4000) / fs
+    tone = np.stack([1500 * np.cos(2 * np.pi * f0 * t), 1500 * np.sin(2 * np.pi * f0 * t)], axis=1).astype(np.int32)
+    frames, at = [], 0
+    for k in range(12):
+        lost = 4000 if k == 5 else 0
+        at += lost
+        frames.append(HDR.pack(iq.MAGIC, k, iq.FMT_IQ88_30, 4, n, 900, lost) +
+                      np.clip(tone[at:at + n] >> 4, -128, 127).astype(np.int8).tobytes())
+        at += n
+    rec = os.path.join(work, 'IQ_0030.iqp')
+    with open(rec, 'wb') as f:
+        f.write(b''.join(frames))
+    out = os.path.join(work, 'out30.bin')
+    st = iq.convert([rec], out, 'cs16')
+    y = np.fromfile(out, dtype=np.int16).reshape(-1, 2)
+    check(st['rate_hz'] == 30720000 and len(y) == 12 * n + 4000, '30M: cs16 at the file rate %s' % st)
+    check(np.all(y[5 * n:5 * n + 4000] == 0), '30M: lost samples are zeros')
+    st = iq.convert([rec], out, 'demod')
+    y = np.fromfile(out, dtype=np.int16).reshape(-1, 4).astype(np.float64)
+    want = int(round((12 * n + 4000) * 27e6 / fs))
+    check(abs(len(y) - want) <= 2 and st['written_rate_hz'] == 27000000, '30M: demod length %d of %d' % (len(y), want))
+    z = y[1000:5 * n * 225 // 256 - 1000, 0] + 1j * y[1000:5 * n * 225 // 256 - 1000, 1]
+    m = np.arange(1000, 1000 + len(z))
+    ref = 1500 * np.exp(2j * np.pi * f0 * m / 27e6)        # sample m of the output is at m / 27e6 s
+    err = np.abs(z - ref).max()
+    check(err < 60, '30M: demod is the tone at 27 MS/s, in time (max error %.1f of 1500)' % err)
+    z2 = y[5 * n * 225 // 256 + 4000 * 225 // 256 + 1000:-1000, 0] + 1j * y[5 * n * 225 // 256 + 4000 * 225 // 256 + 1000:-1000, 1]
+    m2 = np.arange(len(y))[5 * n * 225 // 256 + 4000 * 225 // 256 + 1000:-1000]
+    err2 = np.abs(z2 - 1500 * np.exp(2j * np.pi * f0 * m2 / 27e6)).max()
+    check(err2 < 60, '30M: still in time after the lost samples (max error %.1f)' % err2)
+
     # a frame header that is not one: refused, not read as samples
     bad = os.path.join(work, 'IQ_9999.iqp')
     with open(bad, 'wb') as f:

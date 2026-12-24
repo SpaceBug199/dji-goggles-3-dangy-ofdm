@@ -141,6 +141,7 @@ int cells_card_wait(const int *want, int any_disk, const char *who) {
 }
 
 int cells_card_on_usb(void) { return card_on_usb(); }
+int cells_card_there(void) { return g_card_there(CARD); }
 
 static int card_wait(void) { return cells_card_wait(&C.want, C.any_disk, "lossless recording"); }
 

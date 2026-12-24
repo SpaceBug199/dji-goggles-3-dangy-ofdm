@@ -294,6 +294,14 @@
       "run": "explain",
       "kind": "app",
       "priority": 212
+    },
+    {
+      "label": "IQ recorder",
+      "subtitle": "Advanced: raw radio samples to the SD card, no picture",
+      "run": "channels",
+      "args": ["--iq"],
+      "kind": "app",
+      "priority": 213
     }
   ],
   "home": {

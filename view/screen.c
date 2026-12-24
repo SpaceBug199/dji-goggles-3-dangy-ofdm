@@ -165,6 +165,7 @@ static int load(void) {
 /* ---- the UI above us (core.display's lease, docs/mods.md) ---- */
 static char g_lease_path[256], g_ack_path[256];
 
+int screen_claims_ok;
 static int lease_take(void) {
     const char *root = getenv("TG_RUN_ROOT");
     if (!root || !*root) root = TG_PATH_RUN;
@@ -186,6 +187,7 @@ static int lease_take(void) {
 #else
         int n = snprintf(line, sizeof line, "%d alpha=255 keys=%d,%d,%d,%d",
                          (int)getpid(), TG_KEY_BACK_CODE, TG_KEY_UP_CODE, TG_KEY_DOWN_CODE, TG_KEY_RIGHT_CODE);
+        if (screen_claims_ok) n += snprintf(line + n, sizeof line - (size_t)n, ",%d", TG_KEY_OK_CODE);
 #endif
         line[n] = ' '; line[sizeof line - 1] = '\n';
         if (ftruncate(fd, 0) < 0 || pwrite(fd, line, sizeof line, 0) < 0) { close(fd); return -1; }

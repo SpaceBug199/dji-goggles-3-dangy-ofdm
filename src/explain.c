@@ -41,8 +41,9 @@ static const topic_t TOPICS[] = {
       "picture in our flights." },
     { "E3T", NULL, "Decodes on the goggles' processor. About 10 ms more latency and more glitches. Needed for 540p60 "
       "(narrow band)." },
-    { "IQ recorder", "test", "No picture: the radio's raw samples (one antenna, 27 MS/s, 8+8 bits, 54 MB/s) go to the SD card "
-      "(OpenOFDM/IQ_NNNN.iqp), for range tests with these goggles beside you while you fly on others. BACK or Record stops." },
+    { "IQ recorder", "test", "No picture: the radio's raw samples (one antenna, 30.72 MS/s, 8+8 bits, 61 MB/s) go to the SD card "
+      "(OpenOFDM/IQ_NNNN.iqp), for range tests with these goggles beside you while you fly on others. Unplug USB first. OK or Record starts and stops, "
+      "BACK saves and leaves. Goggles 3 only." },
     { "Recording", NULL, "DJI: small files, 30 fps. Lossless: every picture at the camera's rate (60 fps, 540p90: 90), about 620 MB a "
       "minute, plays on a computer (tools/cells). Both: the two at once." },
     { "Resume last channel", NULL, "Opens the channel you flew last when the goggles start." },

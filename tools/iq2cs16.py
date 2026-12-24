@@ -3,14 +3,15 @@
 """IQ recorder files (OpenOFDM/IQ_NNNN.iqp, view/iq_rec.h) to plain samples.
 
 An .iqp file is the radio's frames back to back: a 16-byte header (struct iqp_frame_hdr, view/iq_pack.h: magic u32,
-seq u16, fmt u8, shift u8, n u16, peak u16, lost u32), then the payload. IQ88_27M: int8 I, int8 Q a sample; IQ66_27M:
-6+6 bits, two samples in 3 bytes. A value v at the frame's shift s is the int16 sample (2v + 1) << (s - 1), on the
-radio's own scale (12 bits: full scale about 2047). `lost` samples are missing before a frame; they become zeros, so
-sample k of the output is at k / 27e6 s. The parts of one recording (IQ_NNNN.iqp, IQ_NNNN_2.iqp, ...) are one stream:
+seq u16, fmt u8, shift u8, n u16, peak u16, lost u32), then the payload. IQ88_30M (the recorder's 8+8 bits, 30.72 MS/s)
+and IQ88_27M: int8 I, int8 Q a sample; IQ66_27M (27 MS/s): 6+6 bits, two samples in 3 bytes. A value v at the frame's
+shift s is the int16 sample (2v + 1) << (s - 1), on the radio's own scale (12 bits: full scale about 2047). `lost`
+samples are missing before a frame; they become zeros, so sample k of the output is at k / rate s (the file's rate;
+-f demod is always at 27 MS/s: 30.72 MS/s recordings are resampled 225/256 on the way). The parts of one recording (IQ_NNNN.iqp, IQ_NNNN_2.iqp, ...) are one stream:
 give them all, in order (or only the first: the others are found).
 
 Outputs (-f):
-  demod  8 bytes a sample, int16 I, Q of slot 0 then slot 1: `open_ofdm_view demod-batch <out> --ant1` input. The one
+  demod  8 bytes a sample at 27 MS/s, int16 I, Q of slot 0 then slot 1: `open_ofdm_view demod-batch <out> --ant1` input. The one
          antenna is written into both slots (demod-batch --ant1 demodulates slot 0 but finds the timing on slot 1).
          Recorded with the radio's +500 kHz NCO the channel is at 0 Hz: give demod-batch --offset 0.
   cs16   int16 I, Q (4 bytes a sample), e.g. for GNU Radio, inspectrum, numpy.
@@ -31,9 +32,57 @@ import numpy as np
 
 MAGIC = 0x31505149          # IQP_MAGIC "IQP1", view/iq_pack.h
 HDR = struct.Struct('<IHBBHHI')
-FMT_IQ88 = 8
-FMT_IQ66 = 9
-RATE = 27000000
+FMT_IQ88 = 8               # IQ88_27M
+FMT_IQ66 = 9               # IQ66_27M
+FMT_IQ88_30 = 12           # IQ88_30M: the IQ recorder's
+RATE = 27000000            # demod-batch's
+RATES = {FMT_IQ88: 27000000, FMT_IQ66: 27000000, FMT_IQ88_30: 30720000}
+
+
+class Resampler:
+    """30.72 -> 27.00 MS/s (225/256), streaming: a polyphase windowed sinc, 24 taps a phase, passband to 12.5 MHz
+    (the 23.4 MHz wide HDZero signal is +-11.7), cut off at 13.5. Output sample m is at input time m * 256/225 (the
+    filter's delay taken out), so the time stays k / 27e6 s."""
+    L, M, T = 225, 256, 24
+
+    def __init__(self):
+        n = self.L * self.T
+        k = np.arange(n) - (n - 1) / 2.0
+        fc = 13.0e6 / (self.L * 30.72e6)                    # cycles per upsampled sample
+        h = 2 * fc * np.sinc(2 * fc * k) * np.kaiser(n, 8.0)
+        h *= self.L / h.sum()
+        self.hp = h.reshape(self.T, self.L).T[:, :].copy()  # hp[p][j] = h[p + j L]
+        self.delay = (n - 1) // 2                           # in upsampled samples
+        self.buf = np.zeros((self.T - 1, 2))                # input from index self.at on
+        self.at = -(self.T - 1)
+        self.m = 0
+
+    def push(self, x, final=False):
+        """x: int (k, 2) input samples; returns the float (j, 2) output they complete"""
+        if len(x):
+            self.buf = np.concatenate([self.buf, np.asarray(x, dtype=np.float64)])
+        if final:
+            self.buf = np.concatenate([self.buf, np.zeros((self.T, 2))])
+        end = self.at + len(self.buf)                       # one past the last input index held
+        # output m needs inputs i0 - T + 1 .. i0, i0 = (m M + delay) // L
+        m_end = (end * self.L - self.delay + self.M - 1) // self.M if end > 0 else 0
+        while m_end > self.m and ((m_end - 1) * self.M + self.delay) // self.L >= end:
+            m_end -= 1
+        if m_end <= self.m:
+            return np.zeros((0, 2))
+        m = np.arange(self.m, m_end)
+        u = m * self.M + self.delay
+        i0 = u // self.L
+        p = u - i0 * self.L
+        idx = (i0 - self.at)[:, None] - np.arange(self.T)[None, :]
+        w = self.hp[p]                                      # (j, T)
+        y = np.stack([(self.buf[idx, 0] * w).sum(1), (self.buf[idx, 1] * w).sum(1)], axis=1)
+        self.m = m_end
+        keep = int(((m_end * self.M + self.delay) // self.L) - self.T + 1 - self.at)
+        if keep > 0:
+            self.buf = self.buf[keep:]
+            self.at += keep
+        return y
 
 
 class IqpError(Exception):
@@ -56,17 +105,17 @@ def parts_of(paths):
 
 def payload_bytes(fmt, n):
     f = fmt & 0x0f
-    if f == FMT_IQ88:
+    if f in (FMT_IQ88, FMT_IQ88_30):
         return 2 * n
     if f == FMT_IQ66:
         return ((n + 1) // 2) * 3
-    raise IqpError('frame format %d is not 27 MS/s I/Q (8 = IQ88, 9 = IQ66)' % f)
+    raise IqpError('frame format %d is not the recorder\'s I/Q (12 = IQ88_30M, 8 = IQ88_27M, 9 = IQ66_27M)' % f)
 
 
 def unpack(fmt, shift, n, raw):
     """int16 I, Q of one frame's payload, shape (n, 2)"""
     f = fmt & 0x0f
-    if f == FMT_IQ88:
+    if f in (FMT_IQ88, FMT_IQ88_30):
         v = np.frombuffer(raw, dtype=np.int8, count=2 * n).astype(np.int32)
     else:
         b = np.frombuffer(raw, dtype=np.uint8, count=((n + 1) // 2) * 3).astype(np.uint32).reshape(-1, 3)
@@ -78,6 +127,18 @@ def unpack(fmt, shift, n, raw):
     else:
         x = v
     return x.reshape(n, 2)
+
+
+def file_rate(paths):
+    """The sample rate of a recording, by its first frame's format"""
+    with open(paths[0], 'rb') as fh:
+        b = fh.read(HDR.size)
+    if len(b) < HDR.size or HDR.unpack(b)[0] != MAGIC:
+        raise IqpError('%s: no frame header at its start' % paths[0])
+    f = HDR.unpack(b)[2] & 0x0f
+    if f not in RATES:
+        payload_bytes(f, 0)
+    return RATES[f]
 
 
 def frames(paths):
@@ -107,8 +168,10 @@ def frames(paths):
 
 def convert(paths, out, kind='demod', start=0.0, seconds=None, cs8_shift=4, info=False):
     """Writes out; returns a summary dict"""
-    first = int(round(start * RATE))
-    last = None if seconds is None else first + int(round(seconds * RATE))
+    rate = file_rate(paths)
+    first = int(round(start * rate))
+    last = None if seconds is None else first + int(round(seconds * rate))
+    rs = Resampler() if kind == 'demod' and rate != RATE else None
     pos = 0                 # the stream's sample index (lost ones counted)
     written = 0
     st = dict(frames=0, samples=0, lost=0, lost_events=0, shifts={}, fmt=None, peak_max=0, clipped=0)
@@ -116,9 +179,13 @@ def convert(paths, out, kind='demod', start=0.0, seconds=None, cs8_shift=4, info
 
     def emit(x):
         nonlocal written
-        if fo is None or len(x) == 0:
+        if fo is None or (len(x) == 0 and rs is None):
             return
         if kind == 'demod':
+            if rs is not None:
+                x = np.clip(np.rint(rs.push(x)), -32768, 32767).astype(np.int32)
+                if not len(x):
+                    return
             y = np.empty((len(x), 4), dtype=np.int16)
             y[:, 0:2] = x
             y[:, 2:4] = x
@@ -168,11 +235,19 @@ def convert(paths, out, kind='demod', start=0.0, seconds=None, cs8_shift=4, info
         st['peak_max'] = max(st['peak_max'], peak)
         if last is not None and pos >= last:
             break
+    if fo and rs is not None:
+        y = np.clip(np.rint(rs.push(np.zeros((0, 2)), final=True)), -32768, 32767).astype(np.int32)
+        want = int(round((min(pos, last) if last is not None else pos) - first) * RATE / rate) - written if pos > first else 0
+        if want > 0:
+            rs = None               # (emit writes y as it is now)
+            emit(y[:want])
     if fo:
         fo.close()
+    st['rate_hz'] = rate
+    st['written_rate_hz'] = RATE if kind == 'demod' else rate
     st['stream_samples'] = pos
     st['written_samples'] = written
-    st['seconds'] = pos / RATE
+    st['seconds'] = pos / rate
     return st
 
 
