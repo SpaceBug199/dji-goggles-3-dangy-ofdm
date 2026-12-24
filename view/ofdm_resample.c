@@ -265,12 +265,13 @@ static inline void rs_update_dc(ofdm_resampler_t *rs, size_t at) {
 static size_t rs_polyphase_flush(ofdm_resampler_t *rs, ofdm_cf_t *out, size_t n_out) {
     const int up = rs->up, down = rs->down;
     const float *restrict HS = rs->hs;
-    const float *restrict XR = rs->re - (OFDM_RS_TAPS - 1), *restrict XI = rs->im - (OFDM_RS_TAPS - 1);
+    /* a pointer before the start of re[] is not one C allows: the places below count from the window's first tap instead */
+    const float *restrict XR = rs->re, *restrict XI = rs->im;
     const uint16_t *restrict SOFF = rs->s_off;
-    const int fill = rs->fill;
+    const int fill = rs->fill - (OFDM_RS_TAPS - 1);
     ofdm_cf_t *restrict o = out + n_out;
     int j = rs->jof[(int)(rs->t % up)];
-    int b0 = (int)(rs->t / up) - SOFF[j];
+    int b0 = (int)(rs->t / up) - SOFF[j] - (OFDM_RS_TAPS - 1);
 #if defined(__aarch64__)
     for (;;) {
         const int o3 = b0 + SOFF[j + 3];
@@ -295,7 +296,7 @@ static size_t rs_polyphase_flush(ofdm_resampler_t *rs, ofdm_cf_t *out, size_t n_
         if (++j == up) { j = 0; b0 += down; }
     }
     n_out = (size_t)(o - out);
-    rs->t = (int64_t)(b0 + SOFF[j]) * up + rs->s_ph[j];
+    rs->t = (int64_t)(b0 + (OFDM_RS_TAPS - 1) + SOFF[j]) * up + rs->s_ph[j];
 
     if (rs->fill == OFDM_RS_TAPS - 1 + OFDM_RS_BLOCK) {
         memmove(rs->re, rs->re + OFDM_RS_BLOCK, (OFDM_RS_TAPS - 1) * sizeof(float));
@@ -521,8 +522,8 @@ static size_t rs_process_packed(ofdm_resampler_t *rs, const uint8_t *src, size_t
             rs->fill += (int)m;
         }
         /* in half steps: int16 units */
-        rs->sum_i += (int32_t)(((int64_t)si << shift) / 2);
-        rs->sum_q += (int32_t)(((int64_t)sq << shift) / 2);
+        rs->sum_i += (int32_t)((int64_t)si * ((int64_t)1 << shift) / 2);
+        rs->sum_q += (int32_t)((int64_t)sq * ((int64_t)1 << shift) / 2);
         rs->n += m;
         src += (mode == 3) ? (((m + drop) >> 1) * 3u) : (m * (size_t)mode);
         pairs -= m + drop;
@@ -651,8 +652,8 @@ OFDM_RS_FP16 static size_t rs_process_packed_f16(ofdm_resampler_t *rs, const uin
             }
         }
         n_out += m;
-        rs->sum_i += (int32_t)(((int64_t)si << shift) / 2);
-        rs->sum_q += (int32_t)(((int64_t)sq << shift) / 2);
+        rs->sum_i += (int32_t)((int64_t)si * ((int64_t)1 << shift) / 2);
+        rs->sum_q += (int32_t)((int64_t)sq * ((int64_t)1 << shift) / 2);
         rs->n += m;
         src += (mode == 3) ? (((m + drop) >> 1) * 3u) : (m * (size_t)mode);
         pairs -= m + drop;
