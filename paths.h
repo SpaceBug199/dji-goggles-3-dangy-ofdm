@@ -7,6 +7,7 @@
 #define OPEN_OFDM_PATHS_H
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "tg_contract.h"
 #include "tg_open_ofdm_contract.h"
 
@@ -27,6 +28,15 @@ static inline const char *ofdm_file(char *out, size_t n, const char *rel)
 static inline const char *ofdm_view_bin(char *out, size_t n)
 {
     return TG_PATHS_VIEW_BIN[0] == '/' ? (snprintf(out, n, "%s", TG_PATHS_VIEW_BIN), out) : ofdm_file(out, n, TG_PATHS_VIEW_BIN);
+}
+
+/* Another program of the mod's ("channels"), beside the receiver's */
+static inline const char *ofdm_bin(char *out, size_t n, const char *name)
+{
+    char v[256];
+    ofdm_view_bin(v, sizeof v);
+    snprintf(out, n, "%.*s%s", (int)(strlen(v) - strlen("open_ofdm_view")), v, name);
+    return out;
 }
 
 /* The run directory of all mods */

@@ -35,6 +35,7 @@
     "bins": {
       "channels": { "src": ["channels.c"], "use": ["ui"] },
       "explain": { "src": ["explain.c"], "use": ["ui"] },
+      "convert": { "src": ["convert.c"], "use": ["ui"] },
       "open_ofdm_view": { "src": ["view/*.c"], "libs": ["dl", "m"], "cflags": ["-O3", "-ffast-math", "-mcpu=cortex-a55+fp16+dotprod", "-fno-math-errno", "-fno-trapping-math"] }
     },
     "images": {
