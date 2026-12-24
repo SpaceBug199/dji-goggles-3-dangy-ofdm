@@ -4,7 +4,9 @@
  * Applied to a row of the decoded picture (8 lines of luma, 4 of Cb, Cr) while it is in the cache: after broken blocks
  * were replaced, whose memory of the picture before so stays as received, and before the stretch and the OSD, which so is
  * never tinted. Luma goes through one table of 256 (gamma, then contrast around 128, then brightness), colour is linear.
- * Natural changes nothing and is not run at all: `on` is 0, the rows go the way they went before.
+ * Natural changes nothing and is not run at all: `on` is 0, the rows go the way they went before. On the Goggles N3 Natural is a
+ * look of its own (LOOK_N3), as the picture as received has strong colours and black shadows there; as received is Custom with
+ * every value neutral.
  *
  * The preset is the menu's setting `look`; Custom's five values are in data/open_ofdm/picture.conf (LOOK_FILE), written by
  * the Picture page and the bar over the live picture (picture.c). Pure C: the viewer, the page, tools/cells.c and the tests. */
@@ -20,6 +22,10 @@
 #include <arm_neon.h>
 #endif
 #include "dev_conf.h"
+#ifndef LOOK_N3                     /* 1: Natural is the Goggles N3's. tools/cells.c says 0, test/look_test.c is built with both */
+#include "../gen/tg_open_ofdm_contract.h"      /* TG_TUNE_LAYOUT */
+#define LOOK_N3 (TG_TUNE_LAYOUT == 2)
+#endif
 
 #define LOOK_FILE "picture.conf"
 
@@ -40,7 +46,12 @@ static const look_field_t LOOK_FIELD[LOOK_VALUES] = {
 enum { LOOK_NATURAL, LOOK_VIVID, LOOK_NIGHT, LOOK_SUN, LOOK_CUSTOM, LOOK_PRESETS };
 static const char *const LOOK_NAME[LOOK_PRESETS + 1] = { "Natural", "Vivid", "Night", "Sun", "Custom", NULL };
 static const look_set_t LOOK_PRESET[LOOK_CUSTOM] = {
-    { { 0, 100, 100, 100, 0 } }, { { 0, 110, 135, 100, 0 } }, { { 6, 95, 90, 75, 0 } }, { { 0, 105, 110, 110, 0 } },
+#if LOOK_N3
+    { { 8, 100, 80, 85, 0 } },      /* picked by eye from recordings of two quads */
+#else
+    { { 0, 100, 100, 100, 0 } },
+#endif
+    { { 0, 110, 135, 100, 0 } }, { { 6, 95, 90, 75, 0 } }, { { 0, 105, 110, 110, 0 } },
 };
 
 static inline int look_clamp(int field, int v) {

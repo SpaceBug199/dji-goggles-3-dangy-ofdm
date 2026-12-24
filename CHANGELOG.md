@@ -8,6 +8,11 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 - **Picture: Native (1:1)** no longer turns off Early display and Panel at camera rate: the rows' deadlines follow the small
   picture's place on the panel. Flown on a Goggles 3 at 720p60: no late rows, about 1.5 ms later than fullscreen (before: about
   15). The other modes are only simulated.
+- **Goggles N3: another *Natural***, so another picture by default: saturation 80 %, gamma 85, brightness +8. As received, the
+  ground is glaring orange and trees are black there: next to the HDZero goggles' recordings of the same flights about 28 of
+  255 levels darker, with about 1.7 times the colour. Picked by eye from recordings of two quads, not tried on the goggles
+  yet. As received: *Custom* with every value neutral. The Goggles 3's *Natural* stays as received, and so do *Lossless*
+  recordings and the computer tools.
 - **Picture look**: brightness, contrast, saturation, gamma and warmth, with the presets Natural, Vivid, Night and Sun.
   **Push the joystick right over the live picture** to adjust it while you see it, or open the new page **Picture** in
   the channel list, or **Picture and colours** in the mod's settings ([SETTINGS.md](docs/SETTINGS.md#picture-look)). Natural, the default, leaves the picture bit for bit

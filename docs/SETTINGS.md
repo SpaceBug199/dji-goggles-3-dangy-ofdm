@@ -30,7 +30,7 @@ setting that belongs to one engine only is shown with that engine. A hidden sett
 | **On signal loss** | `Last picture 8 s` | When the picture is lost, the last one stays on the screen with SIGNAL LOST and the seconds since it in the HUD, while the receiver searches behind it; a new picture simply goes on. Only after the time chosen does the search page come (channel, RADIO -> SIGNAL -> LOCK -> PICTURE). `Search page at once`: as before, the search page after 1.5 s. `Last picture always`: it never comes by itself | Not flown yet |
 | **Video mode** | `Auto` | `Auto`: the mode the VTX names. `720p60`, `1080p30`, `540p90`: decoded so even before the VTX names it; if it names another, that one counts. `540p90` also runs the panel at 90 Hz (Goggles 3; the N3's LCD stays at 60 Hz). 540p90 needs a 90 fps VTX and camera | 540p90 not flown, simulated |
 | **Picture** | `16:9 Fullscreen` | Fill the screen, show the original pixels with `Native (1:1)`, or preserve the picture proportions with `Camera aspect ratio` | 16:9 flown |
-| **Picture look** | `Natural` | Brightness, contrast and colour: `Natural` as received, `Vivid`, `Night`, `Sun`, or `Custom` with values of your own ([below](#picture-look)) | Computer only, not run on the goggles yet |
+| **Picture look** | `Natural` | Brightness, contrast and colour: `Natural` as received (Goggles N3: less colour, open shadows), `Vivid`, `Night`, `Sun`, or `Custom` with values of your own ([below](#picture-look)) | Computer only, not run on the goggles yet |
 
 ## Advanced
 
@@ -76,7 +76,10 @@ Three places to adjust it, and all change the same settings at once:
 Moving a value makes a `Custom` of the look that was shown, in place of the old `Custom`. Its values are kept in
 `/data/tinkerglass/data/open_ofdm/picture.conf`. *Back to Natural* leaves them there: choose `Custom` to have them again.
 
-- **Natural costs nothing**: the picture is bit for bit as before. A look is worked in while each row is decoded, before
+- **Goggles N3**: `Natural` is saturation 80 %, gamma 85, brightness +8, as the picture as received has strong colours and
+  black shadows there. As received is `Custom` with brightness 0, contrast 100 %, saturation 100 %, gamma 100. Near an HDZero
+  recording: brightness +24, contrast 85 %, saturation 60 %. Not tried on the goggles yet.
+- **Natural costs nothing** (Goggles 3): the picture is bit for bit as before. A look is worked in while each row is decoded, before
   the stretch and the OSD, with every kind of **Picture**, **Glitch cleanup** and **Early display**. The OSD and the HUD keep their colours.
   Estimated 0.3 to 0.7 ms of one core a picture at 720p60; not measured on the goggles yet (`cpu=` in the log).
 - **Recordings**: *Lossless* stays as received, whatever the look; `tools/cells2video.py --look vivid` (or `--contrast 110` ...)

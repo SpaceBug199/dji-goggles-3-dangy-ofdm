@@ -21,6 +21,7 @@
  * Every picture gets the place its time asks for, at the camera's rate (60 pictures a second, 90 for 540p90, 30 for
  * 1080p30: what the record says, else its mode's); where one is missing the last one stands. */
 #include "cells_read.h"
+#define LOOK_N3 0           /* natural is as received here, whichever goggles recorded it */
 #include "look.h"
 #include "ofdm_blocks.h"
 #include "ofdm_conceal.h"
