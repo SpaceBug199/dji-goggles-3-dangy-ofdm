@@ -4929,6 +4929,7 @@ out:
 static int g_n3_s2_dcoc;     /* test.txt s2_dcoc = 1: with the analog DC calibration */
 static int g_n3_s2_dcdiag;   /* test.txt s2_dcdiag = 1: log a DC diagnostic at the start of the channel */
 static int g_n3_s2_trim;     /* test.txt s2_trim = 1: with this goggles' factory gain trims */
+static int g_n3_steadier = -1;  /* test.txt steadier = 0: weights as before (Faster), 1: symbols wait 0.47 ms, 2: 0.31 ms; -1: the settings */
 static int g_n3_s2_plain;    /* test.txt s2_plain = 1: the images without weights that follow, whatever the settings say */
 /* test.txt amt_copy = 1: the factory calibration file onto the SD card, to look up where the N3 keeps its trims. Only read
  * from /cali. It is this goggles' own data: not for the repository or for anyone else */
@@ -4957,6 +4958,7 @@ static int n3_s2_test_keys(void) {
         else if (sscanf(ln, " s2_plain = %d", &v) == 1) g_n3_s2_plain = !!v;
         else if (sscanf(ln, " s2_level = %d", &v) == 1) g_n3_s2_level = !!v;
         else if (sscanf(ln, " show_lost = %d", &v) == 1) g_n3_show_lost = !!v;
+        else if (sscanf(ln, " steadier = %d", &v) == 1) g_n3_steadier = v < 0 || v > 2 ? -1 : v;
         else if (sscanf(ln, " relock = %d", &v) == 1) {     /* 0: the radio without its search for a weak signal */
             s2_stream_opts_t o;
             s2_radio_get_opts(&o);
@@ -5001,7 +5003,8 @@ static int n3_s2_live(int freq_mhz, int gain_db, int show_osd, const char *hook_
     s2_radio_set_upstream_cal(1);                    /* for the RC calibration */
     fprintf(stderr, "open_ofdm: N3 DSP engine: analog DC calibration %s, factory trims %s\n",
             g_n3_s2_dcoc ? "on" : "off", g_n3_s2_trim ? "on" : "off");
-    fprintf(stderr, "open_ofdm: N3 DSP engine: weights %s%s (%s, %s, %s)\n", fol ? "follow" : "as upstream",
+    fprintf(stderr, "open_ofdm: N3 DSP engine: weights %s%s (%s, %s, %s)\n", !fol ? "as upstream" :
+            set->steady == 2 ? "follow, symbols wait 0.31 ms for them" : set->steady ? "follow, symbols wait 0.47 ms for them" : "follow",
             doubts ? ", with the slicer's doubts" : "", g_n3_s2_level ? ap_level : name[0], name[1], name[4]);
     cells_rec_meta(-2, OFDM_ENGINE_DSP4, g_n3_s2_level ? ap_level : name[0]);    /* the lossless recording tells what it was received with */
     return run_live_dsp(freq_mhz, OFDM_BAND_WIDE, 1, gain_db, show_osd, &files);
@@ -5185,6 +5188,11 @@ int main(int argc, char **argv) {
     ofdm_settings_read(TG_PATH_CONFIG "/" OFDM_SETTINGS_FILE, &set);
 #if TG_TUNE_LAYOUT == 2
     const int s2_key = n3_s2_test_keys();
+    if (g_n3_steadier >= 0) {
+        set.follow = set.follow_fast = 1;
+        set.follow_fix = 0;
+        set.steady = g_n3_steadier;
+    }
     if (s2_key >= 0 ? s2_key : ofdm_engine_pick(engine, rf_bw != 0, &set) != OFDM_ENGINE_E3T)
         return n3_s2_live(freq_mhz, gain_db, show_osd, hook_path, &set);
 #endif

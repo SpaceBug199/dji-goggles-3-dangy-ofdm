@@ -207,7 +207,11 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     int weights = -1;
     if (c.dev && ofdm_conf_value(c.dev, "weights", v, sizeof v)) weights = choice(v, WEIGHTS, 0);
     const int raw = c.dev && (ofdm_conf_value(c.dev, "follow", v, sizeof v) || ofdm_conf_value(c.dev, "steady", v, sizeof v));
+#if defined(TG_TUNE_LAYOUT) && TG_TUNE_LAYOUT == 2
+    if (weights < 0 && !raw && s->engine == OFDM_ENGINE_DSP4) weights = 7;      /* N3: Steadier (short); test.txt steadier */
+#else
     if (weights < 0 && !raw && s->engine == OFDM_ENGINE_DSP4) weights = 2;      /* Faster */
+#endif
     FLAG("follow", follow);
     FLAG("follow_fast", follow_fast);
     if (get(&c, "steady", v, sizeof v)) s->steady = v[0] == '2' ? 2 : on_flag(v, s->steady);     /* 2: short */
