@@ -12,6 +12,14 @@
 #include <stdio.h>
 #include <string.h>
 
+/* TG_PATH_DATA comes from tg_contract.h: included here, because look.h includes this header before settings.c includes the
+ * contract, and without it the path was "open_ofdm/dev.conf", relative: dev.conf was never read on the goggles */
+#if defined(__has_include)
+#if __has_include("tg_contract.h")
+#include "tg_contract.h"
+#endif
+#endif
+
 #define OFDM_DEV_FILE "dev.conf"
 #if defined(TG_PATH_DATA)
 #define OFDM_DEV_PATH TG_PATH_DATA "/open_ofdm/" OFDM_DEV_FILE
@@ -21,8 +29,8 @@
 
 /* Keys that only dev.conf sets: a value of them left in the menu's file from an older version counts for nothing */
 static const char *const OFDM_DEV_KEYS[] = {
-    "rx_log", "pair", "ant_fast", "look_short", "c2d", "panel_rows", "panel_90", "direct", "gain", "weights",
-    "follow", "follow_fast", "steady", "follow_fix", "hide", "conceal", "rec_switch", "lost", "testmode", "watch_storm", "fly_keep", "soft_reacq", "carrier_marks", "agc_max", "lo_offset", "hide_odd", "iq_rec", "iq_ant", "iq_gain", "iq_net", "iq_port", "iq_format", "iq_fast_gain",
+    "rx_log", "pair", "ant_fast", "look_short", "c2d", "panel_rows", "panel_90", "direct", "pll_lock", "inline_row", "gain", "weights",
+    "follow", "follow_fast", "steady", "follow_fix", "hide", "conceal", "rec_switch", "lost", "testmode", "watch_storm", "fly_keep", "soft_reacq", "carrier_marks", "agc_max", "pll_ahead", "pll_pct", "lo_offset", "hide_odd", "iq_rec", "iq_ant", "iq_gain", "iq_net", "iq_port", "iq_format", "iq_fast_gain",
     "iq_ram_mb", "iq_bits", "convert", NULL
 };
 

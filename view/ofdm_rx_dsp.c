@@ -6,6 +6,9 @@
  * engine's receivers in this viewer are other builds of that name, ofdm_rx.h); changed since: the names, and OFDM_RX_DSP
  * at the end, and the count of the picture's symbols (SEQ_*, DSP_SEQ; fe_gap, fe_phase). */
 #include "ofdm_rx_dsp.h"
+#if defined(__aarch64__) || defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
 #include "bad_carriers.h"
 #include "ofdm_blocks.h"
 #include "ofdm_tables.h"
@@ -273,23 +276,27 @@ static inline int sk_quiet(const sym_kinds_t *sk) { return sk->since == SK_WIN &
 /* ---- Mode tracking (ModeReader, ModeVote, VtxMode, PictureStart) ---- */
 #define MR_SHORT_FROM 19
 #define MR_SHORT_TO   26
+#define MR_MID_FROM   34
+#define MR_MID_TO     37
 #define MR_LONG_FROM  43
 #define MR_LONG_TO    50
 #define MODE_FIRST    3
 #define MODE_CHANGE   60
 
-typedef struct { int header_like, picture; } mode_reader_t;
+typedef struct { int header_like, mid_pic, picture; } mode_reader_t;
 
 static const ofdm_mode_t *mr_symbol(mode_reader_t *mr, int s, int picture) {
     if (s >= MR_SHORT_FROM && s <= MR_SHORT_TO && !picture) mr->header_like++;
     if (s == MR_SHORT_TO && mr->header_like < 5) return &OFDM_MODE_720P60;
+    if (s >= MR_MID_FROM && s <= MR_MID_TO && picture) mr->mid_pic++;
     if (s >= MR_LONG_FROM && s <= MR_LONG_TO && picture) mr->picture++;
-    if (s == MR_LONG_TO && mr->header_like >= 5) return mr->picture >= 4 ? &OFDM_MODE_1080P30 : &OFDM_MODE_540P90CROP;
+    if (s == MR_LONG_TO && mr->header_like >= 5)
+        return mr->picture < 4 ? &OFDM_MODE_540P90CROP : mr->mid_pic >= 2 ? &OFDM_MODE_1080P30 : &OFDM_MODE_540P90;
     return NULL;
 }
 
 static int mr_tells(const ofdm_mode_t *m) {
-    return m == &OFDM_MODE_720P60 || m == &OFDM_MODE_1080P30 || m == &OFDM_MODE_540P90CROP;
+    return m == &OFDM_MODE_720P60 || m == &OFDM_MODE_1080P30 || m == &OFDM_MODE_540P90 || m == &OFDM_MODE_540P90CROP;
 }
 
 typedef struct {
@@ -790,8 +797,10 @@ int  ofdm_dsp_bad_carriers(const ofdm_frontend_t *fe, uint32_t *looks, uint32_t 
 }
 
 void ofdm_dsp_set_mode(ofdm_frontend_t *fe, int which) {
-    static const ofdm_mode_t *const CHOSEN[] = { NULL, &OFDM_MODE_720P60, &OFDM_MODE_1080P30, &OFDM_MODE_540P90 };
-    if (fe) __atomic_store_n(&fe->want, which > 0 && which < 4 ? CHOSEN[which] : NULL, __ATOMIC_RELAXED);
+    static const ofdm_mode_t *const CHOSEN[] = {
+        NULL, &OFDM_MODE_720P60, &OFDM_MODE_1080P30, &OFDM_MODE_540P90, &OFDM_MODE_540P90CROP, &OFDM_MODE_540P60
+    };
+    if (fe) __atomic_store_n(&fe->want, which > 0 && which < 6 ? CHOSEN[which] : NULL, __ATOMIC_RELAXED);
 }
 
 void ofdm_dsp_count(const ofdm_frontend_t *fe, ofdm_dsp_count_t *out) { *out = fe->count; }
@@ -921,9 +930,36 @@ void ofdm_dsp_push_doubts(ofdm_frontend_t *fe, uint32_t sym_idx, uint8_t ph, uin
     fe->acq_hole = fe->locked ? 0.02f : 0.0f;
 
     /* Unpack 889 4-bit 16-QAM nibbles into fe->eq_qcode[B0..END_BIN-1] and compute exact
-     * full-carrier inner-ring share over all ~744 data carriers (eliminating 40-bin jitter). */
+     * full-carrier inner-ring share over all ~744 data carriers (ARM64 NEON 32-carrier/iter fast path). */
     uint32_t in_cnt = 0u, ax_cnt = 0u;
-    for (int j = 0; j < OFDM_EQ_NB; j++) {
+    int j = 0;
+#if defined(__aarch64__) || defined(__ARM_NEON)
+    {
+        const uint8x16_t m0f = vdupq_n_u8(0x0fu), m0c = vdupq_n_u8(0x0cu);
+        const uint8x16_t m00 = vdupq_n_u8(0x00u), m04 = vdupq_n_u8(0x04u);
+        uint8x16_t in_v = m00, ax_v = m00;
+        for (; j + 32 <= OFDM_EQ_NB; j += 32) {
+            const uint8x16_t raw = vld1q_u8(nib + (j >> 1));
+            const uint8x16x2_t z = vzipq_u8(vandq_u8(raw, m0f), vshrq_n_u8(raw, 4));
+            vst1q_u8(fe->eq_qcode + B0 + j, z.val[0]);
+            vst1q_u8(fe->eq_qcode + B0 + j + 16, z.val[1]);
+            const uint8x16_t d0 = vld1q_u8(g_lay.all_data + B0 + j);
+            const uint8x16_t d1 = vld1q_u8(g_lay.all_data + B0 + j + 16);
+            const uint8x16_t r0 = vandq_u8(z.val[0], m0c), r1 = vandq_u8(z.val[1], m0c);
+            in_v = vaddq_u8(in_v, vaddq_u8(vandq_u8(d0, vceqq_u8(r0, m00)), vandq_u8(d1, vceqq_u8(r1, m00))));
+            ax_v = vaddq_u8(ax_v, vaddq_u8(vandq_u8(d0, vceqq_u8(r0, m04)), vandq_u8(d1, vceqq_u8(r1, m04))));
+        }
+#if defined(__aarch64__)
+        in_cnt = vaddlvq_u8(in_v);
+        ax_cnt = vaddlvq_u8(ax_v);
+#else
+        uint8_t ib[16], ab[16];
+        vst1q_u8(ib, in_v); vst1q_u8(ab, ax_v);
+        for (int k = 0; k < 16; k++) { in_cnt += ib[k]; ax_cnt += ab[k]; }
+#endif
+    }
+#endif
+    for (; j < OFDM_EQ_NB; j++) {
         const uint8_t b = (j & 1) ? (uint8_t)(nib[j >> 1] >> 4) : (uint8_t)(nib[j >> 1] & 0x0fu);
         const int idx = B0 + j;
         fe->eq_qcode[idx] = b;

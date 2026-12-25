@@ -30,6 +30,7 @@ static double rnd(void) { rs = rs * 6364136223846793005ULL + 1442695040888963407
 static double ex(double m) { return -m * log(1.0 - rnd() * 0.999999); }
 static int fails;
 static int direct;                /* rows go into the picture on the panel */
+static int pll_lock;              /* closed-loop media0_pll pixel-clock tracking */
 static double away = 10;          /* seconds without pictures at `cut` */
 static double jump = 8000;        /* where the camera's pictures begin after it was off; 0: it was only out of reach */
 static double ppm2 = 1e9;         /* the camera that comes back is another one, of this rate */
@@ -96,12 +97,13 @@ typedef struct { double lo, hi, in, most, step, first_un, last_un, learnt, would
 static res_t run(int lock, int margin, double ppm, double warm, double cut, double hold, int secs, unsigned seed) {
     rs = seed * 7919ULL + 1; for (int i = 0; i < 8; i++) rnd();
     res_t R = { 0 };
-    genlock_t g; memset(&g, 0, sizeof g); gl_lock(&g, follow && !no_lock);
+    genlock_t g; memset(&g, 0, sizeof g); gl_lock(&g, follow && !no_lock && !pll_lock);
+    g.pll_lock = pll_lock;
     double back = 1e18, as = 0, lm = 0; long an = 0, ln = 0;                    /* after: the mean from 10 s after the cut on */
     beam_t bm; memset(&bm, 0, sizeof bm);
     double vs = rnd() * 10000, per = 9991.92, row = 8.986, shown_from = 0;
     const double grid = 21152 / 27.0, gridp = rnd() * grid;
-    double busy = 0, air = 20000 + rnd() * 16667; const double t0 = air; double  last_sync = 0, watch = 0;
+    double busy = 0, air = 20000 + rnd() * 16667; const double t0 = air; double last_sync = 0, watch = 0, pll_at = 0;
     long n = 0, tears = 0, reps = 0, np = 0, np2 = 0, uneven = 0, lost = 0; double sum = 0, st = 0, sm = 0, sb = 0, ssync = 0, stail = 0;
     panel_t_ P = { .next = 1, .lo = 1e9, .hi = -1e9, .in = -1 };
     R.first_un = R.last_un = -1; traced = 0;
@@ -260,6 +262,13 @@ static res_t run(int lock, int margin, double ppm, double warm, double cut, doub
             if (!R.set_s) R.set_s = b * 1e-6;
             last_sync = 0;
             gl_done(&g, 1);
+            pll_at = b;
+        } else if (pll_lock && g.set && bm.own > 0 && b - pll_at >= 50000.0) {
+            const double dt_s = (b - pll_at) * 1e-6;
+            pll_at = b;
+            const double ppm_clk = gl_pll_step(&g, &bm, dt_s > 0.25 ? 0.25 : dt_s);
+            per = (double)g.h * g.v / (BEAM_PIXELS * (1.0 + ppm_clk * 1e-6));
+            row = (double)g.h / (BEAM_PIXELS * (1.0 + ppm_clk * 1e-6));
         }
     }
     R.after = an ? as / an / 1e3 : 0;
@@ -583,6 +592,29 @@ int main(int ac, char **av) {
     res_t y = run(1, 0, 5, 0, 0, hold, 300, 1); show("genlock, direct", y);
     CHECK(y.mean < d.mean - 0.8 && y.late < 2.0 && y.sets == 1, "direct gains with genlock");
     for (int s = 0; s < 4; s++) { res_t e = run(1, 0, s & 1 ? -30 : 30, s & 2 ? 15 : 8, 0, hold, 300, 10u + s); show("genlock, direct, camera warms up", e); CHECK(e.sets <= 3 && !e.hz100 && !e.off, "direct, warm"); }
+    /* Ultra-Race: direct=1 + closed-loop media0_pll pixel-clock tracking (zero drift, single set, tighter GL_AHEAD_PLL).
+     * pll_ahead 250 / pll_pct 90 (the defaults) trade ~2% late pictures for ~0.6 ms less latency (bench: torn 3.7% at 250/90,
+     * 0.9% at 420/95): late < 2.5% here. */
+    pll_lock = 1;
+    res_t yp = run(1, 0, 5, 0, 0, hold, 300, 1); show("genlock, direct + media0_pll", yp);
+    CHECK(yp.sets == 1 && !yp.off && yp.late < 2.5 && fabs(yp.slack) < 0.25 && yp.mean < y.mean - 0.25,
+          "direct+pll steady: mean %.2f (vs %.2f), late %.2f%%, slack %.2f ms, sets %d", yp.mean, y.mean, yp.late, yp.slack, yp.sets);
+    for (int s = 0; s < 4; s++) {
+        ground = s < 2 ? 0 : 1;
+        res_t ep = run(1, 0, s & 1 ? -30 : 30, 15, 0, hold, 300, 20u + s);
+        show(ground ? "direct + pll, warms up, ground" : "direct + pll, warms up, flight", ep);
+        CHECK(ep.sets == 1 && !ep.hz100 && !ep.off && ep.late < 2.5 && fabs(ep.slack) < 0.35 && ep.mean < y.mean,
+              "direct+pll warm: sets %d, late %.2f%%, slack %.2f ms, mean %.2f", ep.sets, ep.late, ep.slack, ep.mean);
+    }
+    ground = 1;
+    jam = 2000; jam_s = 4; stored = 5;
+    {
+        res_t ej = run(1, 0, 5, 0, 0, hold, 120, 4); show("direct + pll, 2 ms startup jam", ej);
+        CHECK(ej.sets == 1 && !ej.off && ej.late < 2.5 && fabs(ej.slack) < 0.35,
+              "direct+pll jam glide: sets %d, late %.2f%%, slack %.2f ms", ej.sets, ej.late, ej.slack);
+    }
+    jam = jam_s = 0; stored = 1e9;
+    pll_lock = 0;
     direct = 0;
     static const struct { const mode_t_ *m; const char *a, *b; } OTHER[2] = { { &P1080_30, "1080p30, 100 Hz", "1080p30, genlock" }, { &P540_60, "540p60, 100 Hz", "540p60, genlock" } };
     for (int i = 0; i < 2; i++) {
@@ -619,6 +651,17 @@ int main(int ac, char **av) {
             CHECK(w.sets <= (ground ? 3 : 1) && !w.off && !w.hz100 && w.late < 2.0 && w.mean < o.mean - 1.5, "540p90 warm: %d sets, %.2f ms", w.sets, w.mean);
         }
         ground = 1;
+        direct = 1; pll_lock = 1;
+        const res_t u9 = run(1, 0, 5, 0, 0, hold, 300, 1); show("540p90, 90 Hz direct + pll", u9);
+        CHECK(u9.sets == 1 && !u9.off && u9.late < 2.5 && u9.uneven < 0.5 && fabs(u9.slack) < 0.3 && u9.steady < e.steady - 0.8,
+              "540p90 direct+pll: steady %.2f (vs %.2f), late %.2f%%, slack %.2f ms", u9.steady, e.steady, u9.late, u9.slack);
+        for (int s = 0; s < 2; s++) {
+            ground = 0;
+            const res_t uw = run(1, 0, s ? -30 : 30, 15, 0, hold, 300, 30u + s); show("540p90, direct + pll, warm", uw);
+            CHECK(uw.sets == 1 && !uw.off && !uw.hz100 && uw.late < 2.5 && fabs(uw.slack) < 0.35,
+                  "540p90 direct+pll warm: sets %d, late %.2f%%, slack %.2f ms", uw.sets, uw.late, uw.slack);
+        }
+        ground = 1; direct = 0; pll_lock = 0;
     }
     /* Picture: Native. Before, it was handed over when complete and the panel kept its 100 Hz */
     static const struct { const mode_t_ *m; const char *name; } SMALL[] = { { &P720, "720p60" }, { &P540_60, "540p60" }, { &P540_90, "540p90" }, { &P1080_30, "1080p30" } };

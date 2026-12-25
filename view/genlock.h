@@ -25,8 +25,13 @@
 #define GL_FIRST    20          /* so many before the panel is set: the rate is good to about 1 ppm then */
 #define GL_MIN      30          /* pictures a second, else that second does not count */
 #define GL_MOST     128         /* pictures a second that are noted: 90 at 540p90 (80 cut off its last tenth) */
-#define GL_AHEAD    800.0       /* added to what nine in ten pictures need */
-#define GL_HAND     1800.0      /* from the first row written to the sync: BEAM_LATCH and a little */
+#define GL_AHEAD    680.0       /* open-loop margin added to what nine in ten pictures need */
+#define GL_AHEAD_PLL gl_ahead_pll /* closed-loop media0_pll margin, dev.conf pll_ahead (default 250 us) */
+static double gl_ahead_pll = 250.0;
+static int gl_pll_pct = 90;         /* percentile of the needs with the PLL, dev.conf pll_pct */
+#define GL_HAND     1750.0      /* from the first row written to the sync: BEAM_LATCH and thermal drift margin */
+#define GL_PLL_MAX_PPM  200.0   /* max pixel-clock trim (+-200 ppm, safely inside TRIM_MOST=250 ppm) */
+#define GL_PLL_STEP_PPM 4.0     /* max ppm change per control tick (smooth MIPI DSI tracking) */
 #define GL_SLOWER   2e-6        /* rather a little slow: the sync then comes later, not too early */
 #define GL_STRAY    1000.0      /* a beginning this much before the line is not one of this camera's; after it: twice that */
 #define GL_JUMP     300.0       /* nor are GL_BAD seconds this far off it */
@@ -95,6 +100,8 @@ typedef struct {
     double x0, since, told, drift;          /* us: the slack then, and when; what the clock should have made since; what it had to */
     double given, per, then;                /* us: the refresh that the panel was given, 0: none; the camera's, the last time that it was
                                              * sure; gl_follow was last here */
+    int pll_lock;                           /* 1: closed-loop media0_pll fractional pixel-clock tracking active */
+    double pll_trim, pll_learnt, pll_clock; /* ppm: target trim, integral drift term, slew-limited applied trim */
 } genlock_t;
 
 /* Whether the panel is given a camera's rate (us a refresh, panel_every() applied). 60 Hz is what it is known to do;
@@ -112,6 +119,7 @@ static inline void gl_camera(genlock_t *g, double T0) {     /* from the beginnin
     const genlock_t o = *g;
     memset(g, 0, sizeof *g);
     g->T0 = T0; g->sets = o.sets; g->off = o.off; g->h = o.h; g->v = o.v; g->every = o.every;
+    g->pll_lock = o.pll_lock;
     g->rate = o.rate; g->was = o.was; g->lost = o.lost; g->came = o.came;
     g->seeded = o.seeded; g->known = o.known; g->fresh = o.fresh; g->wrong = o.wrong; g->quick = o.quick;
     g->looked = o.looked; g->moved = o.moved; g->ran = o.ran;
@@ -199,8 +207,9 @@ static inline void gl_second(genlock_t *g) {
         memmove(g->lj, g->lj + 1, (GL_SECONDS - 1) * sizeof *g->lj);
         g->m--;
     }
-    /* messages come late, never early: the earliest count (the third, for a false one). Needs: what is enough for nine in ten */
-    g->lk[g->m] = g->k; g->ly[g->m] = g->late[2]; g->lr[g->m] = g->need[nn * 9 / 10]; g->lj[g->m] = (unsigned char)jam; g->m++;
+    /* messages come late, never early: the earliest count (the third, for a false one). Needs: 90th pct open-loop, 95th pct with zero-slack PLL */
+    const int nq = g->pll_lock ? (nn * gl_pll_pct) / 100 : (nn * 9) / 10;
+    g->lk[g->m] = g->k; g->ly[g->m] = g->late[2]; g->lr[g->m] = g->need[nq < nn ? nq : nn - 1]; g->lj[g->m] = (unsigned char)jam; g->m++;
     double x = 0, y = 0, xx = 0, xy = 0;
     for (int i = 0; i < g->m; i++) { x += g->lk[i]; y += g->ly[i]; }
     x /= g->m; y /= g->m;
@@ -216,12 +225,18 @@ static inline void gl_second(genlock_t *g) {
     int nr = 0;
     for (int i = 0; i < g->m; i++) if (!g->lj[i] || !clear) r[nr++] = g->lr[i] - g->a - g->b * g->lk[i];
     gl_sort(r, nr);
-    g->would = r[((nr - 1) * 3) / 4] + GL_AHEAD;                /* of two or three seconds never the worst */
+    g->would = r[((nr - 1) * 3) / 4] + (g->pll_lock ? GL_AHEAD_PLL : GL_AHEAD); /* of two or three seconds never the worst */
     if (!g->set) g->req = g->would;
+    else if (g->pll_lock) {
+        /* Instant upward protection against line-fit shifts/jams; smooth downward glide once rate is established. */
+        const double dr = g->would - g->req;
+        if (dr > 0.0) g->req = g->would;
+        else if (g->m >= GL_FIRST) g->req += dr < -50.0 ? -50.0 : dr;
+    }
     if (g->quick && g->m >= GL_FIRST) {
         g->quick = 0;
         /* (`set` stays: until it is set again the panel does run with our timing) */
-        if (fabs(g->b - g->was) > GL_OTHER * g->T0 && !gl_reach(g)) { g->wrong = g->fresh = 1; if (!g->off) g->due = 1; }
+        if (!g->pll_lock && fabs(g->b - g->was) > GL_OTHER * g->T0 && !gl_reach(g)) { g->wrong = g->fresh = 1; if (!g->off) g->due = 1; }
     }
     if (!g->set && !g->off && enough) g->due = 1;
 }
@@ -303,7 +318,46 @@ static inline void gl_rate(genlock_t *g, double ppm) { g->rate = g->b = ppm * 1e
 static inline double gl_slower(const genlock_t *g) { return g->m < GL_FIRST && g->known ? 1.0 + GL_GUESS : 1.0; }
 
 /* The panel did not take it: it has its 100 Hz */
-static inline void gl_refused(genlock_t *g) { g->set = g->due = g->bad = g->good = g->quick = g->better = 0; g->ran = g->given = 0.0; }
+static inline void gl_refused(genlock_t *g) {
+    g->set = g->due = g->bad = g->good = g->quick = g->better = 0;
+    g->ran = g->given = 0.0;
+    g->pll_trim = g->pll_learnt = g->pll_clock = 0.0;
+}
+
+static inline double gl_pll_bound(double ppm) {
+    return ppm > GL_PLL_MAX_PPM ? GL_PLL_MAX_PPM : ppm < -GL_PLL_MAX_PPM ? -GL_PLL_MAX_PPM : ppm;
+}
+
+/* Closed-loop PI step for media0_pll pixel clock (+ppm = faster clock = shorter period = earlier sync).
+ * Returns the slew-limited ppm to write via trim_set(), or 0.0 when PLL lock is inactive. */
+static inline double gl_pll_step(genlock_t *g, const beam_t *b, double dt_s) {
+    if (!g->pll_lock || !g->set || g->off || b->own <= 0.0 || b->steady < BEAM_STEADY || g->h <= 0 || g->v <= 0 || g->T0 <= 0.0) {
+        g->pll_trim = 0.0;
+        if (g->pll_clock > GL_PLL_STEP_PPM) g->pll_clock -= GL_PLL_STEP_PPM;
+        else if (g->pll_clock < -GL_PLL_STEP_PPM) g->pll_clock += GL_PLL_STEP_PPM;
+        else g->pll_clock = 0.0;
+        return g->pll_clock;
+    }
+    const double T_nom = (double)g->h * (double)g->v / BEAM_PIXELS;
+    const double T_cam = gl_period(g);
+    const double fit   = (T_nom / T_cam - 1.0) * 1e6;
+    const double x     = gl_slack(g, b);          /* >0: sync late (need +ppm faster); <0: sync early (need -ppm slower) */
+    g->slack = x;
+    const double ax   = fabs(x);
+    const double soft = 350.0;
+    /* Critically damped PI (Kp=0.25 ppm/us, Ki=0.015 ppm/(us*s) -> zeta ~ 1.02, tau ~ 4 s). */
+    const double pull = (ax > soft ? (0.25 * soft + 0.35 * (ax - soft)) : 0.25 * ax) * (x < 0.0 ? -1.0 : 1.0);
+    const double near = x > 400.0 ? 400.0 : x < -400.0 ? -400.0 : x;
+    const double next_l = g->pll_learnt + 0.015 * near * dt_s;
+    const double cand   = fit + next_l + pull;
+    if (fabs(cand) < GL_PLL_MAX_PPM || (cand > 0.0 ? near < 0.0 : near > 0.0)) {
+        g->pll_learnt = next_l > 140.0 ? 140.0 : next_l < -140.0 ? -140.0 : next_l;
+    }
+    g->pll_trim = gl_pll_bound(fit + g->pll_learnt + pull);
+    const double d = g->pll_trim - g->pll_clock;
+    g->pll_clock += d > GL_PLL_STEP_PPM ? GL_PLL_STEP_PPM : d < -GL_PLL_STEP_PPM ? -GL_PLL_STEP_PPM : d;
+    return g->pll_clock;
+}
 
 /* The panel is about to be set: where its sync goes is taken from what is known by now */
 static inline void gl_take(genlock_t *g) { g->req = g->would; g->based = 0; }
@@ -324,6 +378,7 @@ static inline void gl_done(genlock_t *g, int ok) {
     g->based = 0;
     g->given = ok ? g->h * (double)g->v / BEAM_PIXELS : 0.0;
     g->quick = g->m < GL_FIRST; g->was = g->b;
+    g->pll_trim = g->pll_learnt = g->pll_clock = 0.0;
     if (!ok) g->off = 2;
 }
 
@@ -377,7 +432,10 @@ static inline int gl_watch(genlock_t *g, const beam_t *b) {
     }
     if (!g->looked && g->m >= GL_LOOK) {
         g->looked = 1;
-        if (fabs(gl_worse(g, b)) > GL_WORSE) g->better = g->due = 1;
+        if (!g->pll_lock && fabs(gl_worse(g, b)) > GL_WORSE) g->better = g->due = 1;
+    }
+    if (g->pll_lock && fabs(g->pll_trim) < GL_PLL_MAX_PPM - 10.0 && x >= -1500.0 && x <= GL_FAR) {
+        g->bad = 0; if (++g->good > GL_LONG) { g->sets = 1; g->moved = 0; } return 0;
     }
     if (x >= GL_EARLY && x <= GL_FAR) { g->bad = 0; if (++g->good > GL_LONG) { g->sets = 1; g->moved = 0; } return 0; }
     g->good = 0;

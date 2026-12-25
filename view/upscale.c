@@ -51,8 +51,20 @@ typedef struct { uint8_t from[16]; uint16_t at; } grab_t;
 static grab_t   g_ygrab[120], g_cgrab[120];
 static int      g_grabs;            /* so many of them stay inside the source row */
 
-static void row_grab(const uint8_t *s, uint8_t *d, const grab_t *g) {
-    for (int i = 0; i < g_grabs; i++, d += 16) vst1q_u8(d, vqtbl1q_u8(vld1q_u8(s + g[i].at), vld1q_u8(g[i].from)));
+static void row_grab(const uint8_t *s, uint8_t *d, uint8_t *e, const grab_t *g) {
+    int i = 0;
+    for (; i + 1 < g_grabs; i += 2, d += 32) {
+        const uint8x16_t v0 = vqtbl1q_u8(vld1q_u8(s + g[i].at), vld1q_u8(g[i].from));
+        const uint8x16_t v1 = vqtbl1q_u8(vld1q_u8(s + g[i + 1].at), vld1q_u8(g[i + 1].from));
+        vst1q_u8(d, v0);
+        vst1q_u8(d + 16, v1);
+        if (e) { vst1q_u8(e, v0); vst1q_u8(e + 16, v1); e += 32; }
+    }
+    for (; i < g_grabs; i++, d += 16) {
+        const uint8x16_t v0 = vqtbl1q_u8(vld1q_u8(s + g[i].at), vld1q_u8(g[i].from));
+        vst1q_u8(d, v0);
+        if (e) { vst1q_u8(e, v0); e += 16; }
+    }
 }
 #endif
 
@@ -62,13 +74,18 @@ static void build_maps(int sw, int dw) {
     for (int x = 0; x < dw / 2 && x < 960; x++) g_cmap[x] = (uint16_t)((x * (sw / 2)) / (dw / 2));
 #ifdef HAVE_NEON
     g_grabs = 0;
-    for (int b = 0; sw <= dw && b < dw / 16; b++) {     /* (a wider source's 16 would not fit the look-up) */
-        g_ygrab[b].at = g_xmap[16 * b];
-        g_cgrab[b].at = (uint16_t)(2 * g_cmap[8 * b]);
-        if (g_ygrab[b].at + 16 > sw || g_cgrab[b].at + 16 > sw) break;
+    for (int b = 0; sw >= 16 && sw <= dw && b < dw / 16; b++) {
+        uint16_t yat = g_xmap[16 * b];
+        uint16_t cat = (uint16_t)(2 * g_cmap[8 * b]);
+        if (yat + 16 > sw) yat = (uint16_t)(sw - 16);
+        if (cat + 16 > sw) cat = (uint16_t)(sw - 16);
+        if (g_xmap[16 * b] < yat || g_xmap[16 * b + 15] >= yat + 16 ||
+            2 * g_cmap[8 * b] < cat || 2 * g_cmap[8 * b + 7] + 1 >= cat + 16) break;
+        g_ygrab[b].at = yat;
+        g_cgrab[b].at = cat;
         for (int i = 0; i < 16; i++) {
-            g_ygrab[b].from[i] = (uint8_t)(g_xmap[16 * b + i] - g_ygrab[b].at);
-            g_cgrab[b].from[i] = (uint8_t)(2 * g_cmap[8 * b + i / 2] + i % 2 - g_cgrab[b].at);
+            g_ygrab[b].from[i] = (uint8_t)(g_xmap[16 * b + i] - yat);
+            g_cgrab[b].from[i] = (uint8_t)(2 * g_cmap[8 * b + i / 2] + i % 2 - cat);
         }
         g_grabs = b + 1;
     }
@@ -130,43 +147,49 @@ void nv12_upscale_planes(const uint8_t *sy, int sstride, int sw, int sh, uint8_t
         }
     } else for (int y = 0; dy && y < dh; y++) {
         const int src = (int)(((long)y * sh) / dh);
-        uint8_t *d = dy + (long)y * dstride;
+        const int twice = y + 1 < dh && (int)(((long)(y + 1) * sh) / dh) == src;
+        uint8_t *d = dy + (long)y * dstride, *e = twice ? (d + dstride) : NULL;
         const uint8_t *s = sy + (long)src * sstride;
         if (x2) {
-            const int twice = y + 1 < dh && (int)(((long)(y + 1) * sh) / dh) == src;
-            if (twice) row_x2(s, d, d + dstride, sw, 0);
-            else row_x2(s, d, NULL, sw, 0);
-            y += twice;
+            row_x2(s, d, e, sw, 0);
         } else {
             int x = 0;
 #ifdef HAVE_NEON
-            row_grab(s, d, g_ygrab);
+            row_grab(s, d, e, g_ygrab);
             x = 16 * g_grabs;
 #endif
-            for (; x < dw; x++) d[x] = s[g_xmap[x]];
+            for (; x < dw; x++) {
+                const uint8_t px = s[g_xmap[x]];
+                d[x] = px;
+                if (e) e[x] = px;
+            }
         }
+        y += twice;
     }
 
     /* Chroma: half the rows, same scheme on U,V pairs */
     const int sch = sh / 2, dch = dh / 2, spairs = sw / 2, dpairs = dw / 2;
     for (int y = 0; duv && y < dch; y++) {
         const int src = (int)(((long)y * sch) / dch);
-        uint8_t *d = duv + (long)y * dstride;
+        const int twice = y + 1 < dch && (int)(((long)(y + 1) * sch) / dch) == src;
+        uint8_t *d = duv + (long)y * dstride, *e = twice ? (d + dstride) : NULL;
         const uint8_t *s = suv + (long)src * sstride;
         if (x2) {
-            const int twice = y + 1 < dch && (int)(((long)(y + 1) * sch) / dch) == src;
-            if (twice) row_x2(s, d, d + dstride, 2 * spairs, 1);
-            else row_x2(s, d, NULL, 2 * spairs, 1);
-            y += twice;
+            row_x2(s, d, e, 2 * spairs, 1);
         } else {
             const uint16_t *s16 = (const uint16_t *)s;
-            uint16_t *d16 = (uint16_t *)d;
+            uint16_t *d16 = (uint16_t *)d, *e16 = (uint16_t *)e;
             int x = 0;
 #ifdef HAVE_NEON
-            row_grab(s, d, g_cgrab);
+            row_grab(s, d, e, g_cgrab);
             x = 8 * g_grabs;
 #endif
-            for (; x < dpairs; x++) d16[x] = s16[g_cmap[x]];
+            for (; x < dpairs; x++) {
+                const uint16_t px = s16[g_cmap[x]];
+                d16[x] = px;
+                if (e16) e16[x] = px;
+            }
         }
+        y += twice;
     }
 }

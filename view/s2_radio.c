@@ -30,8 +30,8 @@
 
 #define S2_DSP_BOOT_ADDR  0x73340000u
 #define S2_DSP_STAGE_ADDR 0x73350000u
-#define S2_RING_SLOTS     128u /* 128 x 32 syms = 4096 syms (~160 ms @ 27 MS/s) */
-#define S2_NURBS          8
+#define S2_RING_SLOTS     1024u /* 1024 x 4 syms = 4096 syms (~160 ms @ 27 MS/s) */
+#define S2_NURBS          24
 
 typedef struct {
     int             fd;
@@ -43,7 +43,9 @@ typedef struct {
     pthread_t       th;
 
     uint8_t        *ring;      /* S2_RING_SLOTS * S2_DEMOD_CHUNK_DBT_SZ */
-    uint32_t        chunk_sz;  /* what one URB brings: S2_DEMOD_CHUNK_SZ or, with doubts, S2_DEMOD_CHUNK_DBT_SZ */
+    uint32_t        chunk_sz;  /* what one URB brings: 3840 / 4736 B (8-sym Race Mode) or 15360 / 18944 B (32-sym) */
+    uint32_t        chunk_syms;/* symbols per URB: 8 or 32 */
+    int             has_doubts;/* 1 when URB carries chunk_syms x 112 B slicer doubts after packets */
     uint64_t        came[S2_RING_SLOTS];       /* when, us */
     uint32_t        head;      /* producer slot */
     uint32_t        tail;      /* consumer slot */
@@ -460,6 +462,8 @@ static int g_s2_ucal;
 void s2_radio_set_upstream_cal(int on) { g_s2_ucal = on ? 1 : 0; }
 static int g_s2_bits16;
 void s2_radio_set_bits16(int on) { g_s2_bits16 = on ? 1 : 0; }
+static int g_s2_chunk_mode;                     /* 0: 32-symbol chunks, 1: 8 (race), 2: 4 (race ultra) */
+void s2_radio_set_chunk(int mode) { g_s2_chunk_mode = mode < 0 ? 0 : mode > 2 ? 2 : mode; }
 
 static int env_off(const char *name) {
     const char *v = getenv(name);
@@ -718,9 +722,9 @@ int s2_radio_tune(int freq_mhz, int band_narrow, int two_ant, int gain_db, int u
         }
         if (s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_CONFIGURE, (uint32_t)freq_mhz * 1000u,
 #if TG_TUNE_LAYOUT == 2
-                   (ant_mask & 0xffffu) | (((uint32_t)radio_s2_lo_khz() & 0x7fffu) << 16),   /* bit 31 is "narrow" there */
+                   (ant_mask & 0xffffu) | (((uint32_t)radio_s2_lo_khz() & 0x7fffu) << 16) | (band_narrow ? (1u << 31) : 0u),
 #else
-                   s2_amt_lite_cfg_arg(ant_mask, radio_s2_lo_khz()),
+                   s2_amt_lite_cfg_arg_ex(ant_mask, radio_s2_lo_khz(), band_narrow),
 #endif
                    (uint32_t)(int32_t)gain_db, &rsp, NULL, 0u) != 0 ||
             rsp.status != 0u) {
@@ -745,13 +749,16 @@ int s2_radio_tune(int freq_mhz, int band_narrow, int two_ant, int gain_db, int u
         if (!use_nco) {
             (void)s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_SET_NCO, 0u, 0u, 0u, &rsp, NULL, 0u);
         }
+        const uint32_t tuned_lo_khz   = rsp.v1;
+        const uint32_t tuned_nco_step = rsp.v2;
         usleep(5000);
 #if TG_TUNE_LAYOUT == 2
         if (getenv("OFDM_DC_DIAG")) s2_n3_dc_diag(ant_mask);
 #endif
-        if (g_s2_ucal) s2_ucal_after(ant_mask);
-        fprintf(stderr, "s2_radio: AMT Lite tuned %d MHz (lo=%u kHz, nco_step=0x%08x, 27.0 MS/s, %d-ant mask=0x%x, gain=%d dB, nco=%d)\n",
-                freq_mhz, rsp.v1, rsp.v2, n_ants, ant_mask, gain_db, use_nco);
+        /* Only calibrate pre-ADC analog RFIC DCOC when RXDFE d[29] == 0 (e4f47d2 DC-hole mode). */
+        if (g_s2_ucal && tuned_nco_step == 0u) s2_ucal_after(ant_mask);
+        fprintf(stderr, "s2_radio: AMT Lite tuned %d MHz (lo=%u kHz, nco_step=0x%08x, %s MS/s, %d-ant mask=0x%x, gain=%d dB, nco=%d)\n",
+                freq_mhz, tuned_lo_khz, tuned_nco_step, band_narrow ? "17.0" : "27.0", n_ants, ant_mask, gain_db, use_nco);
         return 0;
     }
 
@@ -928,9 +935,9 @@ static void *s2_reader_fn(void *arg) {
                 uint32_t slot = g_s2.head & (S2_RING_SLOTS - 1u);
                 memcpy(g_s2.ring + (size_t)slot * S2_DEMOD_CHUNK_DBT_SZ, reaped->buffer, csz);
                 g_s2.came[slot] = last_rx;
-                g_s2.head++;
+                __atomic_store_n(&g_s2.head, g_s2.head + 1u, __ATOMIC_RELEASE);
                 g_s2.st.chunks++;
-                g_s2.st.syms += S2_DEMOD_CHUNK_SYMS;
+                g_s2.st.syms += g_s2.chunk_syms ? g_s2.chunk_syms : S2_DEMOD_CHUNK_SYMS;
                 pthread_cond_signal(&g_s2.cv);
             } else {
                 g_s2.st.ring_drops++;
@@ -977,10 +984,14 @@ int s2_radio_start(int two_ant, int auto_fe) {
                                           : (2u | S2_DEMOD_TRACK_RECOVER));
     const int dc_hole = abs(radio_s2_lo_khz()) < 250 ? 1 : 0;   /* the receiver's DC still in the hole */
     const int do_hold = (g_s2_opts.gain_hold_db != S2_GAIN_HOLD_OFF) ? 1 : 0;
+    const int fast_chunk  = g_s2_chunk_mode >= 1 && !env_off("OFDM_NO_FAST_CHUNK");
+    const int ultra_chunk = fast_chunk && g_s2_chunk_mode >= 2 && !env_off("OFDM_NO_ULTRA_CHUNK");
     uint32_t a0 = ant_mask
                 | S2_FFT_FLAG_SHL3
                 | (auto_fe ? S2_FFT_FLAG_AUTO_FE : 0u)
                 | (track << S2_DEMOD_TRACK_SHIFT)
+                | (ultra_chunk          ? S2_DEMOD_ULTRA_CHUNK : 0u)
+                | (fast_chunk           ? S2_DEMOD_FAST_CHUNK  : 0u)
                 | (g_s2_opts.slip       ? S2_DEMOD_SLIP       : 0u)
                 | (g_s2_opts.level      ? S2_DEMOD_LEVEL      : 0u)
                 | (g_s2_opts.catchup    ? S2_DEMOD_CATCHUP    : 0u)
@@ -1014,17 +1025,29 @@ int s2_radio_start(int two_ant, int auto_fe) {
         fprintf(stderr, "s2_radio: DEMOD_STREAM start failed st=0x%08x\n", rsp.status);
         return -1;
     }
-    /* v1 = the AP's chunk: with the doubt images 32 x (480 + 112) B */
-    g_s2.chunk_sz = (rsp.v1 == (uint32_t)S2_DEMOD_CHUNK_DBT_SZ) ? (uint32_t)S2_DEMOD_CHUNK_DBT_SZ : (uint32_t)S2_DEMOD_CHUNK_SZ;
-    if (rsp.v1 != (uint32_t)S2_DEMOD_CHUNK_SZ && rsp.v1 != (uint32_t)S2_DEMOD_CHUNK_DBT_SZ)
-        fprintf(stderr, "s2_radio: DEMOD_STREAM chunk of %u B, reading %u\n", rsp.v1, g_s2.chunk_sz);
-    else if (g_s2.chunk_sz == (uint32_t)S2_DEMOD_CHUNK_DBT_SZ)
-        fprintf(stderr, "s2_radio: DEMOD_STREAM with the slicer's doubts (%u B chunks)\n", g_s2.chunk_sz);
+    /* v1 = the AP's chunk: 4, 8 or 32 x 480 B (or 480 + 112 B with doubt images); legacy APs ignore micro-chunk bits */
+    if (rsp.v1 == (uint32_t)S2_DEMOD_ULTRA_SZ) {
+        g_s2.chunk_sz = (uint32_t)S2_DEMOD_ULTRA_SZ; g_s2.chunk_syms = S2_DEMOD_ULTRA_SYMS; g_s2.has_doubts = 0;
+    } else if (rsp.v1 == (uint32_t)S2_DEMOD_ULTRA_DBT_SZ) {
+        g_s2.chunk_sz = (uint32_t)S2_DEMOD_ULTRA_DBT_SZ; g_s2.chunk_syms = S2_DEMOD_ULTRA_SYMS; g_s2.has_doubts = 1;
+    } else if (rsp.v1 == (uint32_t)S2_DEMOD_FAST_SZ) {
+        g_s2.chunk_sz = (uint32_t)S2_DEMOD_FAST_SZ; g_s2.chunk_syms = S2_DEMOD_FAST_SYMS; g_s2.has_doubts = 0;
+    } else if (rsp.v1 == (uint32_t)S2_DEMOD_FAST_DBT_SZ) {
+        g_s2.chunk_sz = (uint32_t)S2_DEMOD_FAST_DBT_SZ; g_s2.chunk_syms = S2_DEMOD_FAST_SYMS; g_s2.has_doubts = 1;
+    } else if (rsp.v1 == (uint32_t)S2_DEMOD_CHUNK_DBT_SZ) {
+        g_s2.chunk_sz = (uint32_t)S2_DEMOD_CHUNK_DBT_SZ; g_s2.chunk_syms = S2_DEMOD_CHUNK_SYMS; g_s2.has_doubts = 1;
+    } else {
+        g_s2.chunk_sz = (uint32_t)S2_DEMOD_CHUNK_SZ; g_s2.chunk_syms = S2_DEMOD_CHUNK_SYMS; g_s2.has_doubts = 0;
+        if (rsp.v1 != (uint32_t)S2_DEMOD_CHUNK_SZ)
+            fprintf(stderr, "s2_radio: DEMOD_STREAM chunk of %u B, reading %u\n", rsp.v1, g_s2.chunk_sz);
+    }
+    if (g_s2.has_doubts)
+        fprintf(stderr, "s2_radio: DEMOD_STREAM with the slicer's doubts (%u B, %u-sym chunks)\n", g_s2.chunk_sz, g_s2.chunk_syms);
     fprintf(stderr,
-            "s2_radio: DEMOD_STREAM started (%d-ant%s track=%u slip=%d level=%d catchup=%d keep_shift=%d "
+            "s2_radio: DEMOD_STREAM started (%d-ant%s %u-sym/%uB track=%u slip=%d level=%d catchup=%d keep_shift=%d "
             "skip_ahead=%d agc_peaks=%d dc_hole=%d%s)\n",
             n_ants, !g_s2_bits16 ? "" : (rsp.v2 & (1u << 2)) ? " 16-bit" : " 8-bit",     /* ant4w: S2_DEMOD_RSP2_DOOR2 */
-            (rsp.v3 >> 27) & 0x1fu,
+            g_s2.chunk_syms, g_s2.chunk_sz, (rsp.v3 >> 27) & 0x1fu,
             (rsp.v3 & S2_DEMOD_RSP_SLIP) ? 1 : 0,
             (rsp.v3 & S2_DEMOD_RSP_LEVEL) ? 1 : 0,
             (rsp.v3 & S2_DEMOD_RSP_CATCHUP) ? 1 : 0,
@@ -1072,20 +1095,25 @@ const struct s2_ofdm_sym_pkt *s2_radio_next(int timeout_ms, size_t *out_count) {
     const struct s2_ofdm_sym_pkt *p =
         (const struct s2_ofdm_sym_pkt *)(g_s2.ring + (size_t)slot * S2_DEMOD_CHUNK_DBT_SZ);
     pthread_mutex_unlock(&g_s2.mu);
-    if (out_count) *out_count = S2_DEMOD_CHUNK_SYMS;
+    if (out_count) *out_count = g_s2.chunk_syms ? g_s2.chunk_syms : S2_DEMOD_CHUNK_SYMS;
     return p;
 }
 
 uint64_t s2_radio_came(void) { return g_s2.came[g_s2.tail & (S2_RING_SLOTS - 1u)]; }
 
+uint32_t s2_radio_depth(void) {
+    return __atomic_load_n(&g_s2.head, __ATOMIC_ACQUIRE) - __atomic_load_n(&g_s2.tail, __ATOMIC_RELAXED);
+}
+
 const uint8_t *s2_radio_doubts(void) {
-    if (g_s2.chunk_sz != (uint32_t)S2_DEMOD_CHUNK_DBT_SZ || !g_s2.ring) return NULL;
-    return g_s2.ring + (size_t)(g_s2.tail & (S2_RING_SLOTS - 1u)) * S2_DEMOD_CHUNK_DBT_SZ + S2_DEMOD_CHUNK_SZ;
+    if (!g_s2.has_doubts || !g_s2.ring) return NULL;
+    const size_t pkt_bytes = (size_t)(g_s2.chunk_syms ? g_s2.chunk_syms : S2_DEMOD_CHUNK_SYMS) * sizeof(struct s2_ofdm_sym_pkt);
+    return g_s2.ring + (size_t)(g_s2.tail & (S2_RING_SLOTS - 1u)) * S2_DEMOD_CHUNK_DBT_SZ + pkt_bytes;
 }
 
 void s2_radio_done(void) {
     pthread_mutex_lock(&g_s2.mu);
-    if (g_s2.tail != g_s2.head) g_s2.tail++;
+    if (g_s2.tail != g_s2.head) __atomic_store_n(&g_s2.tail, g_s2.tail + 1u, __ATOMIC_RELEASE);
     pthread_mutex_unlock(&g_s2.mu);
 }
 

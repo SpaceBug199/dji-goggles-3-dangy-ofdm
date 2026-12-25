@@ -41,6 +41,8 @@ static const char *const HUD_SIZE[] = { "Small", "Medium", "Large", "Extra large
 static const char *const ENGINE[] = { "E3T", "DSP", "DSP 4 antennas", "DSP 4 antennas (upstream)", NULL };
 #define ENGINE_MENU_DSP "DSP (recommended)"
 #define ENGINE_MENU_16  "DSP 16-bit (test)"
+#define ENGINE_MENU_RACE  "DSP race"     /* DSP 4 antennas, race: 8-symbol chunks, panel_90, panel_rows (G3, test) */
+#define ENGINE_MENU_ULTRA "DSP ultra"    /* race and 4-symbol chunks, direct, pll_lock, inline_row */
 static const char *const RX[] = { "Flown", "v3", "v4", NULL };
 static const char *const OSD_FONT[] = { "Letters only", "With symbols", "Betaflight font", "Font from SD card", NULL };
 static const char *const WARNINGS[] = { "Off", "Signal and battery", "Recording too", NULL };
@@ -53,7 +55,7 @@ static const char *const WEIGHTS[] = { "Off", "On", "Faster", "On + corrected", 
 static const char *const HOLD[] = { "Search page at once", "Last picture 5 s", "Last picture 8 s", "Last picture 15 s",
                                     "Last picture 30 s", "Last picture always", NULL };
 static const int HOLD_S[] = { 0, 5, 8, 15, 30, -1 };
-static const char *const VIDEO_MODE[] = { "Auto", "720p60", "1080p30", "540p90", NULL };
+static const char *const VIDEO_MODE[] = { "Auto", "720p60", "1080p30", "540p90", "540p90 crop", "540p60", NULL };
 static const char *const BROKEN[] = { "Show", "Soften", "Hide", "Soften + hide", "Hide rows", "Hide (cells)", NULL };
 static const char *const IQ_FORMAT[] = {
     "Wide 27 MS/s (IQ66 4-Ant MRC)",
@@ -98,11 +100,16 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     s->early = 1;
     s->match = 1;
     s->manual_sync = s->sync_offset = 0;
+    s->race = 0;        /* the engine "DSP race" (1) or "DSP ultra" (2) sets the five below on, before dev.conf is read */
     s->direct = 0;
+    s->pll_ahead = 250;
+    s->pll_pct = 90;
+    s->pll_lock = 0;    /* race ultra: closed-loop media0_pll tracking */
+    s->inline_row = 0;  /* race ultra: DSP rows straight into the front buffer */
     s->panel_rows = 0;
     s->match_first = 0;
     s->panel_90 = 0;
-    s->panel_follow = 0;
+    s->panel_follow = 0; /* the menu's slow follow; pll_lock owns media0_pll while it is on */
     s->video_mode = 0;
     s->lost = 1;        /* with Warnings */
     s->hold = HOLD_DEFAULT_S;
@@ -165,14 +172,21 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     FLAG("match", match);
     FLAG("manual_sync", manual_sync);
     FLAG("sync_offset", sync_offset);
+    /* Race (G3, test): the engine's choice turns the race switches on; a dev.conf key of each still wins below */
+    if (get(&c, "engine", v, sizeof v)) s->race = !strcmp(v, ENGINE_MENU_ULTRA) ? 2 : !strcmp(v, ENGINE_MENU_RACE) ? 1 : 0;
+    if (s->race >= 1) s->panel_rows = s->panel_90 = 1;
+    if (s->race >= 2) s->direct = s->pll_lock = s->inline_row = 1;
     FLAG("direct", direct);
+    FLAG("pll_lock", pll_lock);
+    FLAG("inline_row", inline_row);
     FLAG("panel_rows", panel_rows);
     FLAG("match_first", match_first);
     FLAG("panel_90", panel_90);
     /* The menu's alone: a panel_follow left in dev.conf from before it was there must not hold against the switch */
     if (c.cfg && ofdm_conf_value(c.cfg, "panel_follow", v, sizeof v)) s->panel_follow = on_flag(v, s->panel_follow);
     PICK("video_mode", video_mode, VIDEO_MODE);
-    if (s->video_mode == 3) s->panel_90 = 1;    /* 540p90 chosen: the panel at 90 Hz too */
+    if (s->race && (s->video_mode == 3 || s->video_mode == 4) && !(c.dev && ofdm_conf_value(c.dev, "panel_90", v, sizeof v)))
+        s->panel_90 = 1;    /* 540p90 / 540p90 crop chosen: the panel at 90 Hz unless dev.conf panel_90=0 */
     FLAG("lost", lost);
     if (get(&c, "hold", v, sizeof v)) s->hold = HOLD_S[choice(v, HOLD, 2)];       /* (unknown: 8 s) */
     if (get(&c, "c2d", v, sizeof v)) s->c2d = C2D_STRIPS[choice(v, C2D, 0)];
@@ -189,6 +203,8 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     FLAG("carrier_marks", carrier_marks);
     FLAG("hide_odd", hide_odd);
     if (get(&c, "agc_max", v, sizeof v)) s->agc_max = atoi(v);
+    if (get(&c, "pll_ahead", v, sizeof v)) { const int k = atoi(v); if (k >= 0 && k <= 3000) s->pll_ahead = k; }
+    if (get(&c, "pll_pct", v, sizeof v)) { const int k = atoi(v); if (k >= 50 && k <= 99) s->pll_pct = k; }
     if (get(&c, "lo_offset", v, sizeof v)) {    /* kHz, -500..500, instead of the default (never added to it); unknown: the default */
         const int k = atoi(v);
         if (k >= -500 && k <= 500) s->lo_offset = k;
@@ -217,7 +233,7 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     if (c.dev && ofdm_conf_value(c.dev, "engine", v, sizeof v)) {
         s->iq_rec = !strcmp(v, OFDM_ENGINE_MENU_IQ);
         s->bits16 = !strcmp(v, ENGINE_MENU_16);
-        s->engine = s->bits16 || !strcmp(v, ENGINE_MENU_DSP) ? OFDM_ENGINE_DSP4 : s->iq_rec ? OFDM_ENGINE_E3T : choice(v, ENGINE, s->engine);
+        s->engine = s->bits16 || s->race || !strcmp(v, ENGINE_MENU_DSP) ? OFDM_ENGINE_DSP4 : s->iq_rec ? OFDM_ENGINE_E3T : choice(v, ENGINE, s->engine);
     } else if (c.cfg && ofdm_conf_value(c.cfg, "engine", v, sizeof v)) {
         /* the menu has no IQ recorder since v0.2.3: one a 0.2.3-dev menu saved is DSP now (dev.conf can still pick it) */
         s->bits16 = !strcmp(v, ENGINE_MENU_16);

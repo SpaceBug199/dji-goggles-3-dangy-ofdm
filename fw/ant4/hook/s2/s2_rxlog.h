@@ -79,11 +79,12 @@ static union { struct s2_rxlog b; uint32_t w[S2_RXLOG_WORDS]; } g_rxlog;
 static uint32_t g_rxlog_out[S2_RXLOG_WORDS];
 static uint32_t g_rxlog_w_sym;          /* sym_in when the weights were taken */
 static uint32_t g_rxlog_age, g_rxlog_build_max;
+static uint32_t g_rxlog_word_off;       /* 0, 8, 16, 24 across 4x 8-sym micro-chunks (always 0 on 32-sym chunks) */
 
 static inline void s2_rxlog_reset(void)
 {
     for (uint32_t i = 0u; i < S2_RXLOG_WORDS; i++) g_rxlog.w[i] = g_rxlog_out[i] = 0u;
-    g_rxlog_w_sym = g_rxlog_age = g_rxlog_build_max = 0u;
+    g_rxlog_w_sym = g_rxlog_age = g_rxlog_build_max = g_rxlog_word_off = 0u;
 }
 
 /* sym_in starts again at 0 with every restart */
@@ -159,20 +160,22 @@ static __attribute__((noinline)) void s2_rxlog_take(const struct s2_ofdm_demod *
     for (uint32_t i = 0u; i < S2_RXLOG_WORDS; i++) g_rxlog_out[i] = g_rxlog.w[i];
 }
 
-/* The packets of a stream lie in buffers of 32, each on a 16 KiB boundary: the address tells the word */
+/* The packets of a stream lie in buffers of 8 or 32, each on a DEM_TX_SLOT boundary: the address + sub-chunk offset tells the word */
 static inline void s2_rxlog_put(const uint32_t *pkt_axi, uint32_t n)
 {
-    uint32_t i = (pkt_axi[0] & 0x3fffu) / (uint32_t)sizeof(struct s2_ofdm_sym_pkt);
+    uint32_t i = g_rxlog_word_off + ((pkt_axi[0] & 0x3fffu) / (uint32_t)sizeof(struct s2_ofdm_sym_pkt));
     for (uint32_t f = 0u; f < n; f++, i++)
         ((struct s2_ofdm_sym_pkt *)(uintptr_t)pkt_axi[f])->reserved = g_rxlog_out[i & (S2_RXLOG_WORDS - 1u)];
 }
 #define S2_RXLOG_RESET()          s2_rxlog_reset()
+#define S2_RXLOG_SET_OFF(off)     (g_rxlog_word_off = (off))
 #define S2_RXLOG_BUILT(sym, cyc)  s2_rxlog_built(sym, cyc)
 #define S2_RXLOG_MOVED(d, sym)    s2_rxlog_moved(d, sym)
 #define S2_RXLOG_TAKE(...)        s2_rxlog_take(__VA_ARGS__)
 #define S2_RXLOG_PUT(axi, n)      s2_rxlog_put(axi, n)
 #else
 #define S2_RXLOG_RESET()          ((void)0)
+#define S2_RXLOG_SET_OFF(off)     ((void)(off))
 #define S2_RXLOG_BUILT(sym, cyc)  ((void)0)
 #define S2_RXLOG_MOVED(d, sym)    ((void)0)
 #define S2_RXLOG_TAKE(...)        ((void)0)

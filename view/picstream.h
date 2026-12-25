@@ -27,8 +27,9 @@
 #define PIC_SLOTS   4
 #define PS_DONE     0x10000u
 #define PS_ABORT    0x20000u
-#define PS_STALL_MS 50
-#define PS_TAIL     4        /* rows the helper leaves to the worker, so a held-up helper does not hold up the end */
+#define PS_STALL_MS   50
+#define PS_TAIL       4      /* rows the helper leaves to the worker, so a held-up helper does not hold up the end */
+#define PS_SPIN_ITERS 128    /* short user-space yield spin (~5-8 us on A55) before entering kernel FUTEX_WAIT */
 #define BAND_STRIDE ((OFDM_MAX_W + 63) & ~63)
 
 typedef struct {
@@ -78,11 +79,25 @@ static inline void ps_sleep(pic_slot_t *s, uint32_t seen) {
     __atomic_fetch_sub(&s->waiters, 1, __ATOMIC_SEQ_CST);
 }
 
+static inline void ps_cpu_relax(void) {
+#if defined(__aarch64__)
+    __asm__ volatile("yield" ::: "memory");
+#elif defined(__x86_64__) || defined(_M_X64)
+    __asm__ volatile("pause" ::: "memory");
+#endif
+}
+
 /* Waits until the slot has more than `row` rows or has ended; 0 = given up (or nothing new for PS_STALL_MS). */
 static inline uint32_t ps_wait(pic_slot_t *s, int row) {
     uint32_t last = __atomic_load_n(&s->word, __ATOMIC_SEQ_CST);
     uint64_t t0 = 0;
     for (;;) {
+        for (int spin = 0; spin < PS_SPIN_ITERS; spin++) {
+            const uint32_t v = __atomic_load_n(&s->word, __ATOMIC_ACQUIRE);
+            if (v & PS_ABORT) return 0;
+            if ((v & PS_DONE) || (int)(v & 0xffffu) > row) return v;
+            ps_cpu_relax();
+        }
         const uint32_t v = __atomic_load_n(&s->word, __ATOMIC_SEQ_CST);
         if (v & PS_ABORT) return 0;
         if ((v & PS_DONE) || (int)(v & 0xffffu) > row) return v;
@@ -91,6 +106,14 @@ static inline uint32_t ps_wait(pic_slot_t *s, int row) {
         else if (now - t0 > PS_STALL_MS * 1000u) return 0;
         ps_sleep(s, v);
     }
+}
+
+/* 1 if the async picture worker is asleep and no slot is open (safe for zero-hop inline front-buffer decode). */
+static inline int ps_idle(pic_stream_t *p) {
+    pthread_mutex_lock(&p->mu);
+    const int idle = !p->busy && p->begun == p->claimed && !p->open;
+    pthread_mutex_unlock(&p->mu);
+    return idle;
 }
 
 /* ---- the equalizer's thread ---- */

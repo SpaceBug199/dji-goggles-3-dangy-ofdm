@@ -60,6 +60,9 @@
 #define S2_DEMOD_RSP_CATCHUP         (1u << 13)
 #define S2_DEMOD_KEEP_SHIFT          (1u << 22) /* keep carrier shift + gather tables across restarts if NCO steady */
 #define S2_DEMOD_RSP_KEEP_SHIFT      (1u << 14)
+#define S2_DEMOD_ULTRA_CHUNK         (1u << 23) /* Ultra-Race: stream 4-sym (156 us) 1-bank micro-chunks (1920/2368 B) */
+#define S2_DEMOD_FAST_CHUNK          (1u << 24) /* Race Mode: stream 8-sym (313 us) micro-chunks instead of 32-sym (1.25 ms) */
+#define S2_DEMOD_RSP2_FAST_CHUNK     (1u << 2)
 #define S2_DEMOD_SLIP                (1u << 25) /* exact pilot turns, 4/3 CP amp fix, instant DSP weight rotation */
 #define S2_DEMOD_RSP_SLIP            (1u << 15)
 #define S2_DEMOD_LEVEL               (1u << 26) /* instant pow_avg step recovery + mean-weight rescale */

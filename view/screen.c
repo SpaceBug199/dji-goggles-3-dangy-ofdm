@@ -418,6 +418,7 @@ void screen_rhythm(double own) {
 }
 
 int screen_own_rate(void) {
+    panel_clock_own();                  /* race-ultra: the PLL genlock leaves the clock at its own rate with the panel */
     if (!S.disp || !S.own) return 0;
     const int r = mode_set(MODE_PANEL);
     if (r) return -1;                   /* S.own stays: screen_close() tries again */
@@ -529,7 +530,9 @@ static int screen_push_internal(screen_buf_t *sb, int rows_ready) {
         pthread_rwlock_unlock(&S.hw);
         return 0;
     }
-    if (rows_ready > 0 && rows_ready <= S.max_h) screen_rows(sb, 0, rows_ready);
+    const int flush_h = (rows_ready > 0 && rows_ready <= S.max_h) ? rows_ready
+                      : (rows_ready == 0 && S.img_h > 0 && S.img_h <= S.max_h) ? S.img_h : 0;
+    if (flush_h > 0) screen_rows(sb, 0, flush_h);
     else H.mem_sync(PTR(b->fb, FRM_MEM), 1);
     pthread_mutex_lock(&S.mu);
     struct timespec t;
@@ -562,10 +565,18 @@ screen_buf_t *screen_front(void) {
 }
 
 void screen_rows(screen_buf_t *b, int row0, int row1) {
+    const int w = S.width;
     for (int r = row0; r < row1; r++) {
         for (int k = 0; k < (r & 1 ? 1 : 2); k++) {
             const uint8_t *p = k ? b->uv + (size_t)b->stride * (r / 2) : b->y + (size_t)b->stride * r;
-            for (int x = 0; x < S.width; x += 64) LINE_OUT(p + x);
+            int x = 0;
+            for (; x + 256 <= w; x += 256) {
+                LINE_OUT(p + x);
+                LINE_OUT(p + x + 64);
+                LINE_OUT(p + x + 128);
+                LINE_OUT(p + x + 192);
+            }
+            for (; x < w; x += 64) LINE_OUT(p + x);
         }
     }
     LINES_DONE();

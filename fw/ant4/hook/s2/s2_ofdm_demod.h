@@ -366,6 +366,7 @@ struct s2_ofdm_demod {
     float    x_re[112], x_im[112];      /* XSIGN: summed over refresh window */
     uint32_t dc_skip;                   /* S2_DEMOD_DC_HOLE */
     int32_t  dc_q8;                     /* receiver DC bin * 256 (from NCO) */
+    float    cfo_scale;                 /* fs_hz / (2*pi*1056); 0 -> default 27 MS/s */
 };
 
 static inline int s2_demod_dc_near(const struct s2_ofdm_demod *d, int f)
@@ -832,7 +833,8 @@ static S2_DEMOD_NOINLINE void s2_ofdm_demod_pre_mrc(struct s2_ofdm_demod *d,
         if (d->sym_in > 0u && was_good) {
             float nom_step = 6.283185307f * (float)(1 + sh) * (1056.0f / 1024.0f);
             float dc = s2_wrapf(c - d->last_c - nom_step);
-            float inst_cfo = dc * (27000000.0f / (6.283185307f * 1056.0f));
+            float sc = (d->cfo_scale > 0.0f) ? d->cfo_scale : (27000000.0f / (6.283185307f * 1056.0f));
+            float inst_cfo = dc * sc;
             d->cfo_hz += 0.02f * (inst_cfo - d->cfo_hz);
         }
         d->last_c = c;
@@ -2145,7 +2147,8 @@ static S2_DEMOD_NOINLINE void s2_ofdm_demod_pre_mrc_gathered_n(struct s2_ofdm_de
         if (d->sym_in > 0u && was_good) {
             float nom_step = 6.283185307f * (float)(1 + sh) * (1056.0f / 1024.0f);
             float dc = s2_wrapf(c - d->last_c - nom_step);
-            float inst_cfo = dc * (27000000.0f / (6.283185307f * 1056.0f));
+            float sc = (d->cfo_scale > 0.0f) ? d->cfo_scale : (27000000.0f / (6.283185307f * 1056.0f));
+            float inst_cfo = dc * sc;
             d->cfo_hz += 0.02f * (inst_cfo - d->cfo_hz);
         }
         d->last_c = c;

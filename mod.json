@@ -70,9 +70,9 @@
       "type": "enum",
       "label": "Engine",
       "default": "DSP (recommended)",
-      "options": ["DSP (recommended)", "DSP 16-bit (test)", "E3T"],
+      "options": ["DSP (recommended)", "DSP 16-bit (test)", "DSP race", "DSP ultra", "E3T"],
       "live": true,
-      "help": "DSP: lowest latency. 16-bit: finer samples, G3 only. E3T: 10 ms more, needed for 540p60. Next channel open."
+      "help": "DSP: low latency. 16-bit: finer samples. Race/ultra: lower, test. G3 only. E3T: 10 ms more, for 540p60. Next channel open."
     },
     "rx": {
       "type": "enum",
@@ -161,7 +161,7 @@
       "default": "Auto",
       "options": ["Auto", "Wide (27 MS/s / 720p60)", "Narrow (20.48 MS/s / 540p60)"],
       "live": true,
-      "help": "Auto detects Wide (720p60, 540p90, 1080p30) or Narrow (540p60); DSP: Wide.",
+      "help": "Auto detects Wide (720p60, 540p90, 1080p30) or Narrow (540p60).",
       "when": { "ui_mode": "Advanced" }
     },
     "video_mode": {

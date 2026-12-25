@@ -14,10 +14,16 @@
 #include "../fw/ant4/hook/s2/s2_usb_proto.h"
 #include "../fw/ant4/hook/s2/s2_cp_mrc.h"
 
-#define S2_DEMOD_CHUNK_SYMS 32u
-#define S2_DEMOD_CHUNK_SZ   (S2_DEMOD_CHUNK_SYMS * sizeof(struct s2_ofdm_sym_pkt)) /* 15,360 B */
-/* The doubt images (ap_ofdm4fd2/4sd2 + dsp_rpc4d): the same 32 packets, then 32 x 112 B of the slicer's doubts */
-#define S2_DEMOD_CHUNK_DBT_SZ (S2_DEMOD_CHUNK_SZ + S2_DEMOD_CHUNK_SYMS * S2_OFDM_DOUBT_BYTES) /* 18,944 B */
+#define S2_DEMOD_CHUNK_SYMS      32u
+#define S2_DEMOD_FAST_SYMS       8u
+#define S2_DEMOD_ULTRA_SYMS      4u
+#define S2_DEMOD_CHUNK_SZ        (S2_DEMOD_CHUNK_SYMS * sizeof(struct s2_ofdm_sym_pkt)) /* 15,360 B */
+#define S2_DEMOD_FAST_SZ         (S2_DEMOD_FAST_SYMS  * sizeof(struct s2_ofdm_sym_pkt)) /*  3,840 B */
+#define S2_DEMOD_ULTRA_SZ        (S2_DEMOD_ULTRA_SYMS * sizeof(struct s2_ofdm_sym_pkt)) /*  1,920 B */
+/* The doubt images (ap_ofdm4fd2/4sd2 + dsp_rpc4d): 4, 8 or 32 packets, then N x 112 B of the slicer's doubts */
+#define S2_DEMOD_CHUNK_DBT_SZ    (S2_DEMOD_CHUNK_SZ + S2_DEMOD_CHUNK_SYMS * S2_OFDM_DOUBT_BYTES) /* 18,944 B */
+#define S2_DEMOD_FAST_DBT_SZ     (S2_DEMOD_FAST_SZ  + S2_DEMOD_FAST_SYMS  * S2_OFDM_DOUBT_BYTES) /*  4,736 B */
+#define S2_DEMOD_ULTRA_DBT_SZ    (S2_DEMOD_ULTRA_SZ + S2_DEMOD_ULTRA_SYMS * S2_OFDM_DOUBT_BYTES) /*  2,368 B */
 
 typedef struct {
     uint64_t chunks;
@@ -72,6 +78,8 @@ int s2_radio_start(int two_ant, int auto_fe);
 
 /* 1: the images are those of fw/ant4w/, which say in the start's answer whether the samples come as 16 bits (for the log). */
 void s2_radio_set_bits16(int on);
+/* 0: 32-symbol radio chunks (as released), 1: 8 (DSP race), 2: 4 (DSP ultra). Images without them answer 32 */
+void s2_radio_set_chunk(int mode);
 
 /* Non-blocking mid-stream gain latch (when auto_fe == 0 or manual override). */
 int s2_radio_gain(int gain_db, int two_ant);
@@ -90,6 +98,8 @@ const uint8_t *s2_radio_doubts(void);
 void s2_radio_done(void);
 /* When the chunk that s2_radio_next() gave came in over USB, us; before s2_radio_done() */
 uint64_t s2_radio_came(void);
+/* Number of queued chunks currently buffered in the USB reader ring (lock-free). */
+uint32_t s2_radio_depth(void);
 
 /* Read current host + AP telemetry snapshot (128 B including 4-ant RMS/peak/gain/clip/CP stats). */
 void s2_radio_stats(s2_radio_stats_t *out);

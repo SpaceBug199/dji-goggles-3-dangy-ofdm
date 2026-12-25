@@ -47,7 +47,7 @@ int main(void) {
     CHECK(!s.read && !s.dev && ofdm_engine_pick(-1, 0, &s) == DSP4 && DEFAULT_WEIGHTS(s));
     CHECK(!s.hide && s.conceal == 1 && s.recording == OFDM_REC_LOSSLESS && s.cells == 2 && s.rec_start == OFDM_REC_START_SWITCH);
     CHECK(s.osd && s.hud_side == 3 && s.early && s.match && s.warnings == 1 && s.lost && s.aspect == 0 && s.rec_switch);
-    CHECK(!s.testmode && !s.rx_log && !s.pair && !s.c2d && !s.direct && !s.panel_rows);
+    CHECK(!s.testmode && !s.rx_log && !s.pair && !s.c2d && !s.direct && !s.pll_lock && !s.inline_row && !s.panel_rows && !s.panel_90 && !s.race);
     CHECK(s.hold == 8);                                 /* On signal loss: Last picture 8 s */
     CHECK(!s.manual_sync && !s.sync_offset);
     s = with("manual_sync=1\nsync_offset=1\n");
@@ -105,9 +105,19 @@ int main(void) {
     s = dev("engine=DSP 3 antennas\n");     CHECK(s.engine == DSP4);
     s = dev("engine=E3T\n");                CHECK(s.engine == E3T);
     s = dev("testmode=1\n");                CHECK(s.testmode && s.engine == DSP4);
-    /* the panel at 90 Hz for 540p90: off as released, and only dev.conf turns it on */
-    CHECK(!with("").panel_90 && !with("panel_90=1\n").panel_90 && dev("panel_90=1\n").panel_90 && !dev("panel_90=0\n").panel_90);
-    /* the panel's clock follows the camera: the same */
+    /* race: off as released; the engine "DSP race" / "DSP ultra" turns its switches on, a dev.conf key of each still wins */
+    CHECK(!with("").race && !with("").panel_90 && !with("").panel_rows && !with("").direct && !with("").pll_lock && !with("").inline_row);
+    CHECK(!with("panel_90=1\n").panel_90 && dev("panel_90=1\n").panel_90 && !dev("panel_90=0\n").panel_90);
+    CHECK(!with("video_mode=540p90\n").panel_90);                       /* 540p90 alone: 60 Hz panel, as released */
+    s = with("engine=DSP race\n");
+    CHECK(s.race == 1 && s.engine == DSP4 && !s.bits16 && s.panel_90 && s.panel_rows && !s.direct && !s.pll_lock && !s.inline_row);
+    s = with("engine=DSP ultra\n");
+    CHECK(s.race == 2 && s.engine == DSP4 && s.panel_90 && s.panel_rows && s.direct && s.pll_lock && s.inline_row);
+    s = both("engine=DSP ultra\n", "pll_lock=0\ninline_row=0\n");
+    CHECK(s.race == 2 && s.direct && !s.pll_lock && !s.inline_row);    /* dev.conf turns one off */
+    CHECK(with("engine=DSP ultra\nvideo_mode=540p90\n").panel_90 && !both("engine=DSP race\nvideo_mode=540p90\n", "panel_90=0\n").panel_90);
+    CHECK(dev("engine=DSP race\n").race == 1 && dev("engine=DSP race\n").engine == DSP4);
+    /* the panel's clock follows the camera (menu): off by default, the menu's alone */
     CHECK(!with("").panel_follow && with("panel_follow=1\n").panel_follow && !with("panel_follow=0\n").panel_follow);
     CHECK(!both("panel_follow=0\n", "panel_follow=1\n").panel_follow && both("panel_follow=1\n", "panel_follow=0\n").panel_follow);   /* the menu's alone */
     s = both("testmode=1\n", "");           CHECK(!s.testmode);
