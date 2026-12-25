@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Where the receiver's own DC (the spur that spoils the carriers next to the DC hole at +45 dB) lands for an LO offset of
- * DSP 4 antennas: the view's CONFIGURE argument, our L1C's NCO step (ant4/hook/l1c_ofdm.c), the AP's DC bin from that
- * step (s2_auto_nco_read_hz, s2_dc_q8 in ant4/hook/ap_ofdm.c), the AP's DC exclusion (s2_demod_dc_near) and the CP's
+ * DSP 4 antennas: the view's CONFIGURE argument, our L1C's NCO step (fw/ant4/hook/l1c_ofdm.c), the AP's DC bin from that
+ * step (s2_auto_nco_read_hz, s2_dc_q8 in fw/ant4/hook/ap_ofdm.c), the AP's DC exclusion (s2_demod_dc_near) and the CP's
  * comb fill (s2_cp_dc_comb), the distance to the nearest data carrier of the transmitter (OFDM_DATA_CELL), and the AP's
  * pilot-phase vote with the DC anywhere in the hole (vote_mask in s2_ofdm_demod.h, earlynerd's 71618ce: -79 kHz put it
  * on comb place K = -4). The default is -92 kHz now (view/settings.h OFDM_LO_OFFSET_4ANT).
@@ -9,8 +9,8 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include "../ant4/hook/s2/s2_l1c_amt_lite.h"
-#include "../ant4/hook/s2/s2_cp_mrc.h"
+#include "../fw/ant4/hook/s2/s2_l1c_amt_lite.h"
+#include "../fw/ant4/hook/s2/s2_cp_mrc.h"
 #include "../view/ofdm_tables.h"
 #include "../view/settings.h"
 
@@ -18,7 +18,7 @@ static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 
 #define ADC_CLOCK_HZ 247000000u
-/* ant4/hook/l1c_ofdm.c nco_step, as it is there */
+/* fw/ant4/hook/l1c_ofdm.c nco_step, as it is there */
 static uint32_t nco_step(int32_t offset_hz) {
     uint32_t remainder = (uint32_t)(offset_hz < 0 ? -offset_hz : offset_hz);
     uint32_t step = 0u;
@@ -30,9 +30,9 @@ static uint32_t nco_step(int32_t offset_hz) {
     step += remainder >= ADC_CLOCK_HZ / 2u;
     return offset_hz < 0 ? 0u - step : step;
 }
-/* ant4/hook/s2/s2_auto_fe.h s2_auto_nco_read_hz (AMT Lite) */
+/* fw/ant4/hook/s2/s2_auto_fe.h s2_auto_nco_read_hz (AMT Lite) */
 static int32_t nco_read_hz(uint32_t step, uint32_t f_adc) { return (int32_t)(((int64_t)(int32_t)step * (int64_t)f_adc) >> 32); }
-/* ant4/hook/ap_ofdm.c s2_dc_q8 at 27 MS/s */
+/* fw/ant4/hook/ap_ofdm.c s2_dc_q8 at 27 MS/s */
 static int32_t dc_q8(int32_t nco_hz) {
     if (nco_hz >  2000000) nco_hz =  2000000;
     if (nco_hz < -2000000) nco_hz = -2000000;
@@ -61,7 +61,7 @@ static double dc_carrier(int lo_khz, int32_t cfo_hz, int sh, int32_t *q8_out, fl
     const uint32_t arg = s2_amt_lite_cfg_arg(0x0fu, lo_khz);
     const int32_t off = s2_amt_lite_cfg_lo_off(arg);
     const uint32_t center = 5806000u, lo = (uint32_t)((int32_t)center + off);
-    /* ant4/hook/l1c_ofdm.c (e4f47d2): within +-150 kHz the RXDFE NCO stays at 0 and the AP's DSP NCO takes the offset */
+    /* fw/ant4/hook/l1c_ofdm.c (e4f47d2): within +-150 kHz the RXDFE NCO stays at 0 and the AP's DSP NCO takes the offset */
     const int32_t eff = (int32_t)lo - (int32_t)center;
     const uint32_t step = (eff >= -150 && eff <= 150) ? 0u : nco_step(eff * 1000);
     const int32_t hw_nco = nco_read_hz(step, ADC_CLOCK_HZ);

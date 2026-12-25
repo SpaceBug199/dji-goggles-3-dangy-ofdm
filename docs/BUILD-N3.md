@@ -54,9 +54,9 @@ $env:ANDROID_NDK_HOME = 'C:\path\to\android-sdk\ndk\28.2.13676358'
 - A warning about the code-size budget is expected; the build still finishes.
 - For the Goggles 3: `--platform=zv902` gives `out\tinkerglass-mod.zip`. Leave out `--platform` to build both.
 
-`dev pack` compiles the radio-chip hooks from `hook/` (`radio_hook.bin`, `cp_hook.bin` and the others listed under
+`dev pack` compiles the radio-chip hooks from `fw/hook/` (`radio_hook.bin`, `cp_hook.bin` and the others listed under
 `images` in `mod.json`) for the chosen goggles. The DSP images in `assets/` are prebuilt and only copied: after a change
-in `dsp/`, run `python dsp/build_dsp.py` first, and `python hook/build_ap_ofdm.py` after a change to `hook/ap_ofdm.c`.
+in `fw/dsp/`, run `python fw/dsp/build_dsp.py` first, and `python fw/hook/build_ap_ofdm.py` after a change to `fw/hook/ap_ofdm.c`.
 
 ## Install and test
 
@@ -130,7 +130,7 @@ What the N3 does with the DSP engine, in order. While pictures come normally, on
    it finds such a weak signal too. The receiver goes on with the timing it has until another place is found; if the search
    finds the same place, it holds on. The carriers' shift from before the loss is remembered, as a few weak symbols are
    not enough to find it out again. It runs only without good symbols for 10 ms, or when the guard intervals do not agree and
-   the data is mostly wrong. Code: `ant4/hook/s2/s2_relock.h`. Off: `relock = 0`.
+   the data is mostly wrong. Code: `fw/ant4/hook/s2/s2_relock.h`. Off: `relock = 0`.
 4. **Back to normal** after three pictures in a row that pass the usual rules.
 5. **Still nothing after 3.5 s:** the picture-lost message (1.5 s on the Goggles 3).
 
@@ -172,9 +172,9 @@ remove `avi=1` (back to lossless) or set **DJI 30 fps**.
 From the OpenOFDM folder:
 
 ```sh
-python dsp/fe27_model.py      # the DSP front end's model: scale, wrap bounds, 6-bit SNR
-python dsp/fe27_kernels.py    # the DSP kernels against the model
-python dsp/build_dsp.py       # assembles the DSP images and runs them in the simulator
+python fw/dsp/fe27_model.py      # the DSP front end's model: scale, wrap bounds, 6-bit SNR
+python fw/dsp/fe27_kernels.py    # the DSP kernels against the model
+python fw/dsp/build_dsp.py       # assembles the DSP images and runs them in the simulator
 python tools/test/test_manifest_size.py   # after every change to mod.json
 ```
 

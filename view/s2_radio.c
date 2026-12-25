@@ -10,7 +10,7 @@
 #include "load.h"
 #include "tg_contract.h"
 #include "../gen/tg_open_ofdm_contract.h"    /* TG_TUNE_LAYOUT */
-#include "../ant4/hook/s2/s2_l1c_amt_lite.h"
+#include "../fw/ant4/hook/s2/s2_l1c_amt_lite.h"
 #include "amt_trim.h"
 
 #include <dirent.h>
@@ -449,10 +449,10 @@ static inline int s2_ant_count_from_mode(int ant_mode) {
     return ant_mode ? 2 : 1;
 }
 
-/* "DSP 4 antennas (upstream)": the calibration that earlynerd's view does with his L1C firmware of 1d34efe (ant4u/), as there:
+/* "DSP 4 antennas (upstream)": the calibration that earlynerd's view does with his L1C firmware of 1d34efe (fw/ant4u/), as there:
  * each RFIC's own RC code instead of 16 for both, the goggles' factory gain trims, and the analog DC offset after the
- * start. Our L1C (ant4/) does not know these commands, so only that engine asks for them. OFDM_NO_RC_CAL,
- * OFDM_NO_AMT_TRIM and OFDM_NO_DCOC=1 leave a step out, as upstream. Numbers from ant4u/hook/s2/s2_l1c_amt_lite.h. */
+ * start. Our L1C (fw/ant4/) does not know these commands, so only that engine asks for them. OFDM_NO_RC_CAL,
+ * OFDM_NO_AMT_TRIM and OFDM_NO_DCOC=1 leave a step out, as upstream. Numbers from fw/ant4u/hook/s2/s2_l1c_amt_lite.h. */
 #define S2_U_AMT_RC_BOTH     2u     /* S2_AMT_LITE_MEASURE_RC: port 2 = both RFICs */
 #define S2_U_AMT_SET_RX_TRIM 9u
 #define S2_U_AMT_CAL_DCOC    10u
@@ -516,12 +516,12 @@ static int s2_ucal_before(int freq_mhz, int need_rc) {
 }
 
 #if TG_TUNE_LAYOUT == 2
-#define S2_AMT_LITE_N3_RF_PINS 21                /* as ant4u/hook/s2/s2_l1c_amt_lite.h */
+#define S2_AMT_LITE_N3_RF_PINS 21                /* as fw/ant4u/hook/s2/s2_l1c_amt_lite.h */
 static int g_n3_rf_pins = 1;                     /* test.txt rf_pins = 0: the pin routing as found */
 
 void s2_radio_set_rf_pins(int on) { g_n3_rf_pins = !!on; }
 
-#define S2_AMT_LITE_N3_ADC 22                    /* as ant4u/hook/s2/s2_l1c_amt_lite.h */
+#define S2_AMT_LITE_N3_ADC 22                    /* as fw/ant4u/hook/s2/s2_l1c_amt_lite.h */
 static int g_n3_adc_dji;                         /* test.txt adc_dji = 1: ADC lane reg 0x10 as DJI has it */
 
 void s2_radio_set_adc_dji(int on) { g_n3_adc_dji = !!on; }
@@ -553,7 +553,7 @@ static void s2_n3_adc_log(void) {
     }
 }
 
-#define S2_AMT_LITE_N3_LNA 23                    /* as ant4u/hook/s2/s2_l1c_amt_lite.h */
+#define S2_AMT_LITE_N3_LNA 23                    /* as fw/ant4u/hook/s2/s2_l1c_amt_lite.h */
 static int g_n3_lna = 1;                         /* test.txt lna: 1 DJI's values, 0 as before, 2 DJI's with the old switches */
 
 void s2_radio_set_lna(int v) { g_n3_lna = v == 0 || v == 2 ? v : 1; }
@@ -607,7 +607,7 @@ static void s2_n3_pin_outputs(void) {
     }
 }
 
-/* The routing of the front end's pins (ant4u/hook/l1c/rfic.c), and what it was before the L1C first wrote it */
+/* The routing of the front end's pins (fw/ant4u/hook/l1c/rfic.c), and what it was before the L1C first wrote it */
 static void s2_n3_rf_pins(void) {
     struct s2_usb_rsp r;
     if (s2_rpc(g_s2.fd, S2_USB_OP_AMT_LITE, S2_AMT_LITE_N3_RF_PINS, g_n3_rf_pins ? 0u : 1u, 0u, 0u, &r, NULL, 0u) != 0 ||
@@ -657,7 +657,7 @@ static void s2_ucal_after(uint32_t ant_mask) {
 
 #if TG_TUNE_LAYOUT == 2
 /* test.txt s2_dcdiag = 1: the N3's L1C measures the DC and what each register does to it; the result is only logged */
-#define S2_AMT_LITE_N3_DC_DIAG 20                /* as ant4u/hook/s2/s2_l1c_amt_lite.h, which explains the words */
+#define S2_AMT_LITE_N3_DC_DIAG 20                /* as fw/ant4u/hook/s2/s2_l1c_amt_lite.h, which explains the words */
 #define S2_N3_DC_DIAG_BLOCK (4u + 3u * 4u * 4u)
 #define S2_N3_DC_DIAG_WORDS (4u * S2_N3_DC_DIAG_BLOCK)
 static void s2_n3_dc_diag(uint32_t ant_mask) {
@@ -999,12 +999,12 @@ int s2_radio_start(int two_ant, int auto_fe) {
         /* With the amplifiers on the noise alone is strong. From 40 dB up the AP takes that for an overload
          * (S2_AGC_OVER_DB) and cuts the gain by 12 dB; the amplifiers give far more than these 6 dB */
         if (g_n3_lna != 0 && (top == 0 || top > 39)) top = 39;
-        /* the same bits without S2_DEMOD_GAIN_HOLD: the AGC's top (ant4/ images; the others never read them then) */
+        /* the same bits without S2_DEMOD_GAIN_HOLD: the AGC's top (fw/ant4/ images; the others never read them then) */
         if (top) a3 |= ((uint32_t)(uint8_t)(int8_t)top) << S2_DEMOD_HOLD_SHIFT;
     }
 #else
     } else if (g_s2_opts.agc_max_db > 0 && g_s2_opts.agc_max_db < 45) {
-        /* the same bits without S2_DEMOD_GAIN_HOLD: the AGC's top (ant4/ images; the others never read them then) */
+        /* the same bits without S2_DEMOD_GAIN_HOLD: the AGC's top (fw/ant4/ images; the others never read them then) */
         a3 |= ((uint32_t)(uint8_t)(int8_t)g_s2_opts.agc_max_db) << S2_DEMOD_HOLD_SHIFT;
     }
 #endif

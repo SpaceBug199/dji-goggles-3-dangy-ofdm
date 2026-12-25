@@ -6,7 +6,7 @@
  * Loaded into free CP ITCM (0x0006e500, 6,912 B) by view/load.c via a 1-word branch patch in CP
  * FreeRTOS Idle (0x00004118). 100% volatile RAM; exiting open_ofdm reloads stock firmware.
  */
-#include "../gen/tg_open_ofdm_contract.h"
+#include "../../gen/tg_open_ofdm_contract.h"
 #include <stdint.h>
 #include <stddef.h>
 #include "cp_offload.h"

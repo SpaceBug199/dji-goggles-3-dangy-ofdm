@@ -514,7 +514,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ===================================================================
-tinkerglass-mod-analog-n3-bz (hook/n3_dsp_boot.h)
+tinkerglass-mod-analog-n3-bz (fw/hook/n3_dsp_boot.h)
 ===================================================================
 The Goggles N3's DSP reset through the L1C core: the trampoline words, its
 hook site and its trigger words, unchanged. From sdr/s2_sdr_daemon.c and

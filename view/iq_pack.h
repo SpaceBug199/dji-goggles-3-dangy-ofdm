@@ -108,7 +108,7 @@ struct iqp_frame_hdr {
 #define IQP_F_SLOWBUF   0x0010u   /* with IQP_F_CACHED: keep the frame buffer in uncached RAM (A/B test) */
 #define IQP_F_HOLD      0x0020u   /* hold the stock O4 search while the ring is armed: no receiver pauses
                                      (Goggles 3 only). Any tune, bw or restore command releases it. */
-/* Goggles N3, the DSP as the front end (hook/fe27_run.h): IQP_FMT_IQ66_27M, not IQ44_27M. Every bit is taken (0x0040 is
+/* Goggles N3, the DSP as the front end (fw/hook/fe27_run.h): IQP_FMT_IQ66_27M, not IQ44_27M. Every bit is taken (0x0040 is
  * IQP_F_COMBINE, below): it shares IQP_F_IQ44's, which the view never sets and the hook reads only without IQP_F_OFDM30 */
 #define IQP_F_FE66      IQP_F_IQ44
 /* Goggles 3, the IQ recorder: with IQP_F_OFDM30 and without IQP_F_OFDM27_CP (one antenna, the ring's 30.72 MS/s as they

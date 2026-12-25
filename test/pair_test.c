@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/* Two sums of the antennas made one per carrier (hook/ap_pair.h, view/ofdm_pair.h). On a 64-bit ARM machine:
+/* Two sums of the antennas made one per carrier (fw/hook/ap_pair.h, view/ofdm_pair.h). On a 64-bit ARM machine:
  * cc -O2 -ffast-math -std=gnu11 -Iview -o pair_test test/pair_test.c view/ofdm_pair.c -lm && ./pair_test */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../hook/ap_mrc4.h"
-#include "../hook/ap_pair.h"
+#include "../fw/hook/ap_mrc4.h"
+#include "../fw/hook/ap_pair.h"
 #include "../view/ofdm_pair.h"
 
 static int fails;

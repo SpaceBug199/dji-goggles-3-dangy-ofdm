@@ -13,13 +13,13 @@
  */
 #include <stdint.h>
 #include <stddef.h>
-#include "../gen/tg_open_ofdm_contract.h"
+#include "../../gen/tg_open_ofdm_contract.h"
 
 #ifndef HOOK_PAIR
 #define IQP_NO_PAIR
 #endif
-#include "../view/iq_pack.h"
-#include "../view/antenna.h"
+#include "../../view/iq_pack.h"
+#include "../../view/antenna.h"
 #include "cp_offload.h"
 #include "dsp_offload.h"
 #if TG_TUNE_LAYOUT == 2

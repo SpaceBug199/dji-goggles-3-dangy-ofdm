@@ -3,7 +3,7 @@
  * s2_dsp_rpc.h — Persistent CEVA-XC Radio DSP RPC client for Sparrow2 AP / CP Cortex-M7.
  *
  * Boots Sparrow2's CEVA-XC DSP once with the clean-room persistent RPC dispatcher
- * (`dsp_rpc.bin` + clean-room bootstrap built by `dsp/build_dsp.py`), then dispatches
+ * (`dsp_rpc.bin` + clean-room bootstrap built by `fw/dsp/build_dsp.py`), then dispatches
  * SIMD kernels (FFT 64/128/256/512/1024/2048, IFFT1024, CMUL_CONJ, DDMA, etc.) on demand
  * through a shared DMEM mailbox at `0x72000100` (DSP local `0x00000100`) with zero DSP
  * resets between calls.
@@ -22,7 +22,7 @@
 #define S2_DSP_RPC_MAGIC        0x53325250u  /* "S2RP" */
 #define S2_DSP_RPC_STATUS_OK    0x53324f4bu  /* "S2OK" */
 
-/* Sequential 4-bit opcodes matching dsp/build_dsp.py */
+/* Sequential 4-bit opcodes matching fw/dsp/build_dsp.py */
 #define S2_DSP_OP_FFT64         1u
 #define S2_DSP_OP_FFT128        2u
 #define S2_DSP_OP_FFT256        3u

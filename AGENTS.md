@@ -50,10 +50,10 @@ For the N3 follow [docs/BUILD-N3.md](docs/BUILD-N3.md) instead. Before working o
 | `src/kit.h`, `view/page.c` | how the pages look: colours, rows, keys, questions; the same for the pages on the video plane |
 | `src/recordings.c`, `view/play.c` | the page *Recordings*: list, player, delete, and the export to a video (`view/convert_run.c`, `cells_convert.c`, `venc*.c`); behind `dev.conf convert=`, see `docs/CONVERT.md` |
 | `view/` | `open_ofdm_view`: OFDM receiver (E3T engine), DSP engine client, video decode, OSD, HUD, recording of cells |
-| `hook/` | images for the radio chip (Sparrow2): raw-IQ hook (E3T), 2-antenna DSP engine (`ap_ofdm.c`, `cp_ofdm.c`, `s2/`), `l1c/` |
-| `dsp/` | Python assembler, simulator and builder of the CEVA-XC DSP images (`dsp_boot.bin`, `dsp_rpc*.bin`) |
-| `ant4/`, `ant4u/` | 4-antenna DSP firmware from upstream with our changes / unchanged; `COMMIT` names the upstream commit, README the changes |
-| `assets/` | built images and the icon that the mod installs. Every `.bin` has its sources in `hook/`, `dsp/`, `ant4/` or `ant4u/` |
+| `fw/hook/` | images for the radio chip (Sparrow2): raw-IQ hook (E3T), 2-antenna DSP engine (`ap_ofdm.c`, `cp_ofdm.c`, `s2/`), `l1c/` |
+| `fw/dsp/` | Python assembler, simulator and builder of the CEVA-XC DSP images (`dsp_boot.bin`, `dsp_rpc*.bin`) |
+| `fw/ant4/`, `fw/ant4u/` | 4-antenna DSP firmware from upstream with our changes / unchanged; `COMMIT` names the upstream commit, README the changes |
+| `assets/` | built images and the icon that the mod installs. Every `.bin` has its sources in `fw/hook/`, `fw/dsp/`, `fw/ant4/` or `fw/ant4u/` |
 | `tools/` | computer tools: `dvrfix.py`, `flight_report.py`, `latency.py`, `cells.c`, `venc_probe/` (for the goggles' USB shell), `pack.sh` (release zip); tests in `tools/test/` |
 | `test/` | host tests: `*_test.c`, `*.test.ts`, `test_ofdm_e2e.cpp`, Python replay |
 | `docs/` | `SETTINGS.md`, `TECHNICAL.md`, `MEASUREMENTS.md`, `TESTING.md`, `INSTALL.md`, `TINKERGLASS.md`, `CONVERT.md`; N3: `BUILD-N3.md`, `N3-*.md` |

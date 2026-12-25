@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* 4-antenna weights that follow (ant4/hook/s2/s2_cp_follow.h): made-up pilots through known channels. What the weights
+/* 4-antenna weights that follow (fw/ant4/hook/s2/s2_cp_follow.h): made-up pilots through known channels. What the weights
  * make of those channels has to be one and the same real number on every data carrier.
  * cc -std=gnu11 -O1 -fsanitize=address,undefined -o t test/cp_follow_test.c -lm && ./t
  * The same once more with -DS2_CP_FOLLOW_FAST=1: s2_cp_follow2.h, the image of "Faster weights that follow";
@@ -11,7 +11,7 @@
 #include <stdio.h>
 #include <string.h>
 #ifdef S2_CP_FOLLOW_FAST
-#include "../ant4/hook/s2/s2_cp_follow2.h"
+#include "../fw/ant4/hook/s2/s2_cp_follow2.h"
 enum { FAST = 1, NEARER = (S2_FOLLOW2_LEAD == 1u) ? 3 : 0 };
 static struct s2_cp_follow2 t;
 static uint32_t count;                  /* the number of a bank need not be the one that the channel is made for */
@@ -26,7 +26,7 @@ static uint32_t count;                  /* the number of a bank need not be the 
 #define s2_cp_follow_reset s2_cp_follow2_reset
 #define s2_cp_follow_shift s2_cp_follow2_shift
 #else
-#include "../ant4/hook/s2/s2_cp_follow.h"
+#include "../fw/ant4/hook/s2/s2_cp_follow.h"
 enum { FAST = 0, NEARER = 0 };
 static struct s2_cp_follow t;
 #define FOLLOW_BANK(...) s2_cp_follow_bank(&t, __VA_ARGS__)

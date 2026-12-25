@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Two sums of the radio's four antennas (hook/ap_pair.h, IQP_FMT_PAIR55) made one signal, carrier by carrier.
+/* Two sums of the radio's four antennas (fw/hook/ap_pair.h, IQP_FMT_PAIR55) made one signal, carrier by carrier.
  *
  * After the FFT the two sums' carriers have a 2 x 2 covariance, taken over a few symbols and neighbours; it needs no
  * known symbols and does not mind the tracker's turns and moves, which both sums get alike. Its strongest direction

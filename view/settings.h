@@ -8,7 +8,7 @@
 
 #define OFDM_SETTINGS_FILE "open_ofdm.conf"
 /* "DSP 4 antennas", our firmware: the LO 92 kHz below the channel, earlynerd's default of e4f47d2. Our L1C
- * (ant4/hook/l1c_ofdm.c) then keeps the RXDFE NCO (d[29]) at 0 for offsets within +-150 kHz, so the hardware DC
+ * (fw/ant4/hook/l1c_ofdm.c) then keeps the RXDFE NCO (d[29]) at 0 for offsets within +-150 kHz, so the hardware DC
  * correction still removes the RFIC's LO leakage at 0 Hz, and the AP's DSP NCO takes the 92 kHz back (s2_auto_fe.h
  * dsp_nco_base_hz). The receiver's DC and the correction's notch land 3.5 carriers below the middle (carrier -4.5 as
  * test/lo_offset_test.c counts, -1 + lo/26.37), in the hole; the pilot-phase vote leaves comb place K = -4 and the
@@ -21,11 +21,11 @@
 #define OFDM_IQ_GAIN_AUTO (-1000)
 #define OFDM_ENGINE_MENU_IQ "IQ recorder"   /* the menu's third engine: E3T's radio stream, recorded raw, no picture */
 enum { OFDM_ENGINE_E3T, OFDM_ENGINE_DSP /* 2 antennas */, OFDM_ENGINE_DSP4 /* 4 antennas */,
-       OFDM_ENGINE_DSP4U /* 4 antennas, earlynerd's firmware of 67d9f44 unchanged (ant4u/) */ };
+       OFDM_ENGINE_DSP4U /* 4 antennas, earlynerd's firmware of 67d9f44 unchanged (fw/ant4u/) */ };
 
 typedef struct {
     int engine;     /* OFDM_ENGINE_*: where the signal is demodulated; read once, at the start */
-    int bits16;     /* 1 = the menu's "DSP 16-bit (test)": engine DSP 4 antennas with the firmware of ant4w/ (Goggles 3) */
+    int bits16;     /* 1 = the menu's "DSP 16-bit (test)": engine DSP 4 antennas with the firmware of fw/ant4w/ (Goggles 3) */
     int osd;        /* 1 = show Betaflight MSP DisplayPort OSD */
     int hud_side;   /* G3H_SIDE_*: 0=Off, 1=Left, 2=Right, 3=Center */
     int hud_vpos;   /* G3H_VPOS_*: 0=Bottom, 1=Middle, 2=Top */
@@ -64,7 +64,7 @@ typedef struct {
     int pair;       /* 1 = two sums of the antennas, made one per carrier (ofdm_pair.h); with v4 only */
     int ant_fast;   /* 1 = with v4: the four antennas' weights anew every radio frame, not every 2nd */
     int look_short; /* 1 = with v4: 11 symbols looked ahead instead of 15, for less latency (ofdm_frontend_set_look) */
-    int follow;     /* 1 = DSP with 4 antennas: our firmware, whose weights follow (ant4/README.md); 0 = upstream's */
+    int follow;     /* 1 = DSP with 4 antennas: our firmware, whose weights follow (fw/ant4/README.md); 0 = upstream's */
     int follow_fast; /* with follow: the CP image whose forecast fits itself to the motion */
     int rx_log;     /* with follow or steady: the AP image that tells its state in the stream, for the log (rxlog.h) */
     int steady;     /* follows too: the symbols wait 0.47 ms on the radio chip for weights of their own time; 2: 0.31 ms */
@@ -107,7 +107,7 @@ int ofdm_engine_pick(int cli, int raw_bw, const ofdm_settings_t *s);
  * when nothing follows, which is upstream's pair. Steadier picture in motion follows by itself and has a CP image of its own,
  * so Faster weights that follow do nothing with it. */
 int ofdm_dsp4_images(const ofdm_settings_t *s, const char **ap, const char **cp);
-/* 1: the images of ant4w/ instead (16-bit samples of all 4 antennas). They exist for the menu's settings only: weights that
+/* 1: the images of fw/ant4w/ instead (16-bit samples of all 4 antennas). They exist for the menu's settings only: weights that
  * follow, faster; with others from dev.conf (steadier, corrected, extra log) it is 0 and the engine is the usual one. */
 int ofdm_dsp4_bits16(const ofdm_settings_t *s);
 /* 1: ofdm_dsp4_images gives the images with the slicer's doubts, which want dsp_rpc4d.bin */

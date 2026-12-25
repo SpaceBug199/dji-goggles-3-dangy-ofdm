@@ -5,7 +5,7 @@
 [![Discord](https://img.shields.io/badge/Discord-join%20us-5865F2?logo=discord&logoColor=white)](https://discord.gg/6zQ3ApQqKN)
 ![Status](https://img.shields.io/badge/status-experimental-orange)
 
-<a href="media/demo.mp4"><img src="media/demo.jpg" alt="Demo video: a flight seen through the goggles" width="480"></a>
+<a href="docs/media/demo.mp4"><img src="docs/media/demo.jpg" alt="Demo video: a flight seen through the goggles" width="480"></a>
 
 *Click for the demo video. Music: ZERTAL, "pyro - slowed" (not covered by this repository's license).*
 
@@ -47,7 +47,7 @@ Read tinkerglass' [safety notes](https://github.com/tinkerglass-org/tinkerglass/
 
 **Easiest: from the tinkerglass mod catalog**
 
-<img src="media/readme/catalog.png" alt="The mod in the tinkerglass catalog" width="260" align="right">
+<img src="docs/media/readme/catalog.png" alt="The mod in the tinkerglass catalog" width="260" align="right">
 
 1. Open <https://dev.tinkerglass.org/app/> and connect the goggles by USB. Install tinkerglass (or update to the version it offers).
 2. **More → Developer mode** on, then tick **Show and install untrusted mods** (only for this page visit).
@@ -62,7 +62,7 @@ Step by step: [docs/INSTALL.md](docs/INSTALL.md)
 
 ## Settings
 
-<img src="media/readme/settings-simple.png" alt="The Simple settings page on the goggles" width="420">
+<img src="docs/media/readme/settings-simple.png" alt="The Simple settings page on the goggles" width="420">
 
 | Setting | Options | Start with |
 |---|---|---|

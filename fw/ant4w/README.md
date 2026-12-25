@@ -26,10 +26,10 @@ indoors: the picture held, with short bands of broken blocks for one picture now
 from the count. A turn is 62 symbols and 64 samples: the receiver locked 64 samples late, with good pilots and an EVM of about
 -7 dB. `s2_ring_moved` counts the turns by the clock, and the fine scan moves on to the newest symbols.
 
-| Image in `../assets/` | From |
+| Image in `../../assets/` | From |
 |---|---|
 | `ap_ofdm4w.bin`, `ap_ofdm4wd.bin` (*Hide (cells)*), `cp_ofdm4w.bin` | `python3 hook/build_ap_ofdm.py --toolchain ndk` (NDK 28.2.13676358) |
-| `dsp_rpc4w.bin`, `dsp_rpc4wd.bin` (*Hide (cells)*) | `python3 dsp/build_dsp.py -o ../assets/dsp_rpc4w.bin --boot-out <file>`, the second with `--doubt`; the boot image is `dsp_boot.bin` |
+| `dsp_rpc4w.bin`, `dsp_rpc4wd.bin` (*Hide (cells)*) | `python3 dsp/build_dsp.py -o ../../assets/dsp_rpc4w.bin --boot-out <file>`, the second with `--doubt`; the boot image is `dsp_boot.bin` |
 | `l1c_ofdm4w.bin` | the package builds it from `hook/l1c_ofdm.c` |
 
 There are no images for the other weights of `dev.conf` (steadier, corrected after combining, extra log): with those the

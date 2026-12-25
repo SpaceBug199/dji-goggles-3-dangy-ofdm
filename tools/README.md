@@ -118,7 +118,7 @@ Fonts with a filled background ("no transparency") are converted, but the goggle
 python3 tools/check_bins.py          # needs the Android NDK (ANDROID_NDK_HOME)
 ```
 
-Builds every `.bin` that `mod.json` ships from `assets/` again, with the builders in `dsp/`, `ant4/`, `ant4u/` and `hook/`, and compares it with the shipped file byte for byte. It writes nothing into the repository. Exit 0 when all were rebuilt; else it lists the ones that were not.
+Builds every `.bin` that `mod.json` ships from `assets/` again, with the builders in `fw/dsp/`, `fw/ant4/`, `fw/ant4u/` and `fw/hook/`, and compares it with the shipped file byte for byte. It writes nothing into the repository. Exit 0 when all were rebuilt; else it lists the ones that were not.
 
 ## Tests
 

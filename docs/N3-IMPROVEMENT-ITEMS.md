@@ -18,15 +18,15 @@ The N3 FE27 DSP front end is the default, but only after the N3 DSP self-test an
 Public references sharpen that distinction:
 
 - [OpenN3Display](https://github.com/nitinbngowda/OpenN3Display) has an N3 Sparrow2 analog receiver, including AP/CP hooks and radio-side processing. Its README describes 10 MHz/15.36 MS/s analog reception with demodulation on the radio's 624 MHz CP (ARM Cortex-M7), not on the CEVA DSP. It is not an HDZero/OFDM implementation, and targets firmware `01.00.0900`; use its source and measurements as platform research, not as a binary or firmware recipe for this project.
-- [E420Z's CEVA-X toolkit](https://github.com/E420Z/Dji-N3-ceva-x-dsp-sdk-asm-dsm) documents the DSP ISA, vectors, DMA, assembly and simulation, but explicitly does not provide a code-loading path. [OpenDJI's DSP notes](https://github.com/LAP87/OpenDJI/blob/main/findings/dsp/README.md) make the same limitation clear for their reference setup. This worktree has a separate N3 L1C boot/RPC path (`hook/n3_dsp_boot.h`, `hook/s2/s2_dsp_rpc.h`) and FE27 operation; verify that path on the intended firmware rather than assuming the toolkit supplies it.
+- [E420Z's CEVA-X toolkit](https://github.com/E420Z/Dji-N3-ceva-x-dsp-sdk-asm-dsm) documents the DSP ISA, vectors, DMA, assembly and simulation, but explicitly does not provide a code-loading path. [OpenDJI's DSP notes](https://github.com/LAP87/OpenDJI/blob/main/findings/dsp/README.md) make the same limitation clear for their reference setup. This worktree has a separate N3 L1C boot/RPC path (`fw/hook/n3_dsp_boot.h`, `fw/hook/s2/s2_dsp_rpc.h`) and FE27 operation; verify that path on the intended firmware rather than assuming the toolkit supplies it.
 - A separate loader example exists in [TamairNV/analog-n3](https://github.com/TamairNV/analog-n3/tree/n3-port): [`stage0_loader.s`](https://github.com/TamairNV/analog-n3/blob/n3-port/sdr/dsp/stage0_loader.s), [`stage1_hello.s`](https://github.com/TamairNV/analog-n3/blob/n3-port/sdr/dsp/stage1_hello.s), [`build_dsp.py`](https://github.com/TamairNV/analog-n3/blob/n3-port/sdr/dsp/build_dsp.py), and [`s2_dsp_offload.h`](https://github.com/TamairNV/analog-n3/blob/n3-port/sdr/s2_dsp_offload.h). These show a staged CEVA program-DMA loader, a live hello/vector/DMA proof, and its control interface. They are useful for understanding boot and DMA, not as an OFDM kernel or a drop-in for this worktree; the project documents N3 `01.00.0900` and G3 `01.00.1400`, and the code is GPL-3.0-or-later.
 - The G3 `s2` demodulator and DWC3 path in this repository remain the closest OFDM algorithm and compact-transport references. Port algorithms and packet boundaries selectively; do not assume G3 radio startup, DMA addresses, or firmware integration are portable.
 
 ### How the analog-n3 DSP work helps this project
 
-1. **Separate boot problems from kernel problems.** The Stage-1 hello example has observable ready/heartbeat state and exercises vector instructions plus DMA transfers. It is a useful model for a small bring-up test before debugging a large OFDM kernel. This worktree already has an N3 L1C trampoline in `hook/n3_dsp_boot.h` and a DSP test/RPC path; compare the source and expected handshake rather than adding a second loader blindly.
+1. **Separate boot problems from kernel problems.** The Stage-1 hello example has observable ready/heartbeat state and exercises vector instructions plus DMA transfers. It is a useful model for a small bring-up test before debugging a large OFDM kernel. This worktree already has an N3 L1C trampoline in `fw/hook/n3_dsp_boot.h` and a DSP test/RPC path; compare the source and expected handshake rather than adding a second loader blindly.
 2. **Reuse implementation patterns, not the analog algorithm.** `build_dsp.py` shows generating a size-matched Stage-0 loader and a vectorized FM/MRC kernel; `s2_dsp_offload.h` documents its AP/DSP control block and buffer contract. The vector/DMA scheduling and explicit status reporting can inform future kernels, but its FM discriminator/CORDIC is not the G3 OFDM FFT, pilot tracking, equalization, or QAM slicing.
-3. **Keep the algorithm and hardware boundary separate.** Use this repository's G3 OFDM code (`hook/s2/` and `ant4/hook/ap_ofdm.c`) for demodulation behavior, and use the N3 references for CEVA boot, memory, DMA, and radio-core coordination. First prove a small operation on the target firmware, then port and measure one OFDM stage at a time.
+3. **Keep the algorithm and hardware boundary separate.** Use this repository's G3 OFDM code (`fw/hook/s2/` and `fw/ant4/hook/ap_ofdm.c`) for demodulation behavior, and use the N3 references for CEVA boot, memory, DMA, and radio-core coordination. First prove a small operation on the target firmware, then port and measure one OFDM stage at a time.
 4. **Do not treat the example as a ready-made N3 build.** TamairNV documents N3 firmware `01.00.0900` and G3 `01.00.1400`; this does not prove compatibility with another target firmware. Its source is GPL-3.0-or-later, and the analog receiver/kernel is not a drop-in. Use the RAM-only path and validate the memory layout and behavior for the supported firmware.
 
 ## Signal quality and frame loss: what the recorded runs show
@@ -72,20 +72,20 @@ DJI screen recording is a separate media-service path that records the displayed
 
 ### 1. Reduce FE27 DSP-to-CPU traffic and remove CPU-side sample packing
 
-**Potential: high. Effort: medium/high.** `hook/fe27_run.h::fe27_block()` consumes each 5,760-byte DSP output block (1,350 complex samples represented as 16-bit I/Q), skips the spare lanes, saturates, and packs every pair into IQ44 or IQ66. A block is produced every 50 microseconds: the intermediate payload is about **115 MB/s**; the reserved slot is 5,888 bytes, or about **118 MB/s** if the full slot is copied. The USB payload is **27 MB/s for IQ44** or **40.5 MB/s for IQ66**. This per-sample CPU work is exactly the kind of handoff cost that can erase an offload's benefit.
+**Potential: high. Effort: medium/high.** `fw/hook/fe27_run.h::fe27_block()` consumes each 5,760-byte DSP output block (1,350 complex samples represented as 16-bit I/Q), skips the spare lanes, saturates, and packs every pair into IQ44 or IQ66. A block is produced every 50 microseconds: the intermediate payload is about **115 MB/s**; the reserved slot is 5,888 bytes, or about **118 MB/s** if the full slot is copied. The USB payload is **27 MB/s for IQ44** or **40.5 MB/s for IQ66**. This per-sample CPU work is exactly the kind of handoff cost that can erase an offload's benefit.
 
 - First investigate having the DSP emit the final packed format into its output slot before the existing SHARERAM copy. That reduces copied bytes and removes the CPU's per-sample gather/pack loop.
 - Then investigate whether the USB controller can transmit from a SHARERAM slot directly. Treat this as a separate, conditional optimization: DMA addressability, cache ownership, packet header placement, and slot lifetime must all be proven before attempting zero-copy.
 - Keep the output compact and contiguous; do not return expanded samples or extra per-sample metadata to the CPU.
 - Compare `dsp-live`'s total cycles/output sample and its `cache of the copies` plus `read, pack and DC` buckets before and after. The reported 23.1 CPU cycles/output-sample budget is the aggregate hook-side budget, not a goal for any one stage.
-- **References:** [FE27 handoff](../hook/fe27_run.h), [G3 symbol demod](../hook/s2/s2_ofdm_demod.h), [G3 DWC3 transport](../hook/s2/s2_dwc3.h), [CEVA-X toolkit](https://github.com/E420Z/Dji-N3-ceva-x-dsp-sdk-asm-dsm).
+- **References:** [FE27 handoff](../fw/hook/fe27_run.h), [G3 symbol demod](../fw/hook/s2/s2_ofdm_demod.h), [G3 DWC3 transport](../fw/hook/s2/s2_dwc3.h), [CEVA-X toolkit](https://github.com/E420Z/Dji-N3-ceva-x-dsp-sdk-asm-dsm).
 
 ### 2. Replace per-frame whole-cache maintenance with range invalidation
 
 **Code change implemented; N3 runtime validation remains.** The FE27 branch now invalidates only the DMA-owned input ring span needed for the frame, splitting at ring wrap, before starting the DSP. `pk_dcache_invalidate()` includes the required DSB/ISB. The ring is not written by this core, so invalidating without a clean does not discard CPU-owned data. The DSP's SHARERAM output slots retain their separate targeted invalidation in `fe27_block()`.
 
 - On the N3, confirm fresh samples across ring wrap and compare the cache/CPU timing counters; the build alone does not quantify the runtime saving.
-- **References:** [FE27 cache and SHARERAM handling](../hook/fe27_run.h), [CEVA-X DMA and memory notes](https://github.com/E420Z/Dji-N3-ceva-x-dsp-sdk-asm-dsm), [OpenDJI DSP memory/DMA findings](https://github.com/LAP87/OpenDJI/tree/main/findings/dsp).
+- **References:** [FE27 cache and SHARERAM handling](../fw/hook/fe27_run.h), [CEVA-X DMA and memory notes](https://github.com/E420Z/Dji-N3-ceva-x-dsp-sdk-asm-dsm), [OpenDJI DSP memory/DMA findings](https://github.com/LAP87/OpenDJI/tree/main/findings/dsp).
 
 ### 3. Stop rescanning raw antenna samples on the CPU
 
@@ -95,7 +95,7 @@ DJI screen recording is a separate media-service path that records the displayed
 - Return only a small statistics block or the next compact weight vector, not raw samples. Reuse the existing weight vector area and update cadence where possible.
 - Preserve the host implementation as a reference and compare weights, EVM, clipping, level, lock, and decoded-frame quality over recordings/replay before enabling the DSP result.
 - This is a more direct data-flow improvement than moving MRC math while still making the CPU fetch the samples used by that math.
-- **References:** [FE27 raw-ring scan and weights](../hook/fe27_run.h), [G3 four-antenna tracking/MRC](../ant4/hook/ap_ofdm.c), [OpenN3Display N3 AP/CP hooks](https://github.com/nitinbngowda/OpenN3Display/tree/main/device/analog-sdr). OpenN3Display is analog-receiver prior art for N3 radio integration, not an OFDM MRC implementation.
+- **References:** [FE27 raw-ring scan and weights](../fw/hook/fe27_run.h), [G3 four-antenna tracking/MRC](../fw/ant4/hook/ap_ofdm.c), [OpenN3Display N3 AP/CP hooks](https://github.com/nitinbngowda/OpenN3Display/tree/main/device/analog-sdr). OpenN3Display is analog-receiver prior art for N3 radio integration, not an OFDM MRC implementation.
 
 ### 4. If host OFDM equalization dominates, offload a fused receiver stage
 
@@ -105,7 +105,7 @@ DJI screen recording is a separate media-service path that records the displayed
 - The useful DSP boundary is a fused stage that consumes samples already on the DSP and returns compact cells/soft decisions (plus OSD/status), not an FFT or other large intermediate that the CPU must copy back and forth.
 - Use the G3 implementation as the algorithm reference for pilot/channel tracking, MRC/rotation/slicing and compact symbol output. Reuse the N3 branch's boot/RPC and FE27 machinery for the hardware boundary; confirm firmware-specific startup, memory ownership and timing independently. The public N3 analog projects help with the Sparrow2/AP/CP side, but do not provide this digital demodulator.
 - Prove bit/packet equivalence on host replay and then check lock, EVM, loss, and timing on N3. Keep the current host path as fallback until radio timing and buffer ownership are stable.
-- **References:** [G3 two-antenna demod](../hook/s2/s2_ofdm_demod.h), [G3 four-antenna path](../ant4/hook/ap_ofdm.c), [G3 symbol/USB protocol](../hook/s2/s2_usb_proto.h), [N3 DSP boot/RPC](../hook/n3_dsp_boot.h), [CEVA-X toolkit and its loader limitation](https://github.com/E420Z/Dji-N3-ceva-x-dsp-sdk-asm-dsm).
+- **References:** [G3 two-antenna demod](../fw/hook/s2/s2_ofdm_demod.h), [G3 four-antenna path](../fw/ant4/hook/ap_ofdm.c), [G3 symbol/USB protocol](../fw/hook/s2/s2_usb_proto.h), [N3 DSP boot/RPC](../fw/hook/n3_dsp_boot.h), [CEVA-X toolkit and its loader limitation](https://github.com/E420Z/Dji-N3-ceva-x-dsp-sdk-asm-dsm).
 
 ### 5. Optimize cell-to-NV12 decode only if picture-worker CPU is high
 

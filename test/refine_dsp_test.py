@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The DSP commands that "Correct after combining" adds (ant4/hook/ap_ofdm.c, S2_AP_REFINE), run in the CEVA simulator with
+"""The DSP commands that "Correct after combining" adds (fw/ant4/hook/ap_ofdm.c, S2_AP_REFINE), run in the CEVA simulator with
 strict timing on the unchanged DSP image: spread 60 factors over 1024 bins, put them on a symbol, gather scattered pilots.
 python3 test/refine_dsp_test.py"""
 import random, sys
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ant4" / "dsp"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "fw" / "ant4" / "dsp"))
 import build_dsp as bd
 import ceva_sim
 

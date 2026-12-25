@@ -15,7 +15,7 @@
 #ifndef IQP_NO_STDINT
 #include <stdint.h>
 #endif
-#include "../view/iq_pack.h"
+#include "../../view/iq_pack.h"
 
 #define AP_MRC4_LINES 16u     /* cache lines of 4 records a block: every record of a line costs one miss together */
 #define AP_MRC4_RECS  (AP_MRC4_LINES * 4u)

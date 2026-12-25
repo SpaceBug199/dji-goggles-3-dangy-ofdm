@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Goggles N3: each antenna's HUD bars from its signal-to-noise ratio, which the radio measures while it receives
- * (ant4/hook/s2/s2_snr.h). Nothing to calibrate or store. */
+ * (fw/ant4/hook/s2/s2_snr.h). Nothing to calibrate or store. */
 #ifndef N3_SNR_H
 #define N3_SNR_H
 

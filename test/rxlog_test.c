@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* The extra reception log: what the AP puts into the packets' spare word (ant4/hook/s2/s2_rxlog.h, its own code) is read
+/* The extra reception log: what the AP puts into the packets' spare word (fw/ant4/hook/s2/s2_rxlog.h, its own code) is read
  * again (view/rxlog.h), a burst is told with the steps that came with it, and an image without it changes nothing.
  * cc -std=gnu11 -Wall -Wextra -fsanitize=address,undefined -o t test/rxlog_test.c -lm && ./t */
 #include <stdio.h>
 #include <string.h>
 #define S2_RXLOG 1
 #define cm7_dsb() ((void)0)
-#include "../ant4/hook/s2/s2_ofdm_demod.h"
+#include "../fw/ant4/hook/s2/s2_ofdm_demod.h"
 struct s2_agc_ch { int32_t gain_db; uint32_t lna_switches; };           /* of s2_auto_fe.h, which needs the chip */
 struct s2_auto_fe {
     struct s2_agc_ch agc_a0, agc_a1, agc_a2, agc_a3;

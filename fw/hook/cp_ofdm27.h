@@ -6,7 +6,7 @@
 #ifndef IQP_NO_STDINT
 #include <stdint.h>
 #endif
-#include "../view/iq_pack.h"
+#include "../../view/iq_pack.h"
 
 #if defined(__clang__)
 #define CP_OFDM27_OPT_SIZE __attribute__((minsize))

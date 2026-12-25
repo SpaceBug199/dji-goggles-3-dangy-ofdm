@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* The DSP front end in the stream (N3): OP 27 of assets/dsp_rpc_fe.bin, tables as dsp/fe27_kernels.py LIVE (which
- * dsp/build_dsp.py checks against this file). DMEM addresses as the DSP sees them; the ARM core adds
+/* The DSP front end in the stream (N3): OP 27 of assets/dsp_rpc_fe.bin, tables as fw/dsp/fe27_kernels.py LIVE (which
+ * fw/dsp/build_dsp.py checks against this file). DMEM addresses as the DSP sees them; the ARM core adds
  * DSP_DMEM_GLOBAL. Per block of 1536 ring records (30.72 MS/s, 4 antennas, int8) the DSP writes 90 groups of 16
  * words at 27 MS/s, each I and Q saturated to 6 bits: I6 | Q6 << 6 (bits 0..11; a copy of Q6 at 21:16) (lane 15 of each a spare) and the block's 32 int32 sums (16 re lanes, 16 im)
  * into slot k % FE27_SLOTS, copies the slot to FE27_EXT (SHARERAM: this core reads DMEM at about 100 cycles a word)

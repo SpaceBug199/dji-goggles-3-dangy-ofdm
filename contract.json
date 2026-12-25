@@ -17,7 +17,7 @@
     "max_freq": 5969
   },
   "radio": {
-    "$comment": "The radio's receive hook and the boot loader tables view/load.c writes before it starts (view/load.c, hook/hook.c). Addresses are the boot loader's view of the radio's memory. Every band entry is checked against its stock word before writing; a stock word of 0 means not known on that platform: it is logged, not checked. zv300's were read from a freshly loaded radio on 2026-12-18 (01.00.0900). Symbols are the application firmware's Thumb-2 functions (bit 0 set); 0x6110bcc9/ca..d1 are the boot loader's jump table by partition (mb address 0x06 = start the firmware). zv902 = Goggles 3 fw 01.00.1600; zv300 = Goggles N3 fw 01.00.0900 (values from analog-n3). band_ours[2] (this mod): 5470000, the band's base on whole MHz, as OpenOFDM's channels are (analog: 5470500).",
+    "$comment": "The radio's receive hook and the boot loader tables view/load.c writes before it starts (view/load.c, fw/hook/hook.c). Addresses are the boot loader's view of the radio's memory. Every band entry is checked against its stock word before writing; a stock word of 0 means not known on that platform: it is logged, not checked. zv300's were read from a freshly loaded radio on 2026-12-18 (01.00.0900). Symbols are the application firmware's Thumb-2 functions (bit 0 set); 0x6110bcc9/ca..d1 are the boot loader's jump table by partition (mb address 0x06 = start the firmware). zv902 = Goggles 3 fw 01.00.1600; zv300 = Goggles N3 fw 01.00.0900 (values from analog-n3). band_ours[2] (this mod): 5470000, the band's base on whole MHz, as OpenOFDM's channels are (analog: 5470500).",
     "hook_at": 331776,
     "hook_max": 24576,
     "hook_min": 1024,
@@ -117,7 +117,7 @@
     "iq_dump_fallback": 1342308352
   },
   "symbols": {
-    "$comment": "The radio application firmware's Thumb-2 functions (bit 0 set), per platform, used by hook/hook.c. zv300 values from analog-n3 (N3 fw 01.00.0900); dev_control and pkt_init (small pieces: a USB packet sent without a copy) read in both firmwares' own code, 2026-12-19).",
+    "$comment": "The radio application firmware's Thumb-2 functions (bit 0 set), per platform, used by fw/hook/hook.c. zv300 values from analog-n3 (N3 fw 01.00.0900); dev_control and pkt_init (small pieces: a USB packet sent without a copy) read in both firmwares' own code, 2026-12-19).",
     "omc_init": {
       "zv902": 42533,
       "zv300": 165761
@@ -306,7 +306,7 @@
     }
   },
   "ring": {
-    "$comment": "The receive ring and frame buffer in SHARERAM: base, ms = ring length in 122880-byte subframes (6 at 0x732f0000, measured quiet at 20 MHz on the Goggles 3; on the N3 the stock radio wrote 0x73200000..0x73277fff only, at 10 and 20 MHz, with and without the seize flag, 2026-12-19). mpu_rasr: MPU region 13 (2 MiB at 0x73200000), 0x732c0000..0x733bffff cached (subregion mask 0x87). This mod's ring starts at 0x732f8000 (hook/hook.c PK_RING_BASE), its frame buffer at 0x733ac000, on both.",
+    "$comment": "The receive ring and frame buffer in SHARERAM: base, ms = ring length in 122880-byte subframes (6 at 0x732f0000, measured quiet at 20 MHz on the Goggles 3; on the N3 the stock radio wrote 0x73200000..0x73277fff only, at 10 and 20 MHz, with and without the seize flag, 2026-12-19). mpu_rasr: MPU region 13 (2 MiB at 0x73200000), 0x732c0000..0x733bffff cached (subregion mask 0x87). This mod's ring starts at 0x732f8000 (fw/hook/hook.c PK_RING_BASE), its frame buffer at 0x733ac000, on both.",
     "base": {
       "zv902": 1932492800,
       "zv300": 1932492800
@@ -325,7 +325,7 @@
     }
   },
   "cp": {
-    "$comment": "Where the combining hook of the radio's second core goes, per platform (hook/cp_offload.h, hook/cp_hook.c, view/load.c). layout 1 = zv902 Goggles 3: four antennas of 8 bits (hook/cp_mrc4.h), one-word idle patch. layout 2 = zv300 Goggles N3: the same, but the idle loop is 2-byte aligned, so its patch takes two words (addresses from OpenN3Display). Unknown or unused values are 0.",
+    "$comment": "Where the combining hook of the radio's second core goes, per platform (fw/hook/cp_offload.h, fw/hook/cp_hook.c, view/load.c). layout 1 = zv902 Goggles 3: four antennas of 8 bits (fw/hook/cp_mrc4.h), one-word idle patch. layout 2 = zv300 Goggles N3: the same, but the idle loop is 2-byte aligned, so its patch takes two words (addresses from OpenN3Display). Unknown or unused values are 0.",
     "layout": {
       "zv902": 1,
       "zv300": 2
@@ -685,7 +685,7 @@
     }
   },
   "caps": {
-    "$comment": "Hardware features the port has for a platform: 1 = yes, 0 = not yet (compiled out or ignored). zv902 (Goggles 3 fw 01.00.1600) has all of them; zv300 (Goggles N3 fw 01.00.0900): cp = the second core combines the antennas, gfsk = 2.4 GHz agent pins not verified yet, headband = two more antennas in the headband behind switches (the N3 has none: its pins are left alone and the HUD does not draw them). wide (this mod): the 27 MS/s wideband receive path (hook/hook.c: analog LPF, channel FIR bypass, resampler, +500 kHz NCO, in L1C's code); its addresses are only known for zv902, so zv300 receives narrowband (540p60, 20 MHz) only. s2 (this mod): the on-chip Phase C engines (--engine s2, --l1c-lite: hook/ap_ofdm.c, cp_ofdm.c, l1c_ofdm.c, view/load.c start_s2*), whose addresses are zv902's only. camview (this mod): DJI's camera view by a double tap while the viewer runs (see_through.c, view/camera_view.h); its hooks and the panel hand-over are the Goggles 3's (100 Hz OLED with timings of ours), not tried on zv300, where a tap goes on to DJI as without the mod. rec_key (this mod): the goggles have no Record button, so the viewer claims OK and it starts and stops the goggles' recorder (view/view.c key_thread, view/screen.c lease); the Goggles 3 keeps OK for DJI's UI and records by its Record button or a radio switch. cp (this mod): its second-core hook is the Goggles 3's 27 MS/s resampler (hook/cp_hook.c), not loaded on zv300.",
+    "$comment": "Hardware features the port has for a platform: 1 = yes, 0 = not yet (compiled out or ignored). zv902 (Goggles 3 fw 01.00.1600) has all of them; zv300 (Goggles N3 fw 01.00.0900): cp = the second core combines the antennas, gfsk = 2.4 GHz agent pins not verified yet, headband = two more antennas in the headband behind switches (the N3 has none: its pins are left alone and the HUD does not draw them). wide (this mod): the 27 MS/s wideband receive path (fw/hook/hook.c: analog LPF, channel FIR bypass, resampler, +500 kHz NCO, in L1C's code); its addresses are only known for zv902, so zv300 receives narrowband (540p60, 20 MHz) only. s2 (this mod): the on-chip Phase C engines (--engine s2, --l1c-lite: fw/hook/ap_ofdm.c, cp_ofdm.c, l1c_ofdm.c, view/load.c start_s2*), whose addresses are zv902's only. camview (this mod): DJI's camera view by a double tap while the viewer runs (see_through.c, view/camera_view.h); its hooks and the panel hand-over are the Goggles 3's (100 Hz OLED with timings of ours), not tried on zv300, where a tap goes on to DJI as without the mod. rec_key (this mod): the goggles have no Record button, so the viewer claims OK and it starts and stops the goggles' recorder (view/view.c key_thread, view/screen.c lease); the Goggles 3 keeps OK for DJI's UI and records by its Record button or a radio switch. cp (this mod): its second-core hook is the Goggles 3's 27 MS/s resampler (fw/hook/cp_hook.c), not loaded on zv300.",
     "cp": {
       "zv902": 1,
       "zv300": 1

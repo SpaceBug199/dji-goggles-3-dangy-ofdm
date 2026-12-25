@@ -8,8 +8,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "../ant4u/hook/s2/s2_hw.h"
-#include "../ant4u/hook/l1c/rfic_n3.h"
+#include "../fw/ant4u/hook/s2/s2_hw.h"
+#include "../fw/ant4u/hook/l1c/rfic_n3.h"
 
 /* Replace the Cortex-M7 header and the register macros before the driver sees them. */
 #define S2_CM7_H
@@ -58,14 +58,14 @@ static uint32_t *mock32(uint32_t addr)
 #define S2_REG32(a) (*mock32((uint32_t)(a)))
 #define S2_REG8(a)  ((uint8_t)0x31u) /* RC done, code 17 */
 
-#include "../ant4u/hook/s2/s2_l1c_amt.h"
-#include "../ant4u/hook/l1c/rxdfe.h"
-#include "../ant4u/hook/l1c/rfic.c"
+#include "../fw/ant4u/hook/s2/s2_l1c_amt.h"
+#include "../fw/ant4u/hook/l1c/rxdfe.h"
+#include "../fw/ant4u/hook/l1c/rfic.c"
 
 /* The receive lanes' driver, for the pin commands of its start; its DC functions are replaced below */
 #define s2_amt_lite_rxdfe_set_dcoc_bypass real_set_dcoc_bypass
 #define s2_amt_lite_rxdfe_measure_dc      real_measure_dc
-#include "../ant4u/hook/l1c/rxdfe.c"
+#include "../fw/ant4u/hook/l1c/rxdfe.c"
 #undef s2_amt_lite_rxdfe_set_dcoc_bypass
 #undef s2_amt_lite_rxdfe_measure_dc
 

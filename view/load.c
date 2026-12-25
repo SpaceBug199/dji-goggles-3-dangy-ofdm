@@ -18,7 +18,7 @@
 #include "radio.h"
 #include "tg_contract.h"
 #include "../gen/tg_open_ofdm_contract.h"
-#include "../hook/cp_offload.h"
+#include "../fw/hook/cp_offload.h"
 #include "s2_gate.h"
 #include "session_log.h"
 
@@ -551,7 +551,7 @@ static uint32_t fnv1a_32(const uint8_t *buf, size_t n) {
     return h;
 }
 
-/* earlynerd's 71618ce: the "S2BUILD:" stamp the 4-antenna images carry (ant4/hook/s2/s2_build_info.h), for the log */
+/* earlynerd's 71618ce: the "S2BUILD:" stamp the 4-antenna images carry (fw/ant4/hook/s2/s2_build_info.h), for the log */
 static void extract_build_tag(const uint8_t *buf, size_t n, char *out, size_t out_sz) {
     static const char k_pfx[8] = "S2BUILD:";
     snprintf(out, out_sz, "untagged");

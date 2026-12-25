@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /*
  * dsp_offload.h — Clean-room Sparrow2 CEVA-XC Radio DSP ABI, boot/reset registers,
- * and persistent DMEM mailbox RPC interface shared by hook/hook.c (AP Cortex-M7)
+ * and persistent DMEM mailbox RPC interface shared by fw/hook/hook.c (AP Cortex-M7)
  * and view/radio.c (host).
  *
  * Staging layout (inside the verified quiet SHARERAM window 0x732f0000..0x733bffff
@@ -31,7 +31,7 @@
 #define DSP_STAGE_MAX           0x00050000u  /* 320 KiB staging cap (ends 0x733a0000) */
 #define DSP_STAGE_CHUNK         1024u        /* Max bytes per CMD_DSP_STAGE USB transfer */
 
-/* Persistent RPC mailbox in DSP DMEM (matches dsp/build_dsp.py) */
+/* Persistent RPC mailbox in DSP DMEM (matches fw/dsp/build_dsp.py) */
 #define DSP_MBOX_DMEM           0x00000100u
 #define DSP_MBOX_GLOBAL         (DSP_DMEM_GLOBAL + DSP_MBOX_DMEM)
 #define DSP_RPC_MAGIC           0x53325250u  /* "S2RP" */
@@ -56,7 +56,7 @@
 #define DSP_PMU_CLK_SEL         (DSP_PMU_BASE + 0x0fcu)
 #define DSP_PMU_CLK_DIV         (DSP_PMU_BASE + 0x114u)
 
-/* USB hook commands (extend hook/hook.c protocol) */
+/* USB hook commands (extend fw/hook/hook.c protocol) */
 #define CMD_DSP_STAGE           20u  /* a0=dst_addr, a1=len (<=1024), payload follows odji_req */
 #define CMD_DSP_CTL             21u  /* a0=DSP_CTL_*, a1=op, a2=arg0, a3=arg1, opt {arg2,arg3,arg4} */
 
@@ -64,9 +64,9 @@
 #define DSP_CTL_BOOT            1u
 #define DSP_CTL_RPC             2u
 #define DSP_CTL_HALT            3u
-#define DSP_CTL_FE27            4u   /* N3: the DSP front end in the stream (hook/fe27_run.h): a1 0 off, 1 on, 2 ask */
+#define DSP_CTL_FE27            4u   /* N3: the DSP front end in the stream (fw/hook/fe27_run.h): a1 0 off, 1 on, 2 ask */
 
-/* Clean-room DSP RPC opcodes (1..25, matching dsp/build_dsp.py) */
+/* Clean-room DSP RPC opcodes (1..25, matching fw/dsp/build_dsp.py) */
 #define DSP_OP_FFT64            1u
 #define DSP_OP_FFT128           2u
 #define DSP_OP_FFT256           3u

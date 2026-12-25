@@ -4,8 +4,8 @@
 #endif
 #include "radio.h"
 #include "tg_contract.h"
-#include "../hook/dsp_offload.h"
-#include "../hook/fe27_live.h"
+#include "../fw/hook/dsp_offload.h"
+#include "../fw/hook/fe27_live.h"
 #include "../gen/tg_open_ofdm_contract.h"
 #include <dirent.h>
 #include <errno.h>
@@ -210,7 +210,7 @@ int radio_poke(uint32_t addr, uint32_t v) {
     return write_pairs(w, 1);
 }
 
-/* Goggles N3: the Goggles 3's wideband receive filter (hook/hook.c l1c_set_rx_wideband), found rather than at fixed
+/* Goggles N3: the Goggles 3's wideband receive filter (fw/hook/hook.c l1c_set_rx_wideband), found rather than at fixed
  * addresses, as the N3's L1C firmware is another build. Three places in L1C ITCM:
  *  - the bw=5 analog LPF multiplier: 0x0002127f (fc about +/-10.1 MHz) -> 0x00014000 (about +/-16.5 MHz), between the
  *    pointer to the RC calibration (0x2000xxxx) and 0x0001c2f0;
@@ -1045,7 +1045,7 @@ static int dsp_live_step(void) {
     }
     if (R.out_busy) return -1;
     unsigned len;
-    /* 2: the DSP is the stream's front end (hook/fe27_run.h): its counters instead of a NOOP */
+    /* 2: the DSP is the stream's front end (fw/hook/fe27_run.h): its counters instead of a NOOP */
     const int fe = __atomic_load_n(&g_dsp_live, __ATOMIC_ACQUIRE) == 2;
     /* with the front end, the hook's fe27_stats_t (its address from the last status) in place of the DMEM look */
     const int fs = fe && s == 3u && g_dl.fe_at != 0u;
@@ -1526,7 +1526,7 @@ int radio_dsp_load(const char *boot_path, const char *rpc_path, uint32_t *boot_c
     }
     int rc = -1;
 #if TG_TUNE_LAYOUT == 2
-    /* The N3: through the L1C trampoline (hook/n3_dsp_boot.h) only. (The Goggles 3's sequence from the radio's main core,
+    /* The N3: through the L1C trampoline (fw/hook/n3_dsp_boot.h) only. (The Goggles 3's sequence from the radio's main core,
      * never needed and a risk to the radio, is no longer in the hook) */
     const int tries = 1;
 #else

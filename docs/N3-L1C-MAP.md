@@ -7,10 +7,10 @@ Read 2026-12-22 from memory dumps of a running N3 (`view/radio.c`, `n3_dump_regi
 are not in this repository and must not be added or posted. This file holds addresses and register values in our words.
 When written, none of it had run with our L1C. Since 2026-12-22 our L1C runs on the N3 as a test (`test.txt s2_live=1`) and gives a picture; the open faults are in [N3-TODO.md](N3-TODO.md), items 14 to 21.
 
-## Same as the Goggles 3 driver (`ant4u/hook/l1c/`)
+## Same as the Goggles 3 driver (`fw/ant4u/hook/l1c/`)
 
 - ADC clock PLL (247 MHz) and the four ADC lanes' set-up.
-- RF synthesizer: the formula in `ant4u/hook/l1c_ofdm.c` reproduces DJI's words for 5746 and 5812 MHz exactly.
+- RF synthesizer: the formula in `fw/ant4u/hook/l1c_ofdm.c` reproduces DJI's words for 5746 and 5812 MHz exactly.
 - Register blocks: RF SPI, sequencer, RXDFE, dump DMA, RF GPIO, DSP control.
 - Receive gain table (44 steps of 2 dB), RX bias table, filter calibration method.
 - RF chip reset: GPIO pins 37 and 38, low 5, high 5.
@@ -25,11 +25,11 @@ When written, none of it had run with our L1C. Since 2026-12-22 our L1C runs on 
 ## Frequency-dependent front-end values
 
 DJI picks them by a channel number `nf = 2284 + (LO MHz - 5470)`. The N3's tables are the same in all 26 entries as the
-ones earlynerd added upstream for the Goggles 3 (commit `7d250a6`, `hook/l1c/rfic.c`, `k_band4_rf` and
+ones earlynerd added upstream for the Goggles 3 (commit `7d250a6`, `fw/hook/l1c/rfic.c`, `k_band4_rf` and
 `band4_b1_46`): bank 1 regs `0x40` and `0x46`, banks 4 and 7 reg `0x41`, banks 5 and 6 regs `0x41` and `0x47`, banks 9
-and 2 reg `0x45`. `ant4/` and the
-Goggles 3 build of `ant4u/` still write fixed values, those for 5917 MHz, at every frequency. The N3 build of `ant4u/`
-(`l1c_ofdm4n.bin`, `-DS2_BOARD_N3`) has the table in `hook/l1c/rfic_n3.h`, and the other differences listed above.
+and 2 reg `0x45`. `fw/ant4/` and the
+Goggles 3 build of `fw/ant4u/` still write fixed values, those for 5917 MHz, at every frequency. The N3 build of `fw/ant4u/`
+(`l1c_ofdm4n.bin`, `-DS2_BOARD_N3`) has the table in `fw/hook/l1c/rfic_n3.h`, and the other differences listed above.
 
 Checked against events in the N3's memory: 5633, 5746, 5812 and 5880 MHz.
 
@@ -55,7 +55,7 @@ RF chip's gain is 18 dB higher and the second factory trim of `amt.bin` counts (
 amplifier is worth about 24 to 30 dB. The survey below read `0x4b` and `0x02` on all three channels. As sequencer commands
 `0x2100` is "pin 16 low" and `0x2103` "pin 17 high", not "both high".
 
-The N3 build of `ant4u/` does this since 2026-12-23 (`test.txt lna = 0`: as before). Tried at one weak spot on one N3
+The N3 build of `fw/ant4u/` does this since 2026-12-23 (`test.txt lna = 0`: as before). Tried at one weak spot on one N3
 (5880 MHz): a picture with it, mostly none without. The Goggles 3
 driver also sends `0xd8` and `0x03` on four antennas; whether that is bypassed there too is not known.
 

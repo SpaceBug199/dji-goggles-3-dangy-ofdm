@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/* The 4-antenna combiner's weights per frame (hook/ap_mrc4.h).
+/* The 4-antenna combiner's weights per frame (fw/hook/ap_mrc4.h).
  * cc -O2 -o mrc4_test test/mrc4_test.c -lm && ./mrc4_test */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../hook/ap_mrc4.h"
+#include "../fw/hook/ap_mrc4.h"
 
 #define RING 92160u             /* records, 3 ms */
 #define ADV  24064u

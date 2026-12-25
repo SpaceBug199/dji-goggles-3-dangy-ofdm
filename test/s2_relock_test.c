@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* How long the 4-antenna radio program needs to have the signal again after a loss.
- * The real search (s2_auto_cp_acquire), front-end tick, shift detection and pilot stage of ant4/hook/s2 on a made-up
+ * The real search (s2_auto_cp_acquire), front-end tick, shift detection and pilot stage of fw/ant4/hook/s2 on a made-up
  * signal: OFDM with the pilots and band of a VTX, reflections, sampling clocks that differ, noise, 8-bit samples of four
  * antennas in a ring. The loop is that of ap_ofdm.c (chunk of 32 symbols, relock rules). Not in it: the AGC (the gain is
  * at its end on a weak signal), the combining (a symbol counts as good by its pilots, as in the radio) and USB.
- * cc -O3 -std=gnu11 -Iant4/hook/s2 [-DS2_AP_RELOCK=1] -o t test/s2_relock_test.c -lm
+ * cc -O3 -std=gnu11 -Ifw/ant4/hook/s2 [-DS2_AP_RELOCK=1] -o t test/s2_relock_test.c -lm
  * ./t dB antennas trials fading_Hz gap_s noise seed Hz_after noise_only place_lost hold
  * e.g. ./t 0.5 1 4 0.5 0.05 1.56 500 0 0 1: with S2_AP_RELOCK back within about 0.1 s, without not in 3 s. It prints and
  * does not judge. Some seconds a trial: run levels side by side. */

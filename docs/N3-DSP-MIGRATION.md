@@ -15,7 +15,7 @@ Written 2026-12-21. Companion to [N3-TODO.md](N3-TODO.md) (items 2, 4, 10, 11, 1
 ## 2. What the engine is, and what it needs from the radio
 
 - It replaces DJI's `ap.img`, `cp.img` and `dsp.img` in RAM with our `ap_ofdm`, `cp_ofdm`, `dsp_boot` and `dsp_rpc` (`dsp_rpc4` for four antennas). DJI's L1C stays and is driven over IPC channel 19 (AMT messages 0x01 and 0x12). Cells go to the host over the engine's own USB 3 device, 1209:5332 (`view/s2_radio.c`, `view/ofdm_rx_dsp.c`).
-- State in the tree: the merge `5f238d3` brought in upstream's `hook/s2/*`, `hook/ap_ofdm.c`, `hook/cp_ofdm.c`, `ant4/`, `dsp/`, the `ap_ofdm4*` and `cp_ofdm4*` images and `dsp_rpc4.bin`. The older-code blocker of N3-TODO item 13 is gone. `contract.json` still says `s2: 0` for zv300, so `view.c` picks E3T there.
+- State in the tree: the merge `5f238d3` brought in upstream's `fw/hook/s2/*`, `fw/hook/ap_ofdm.c`, `fw/hook/cp_ofdm.c`, `fw/ant4/`, `fw/dsp/`, the `ap_ofdm4*` and `cp_ofdm4*` images and `dsp_rpc4.bin`. The older-code blocker of N3-TODO item 13 is gone. `contract.json` still says `s2: 0` for zv300, so `view.c` picks E3T there.
 - **What it needs from the N3's L1C (01.00.0900).** Fixed addresses, taken from the Goggles 3's firmware. Counts of hex constants: `s2_l1c_amt.h` 106, `ap_ofdm.c` 136, `s2_hw.h` 63, `cp_ofdm.c` 45, `view/load.c` 37, `s2_dsp.h` 35, `s2_ipc.h` 18. The SoC ones (`s2_hw.h`, `s2_dsp.h`, `s2_ipc.h`: DWC3, mailbox, DSP power and clock) are probably the same, the chip being the same. The L1C ones (`s2_l1c_amt.h`, parts of `ap_ofdm.c` and `load.c`) are firmware-specific and must be found again.
 - **The sample rate.** The G3 S2 engine expects 27.000 MS/s at its demodulator input. The N3's combined L1C rate-word + NCO trial produced an off-channel stream refusal and a later tune mismatch; it did not isolate whether the rate patch alone is unsupported. The current N3 FE27 path converts 30.72 MS/s to 27 MS/s on the DSP, but that is not yet integrated with the standalone S2 engine.
 
@@ -27,7 +27,7 @@ Every phase is RAM only, answers one question, and has a gate: if the gate fails
 
 **P1. Survey, read-only.** Extend the dump code of `radio_n3_filter` (`view/radio.c`; `OPENOFDM/l1c_itcm_71000000.bin` is already on the SD card) to also save L1C DTCM from 0x71200000, the ITCM above 0x7104ffff, the IPC table at 0x61000000 and the shared-RAM header areas. No writes; each step is logged before it is tried (one ITCM read lost the hook once, 2026-12-20 15:18). *Gate:* the dumps are on the SD card.
 
-**P2. Address table.** A tool, `tools/n3_s2_survey.py`, finds each L1C-specific constant's counterpart in the N3 dump by structure, not by number: the literal-pool words around it, the IPC channel table rows, the role of the variable (gain override bit, per-antenna AMT gain base, link state, role index), as the filter search does with the 61440000 / 30720000 / 15360000 triple. Output `hook/s2/s2_l1c_addr_n3.h`: addresses and a hit count per entry (found once, ambiguous, not found). No DJI bytes go into the repository. *Gate:* every L1C-specific address found exactly once, or a named list of what is missing. Without a Goggles 3 L1C to compare with, the search relies on the code around each constant; say so in the result.
+**P2. Address table.** A tool, `tools/n3_s2_survey.py`, finds each L1C-specific constant's counterpart in the N3 dump by structure, not by number: the literal-pool words around it, the IPC channel table rows, the role of the variable (gain override bit, per-antenna AMT gain base, link state, role index), as the filter search does with the 61440000 / 30720000 / 15360000 triple. Output `fw/hook/s2/s2_l1c_addr_n3.h`: addresses and a hit count per entry (found once, ambiguous, not found). No DJI bytes go into the repository. *Gate:* every L1C-specific address found exactly once, or a named list of what is missing. Without a Goggles 3 L1C to compare with, the search relies on the code around each constant; say so in the result.
 
 **P3. Gate the headers.** Choose the L1C addresses per model with `TG_TUNE_LAYOUT == 2`. An N3 entry not yet found is `S2_UNKNOWN` and stops the build or the start. *Gate:* the Goggles 3 images (`ap_ofdm*.bin`, `cp_ofdm*.bin`, `l1c_ofdm*.bin`, `dsp_*.bin`) compare equal (`cmp`) to the ones before the change, and `tg dev check --target=g3` shows 0 errors.
 
@@ -38,15 +38,15 @@ Every phase is RAM only, answers one question, and has a gate: if the gate fails
 **P6. Tune over IPC.** AMT messages 0x01 and 0x12 at 5880 MHz (R7, wideband). *Gate:* L1C answers, the RXDFE ring fills, the spectrum matches the one E3T shows.
 
 **P7. The 27 MS/s question (the main risk).** Cheapest first, each on its own:
-1. After a normal tune at 30.72 MS/s, test changing the RXDFE rate from the AP (`hook/s2/s2_rxdfe.h`) separately from the NCO patch. The earlier test changed both before tuning and only established an off-channel failure.
-2. The L1C-lite path (`hook/l1c_ofdm.c`, `hook/l1c/*`): our own AFE, PLL and RXDFE bring-up targeting a 27.000 MS/s ring. Larger: its RFIC sequences are the Goggles 3's and must be checked against the N3's.
-3. Keep 30.72 and resample 225/256 on the chip: a polyphase kernel in `dsp/dsp_ofdm_kernels.py` (assembler, simulator and tests exist in `dsp/`). It costs DSP and AP time, and the AP is the tight part already.
+1. After a normal tune at 30.72 MS/s, test changing the RXDFE rate from the AP (`fw/hook/s2/s2_rxdfe.h`) separately from the NCO patch. The earlier test changed both before tuning and only established an off-channel failure.
+2. The L1C-lite path (`fw/hook/l1c_ofdm.c`, `fw/hook/l1c/*`): our own AFE, PLL and RXDFE bring-up targeting a 27.000 MS/s ring. Larger: its RFIC sequences are the Goggles 3's and must be checked against the N3's.
+3. Keep 30.72 and resample 225/256 on the chip: a polyphase kernel in `fw/dsp/dsp_ofdm_kernels.py` (assembler, simulator and tests exist in `fw/dsp/`). It costs DSP and AP time, and the AP is the tight part already.
 
 *Gate:* a 1024-point grid at 26.37 kHz with pilots found, or, on route 3, the kernel's measured time per 32-symbol chunk below the chunk's own duration.
 
 **P8. One antenna, then two.** The `s2` demodulator: lock, EVM, and a picture next to E3T from the same transmitter. *Gate:* a picture with no freeze for 10 minutes, and EVM within about 1 dB of E3T on one antenna.
 
-**P9. Four antennas.** The `ant4` firmware (upstream's branch, unfinished, README in `ant4/`). It needs N3 per-antenna calibration and weights. No antenna is named, biased or excluded (N3-TODO items 2 and 11): the combination judges each by what it measures. *Gate:* combined EVM at least as good as E3T's four-antenna runs (-14 to -22 dB), no queue drops, `ap_ovr=0`.
+**P9. Four antennas.** The `ant4` firmware (upstream's branch, unfinished, README in `fw/ant4/`). It needs N3 per-antenna calibration and weights. No antenna is named, biased or excluded (N3-TODO items 2 and 11): the combination judges each by what it measures. *Gate:* combined EVM at least as good as E3T's four-antenna runs (-14 to -22 dB), no queue drops, `ap_ovr=0`.
 
 **P10. Integration.** `s2: 1` for zv300 in `contract.json` (and its comment), `view.c` no longer forces E3T on the N3, the engine list shows what each model has (limits in AGENTS.md: at most 12 options in an enum, 32 settings, `mod.json` at most 12288 bytes; run `python3 tools/test/test_manifest_size.py`), then `SETTINGS.md` and `TECHNICAL.md`. E3T stays the default.
 
@@ -109,10 +109,10 @@ Source: `zoladkow/tinkerglass-mod-analog-n3-bz`, `findings/sdr/rxdfe-and-iq-stre
 ### 7.2 The DSP side, explored offline (2026-12-21)
 
 **Correction to the earlier wall.** The outside notes say the DSP cannot be loaded with our own code (no toolchain, signed images, LK cannot read the DSP's image). That is not our situation. The G3 engine does not use DJI's `dsp.img`; it boots our own clean-room image:
-- `assets/dsp_boot.bin` (576 B) and `assets/dsp_rpc.bin` (50,976 B) are built only from `dsp/build_dsp.py`, `dsp/ceva_asm.py` (assembler and disassembler for the CEVA-XC ISA), `dsp/ceva_sim.py` (simulator), `dsp/dsp_kernels.py` and `dsp/dsp_ofdm_kernels.py`. No DJI bytes. `python dsp/build_dsp.py --check` reports "Verified reproducible clean-room DSP images" on this machine (2026-12-21).
+- `assets/dsp_boot.bin` (576 B) and `assets/dsp_rpc.bin` (50,976 B) are built only from `fw/dsp/build_dsp.py`, `fw/dsp/ceva_asm.py` (assembler and disassembler for the CEVA-XC ISA), `fw/dsp/ceva_sim.py` (simulator), `fw/dsp/dsp_kernels.py` and `fw/dsp/dsp_ofdm_kernels.py`. No DJI bytes. `python fw/dsp/build_dsp.py --check` reports "Verified reproducible clean-room DSP images" on this machine (2026-12-21).
 - Kernel self-tests (simulated) pass, e.g. the 1024-point FFT for two antennas at SQNR 46.4 dB and the NCO mix at 57.5 dB.
 - The RPC: the image is staged at `0x73340000` (bootstrap) and `0x73200000` (container). AP sets `DSP_BOOT_VEC` (`0x500d0004`) = `0x73340000`, releases the resets (`0x50013090/94` = 3), clears the stall (`0x500d0008` = 0) and kicks (`0x500d000c` = `0x20`). The DSP runs from PMEM `0x2d0`, writes `S2RP` at DMEM `0x100` (AP `0x72000100`) when ready, then serves ops: FFT 64 to 2048, conj, ifft1024, power, vavg, cmul_conj, DDMA in/out, deint, cp_prod, vadd16 and the two-antenna de-interleave.
-- The SoC addresses in that sequence (`0x500d...`, `0x5001...`, `0x73340000`, `0x72000100`) are in `hook/s2/s2_dsp.h`, `s2_dsp_rpc.h`, `s2_hw.h`. The chip is the same family, so they are probably the same on the N3 (N3-TODO item 13 says "carries over"). Not tested on the N3.
+- The SoC addresses in that sequence (`0x500d...`, `0x5001...`, `0x73340000`, `0x72000100`) are in `fw/hook/s2/s2_dsp.h`, `s2_dsp_rpc.h`, `s2_hw.h`. The chip is the same family, so they are probably the same on the N3 (N3-TODO item 13 says "carries over"). Not tested on the N3.
 
 **What this means.** The DSP needs no L1C addresses at all. Its only dependencies on the radio are the sample input (the ring from L1C and the 27 MS/s rate, P7) and the IPC from L1C. So the 160 fixed addresses in the N3-TODO are mostly the AP and CP side, and the DSP side is cheaper than the plan assumed. The remaining unknowns are:
 1. Whether the SoC boot sequence works on the N3 (P4/P5). This can be tested with no tune and no L1C writes: stage the bootstrap, kick it, look for `S2RP` at `0x72000100`. A failure would show the N3 boot differs from the G3 one.
@@ -135,7 +135,7 @@ Source: `zoladkow/tinkerglass-mod-analog-n3-bz`, `findings/sdr/rxdfe-and-iq-stre
 
 ### 7.4 Result: the N3 clean-room DSP boot fails (2026-12-21). Corrected in 7.5: this was not a DSP test
 
-> **Correction (7.5).** The N3 hook had no DSP commands. `contract.json` has `caps.s2.zv300 = 0`, and `hook/hook.c` built `CMD_DSP_STAGE` and `CMD_DSP_CTL` only under `#if TG_CAPS_S2`. The hook answered the first staging chunk with `0xdead0001`, and `dsp_stage_buf` returned without a message. The DSP was never staged, reset or asked. The text below is kept as it was written.
+> **Correction (7.5).** The N3 hook had no DSP commands. `contract.json` has `caps.s2.zv300 = 0`, and `fw/hook/hook.c` built `CMD_DSP_STAGE` and `CMD_DSP_CTL` only under `#if TG_CAPS_S2`. The hook answered the first staging chunk with `0xdead0001`, and `dsp_stage_buf` returned without a message. The DSP was never staged, reset or asked. The text below is kept as it was written.
 
 
 - The `dsp-test` run from the zip (`dsp_test=1`, log read at 12:11) loaded the hook, opened the radio, found both DSP images on the mod's folder, and then failed in `radio_dsp_load` with no further message. The E3T picture ran normally afterwards; the DSP never replaced anything.
@@ -143,11 +143,11 @@ Source: `zoladkow/tinkerglass-mod-analog-n3-bz`, `findings/sdr/rxdfe-and-iq-stre
 - An earlier note in this doc said "tested and working". That was user-reported and was not supported by the logs; it is withdrawn.
 - **Status: parked.** The N3 DSP boot does not work with the current code. Whether that is a small fix (staging layout on the N3) or a real difference is unknown. Even if the boot works, P7 (27 MS/s input) and the L1C addresses remain open, so the engine stays off for the N3.
 
-**Cleanup (2026-12-21).** The temporary code is removed from the source: the L1C data and shared-RAM dumps (`n3_dump_region`), the live probe (`radio_n3_probe`, its call after the tune), and the `dsp_test=` key in `test.txt`. The committed ITCM copy in `view/radio.c` stays. The `dsp-test` command stays, with the reason printed on each failure. The uncommitted changes that remain are the N3 antenna and gain-control fixes in `view/view.c`, the merge work in `hook/hook.c` and `hook/cp_hook.c`, and this doc. Nothing is committed or pushed. A copy of the patch from before the cleanup is kept outside the repo (`%TEMP%\cleanup-backup\uncommitted-before-cleanup.patch`).
+**Cleanup (2026-12-21).** The temporary code is removed from the source: the L1C data and shared-RAM dumps (`n3_dump_region`), the live probe (`radio_n3_probe`, its call after the tune), and the `dsp_test=` key in `test.txt`. The committed ITCM copy in `view/radio.c` stays. The `dsp-test` command stays, with the reason printed on each failure. The uncommitted changes that remain are the N3 antenna and gain-control fixes in `view/view.c`, the merge work in `fw/hook/hook.c` and `fw/hook/cp_hook.c`, and this doc. Nothing is committed or pushed. A copy of the patch from before the cleanup is kept outside the repo (`%TEMP%\cleanup-backup\uncommitted-before-cleanup.patch`).
 
 ### 7.5 Why 7.4 failed, and how the N3 boots a DSP image (2026-12-21)
 
-**The cause of 7.4.** The N3 hook was built without the DSP commands (see the correction in 7.4). `caps.s2` stays 0 for the N3, because it also gates the Goggles 3's on-chip engines (`view/load.c`, `view/view.c`). Now the DSP commands are built for the N3 too: `#if TG_CAPS_S2 || PK_N3` in `hook/hook.c`.
+**The cause of 7.4.** The N3 hook was built without the DSP commands (see the correction in 7.4). `caps.s2` stays 0 for the N3, because it also gates the Goggles 3's on-chip engines (`view/load.c`, `view/view.c`). Now the DSP commands are built for the N3 too: `#if TG_CAPS_S2 || PK_N3` in `fw/hook/hook.c`.
 
 **How the N3 resets its DSP** (from tinkerglass-mod-analog-n3-bz, `sdr/s2_sdr_daemon.c` `dsp_boot_load` and `sdr/s2_dsp_offload.h`, GPL-3.0-or-later, TamairNV):
 - On the N3 the DSP's boot vector, stall and reset-release registers (`0x500d0004/08/0c`, `0x50013090/94`) are written from the L1C core. Their notes call them L1C-private. Our Goggles 3 path writes them, and the PMU clock at `0x40004000`, from the main radio core.
@@ -156,7 +156,7 @@ Source: `zoladkow/tinkerglass-mod-analog-n3-bz`, `findings/sdr/rxdfe-and-iq-stre
 - Their image is staged at `0x733b7000` (loader) and `0x733b7400` (up to 27 KiB), placed around their own ring. Ours is staged at `0x73340000` and `0x73350000`, inside our ring's area, which is stopped during the test. So the same `dsp_boot.bin` and `dsp_rpc.bin` as on the Goggles 3 are used, unchanged. Our image's DSP memory (DMEM below `0x2c000`, stack `0x7effc`) is clear of the live RXDFE area `0x40000..0x5c200`.
 - Their README calls the DSP offload experimental and off by default. There is no documented live success.
 
-**What is built now** (`hook/n3_dsp_boot.h`, `dsp_boot_n3` in `hook/hook.c`, `radio_dsp_load` in `view/radio.c`):
+**What is built now** (`fw/hook/n3_dsp_boot.h`, `dsp_boot_n3` in `fw/hook/hook.c`, `radio_dsp_load` in `view/radio.c`):
 - The view stages both images, then reads the first 64 bytes of each back. A difference is printed as `radio: DSP loader|image at 0x… changed after staging`.
 - **Try 1, through L1C.** The hook checks that the word at `0x73029ebc` is the stock or the patched `bl`. If it is not, it prints `not firmware 01.00.0900` and touches nothing else. Otherwise it writes the trampoline, patches the `bl`, writes the trigger, and waits up to 300 ms for the ready word `S2RP`. It always puts the stock `bl` back and clears the trigger.
 - **Try 2, from the main core**, only if try 1 got no answer: the Goggles 3's sequence without the clock setup. It may hang the radio; a goggles restart undoes it.
@@ -215,12 +215,12 @@ The plan for the N3 is to use the DSP as a front end inside E3T (combine, then r
 
 ### 7.7 Phase B: the DSP front end, offline (2026-12-21, simulator PASS)
 The DSP does the combine, DC removal, +500 kHz mix and 30.72 to 27 MS/s resample, so the ARM core's `main/resample` thread can go.
-- `dsp/fe27_model.py` is the bit-exact model of the DSP's integer path, plus a float copy of `view/ofdm_resample.c` (`python3 dsp/fe27_model.py`).
+- `fw/dsp/fe27_model.py` is the bit-exact model of the DSP's integer path, plus a float copy of `view/ofdm_resample.c` (`python3 fw/dsp/fe27_model.py`).
   - Block: 1536 inputs make 1350 outputs. That is one NCO period and six resampler periods, so all the tables stay fixed.
   - Weights: int16, `W = round(w * 4096)`, where w is the unit-norm MRC weight. At that gain no int8 input can wrap anywhere in the chain; 8192 can wrap.
   - Output: int16 [im:re] at 27 MS/s. In this first version the ARM core rounded it to IQ44 (`IQP_FMT_IQ44_27M`, `IQP_F_NCO_500K`); the level is set through the weights. Since 7.9 the DSP clamps and packs it to IQ66.
   - Result on 4 signals: 42-53 dB from the float copy of today's host path. The IQ44 output is within 0.8 dB of today's IQ44 at 30.72 MS/s, and no value wraps.
-- `dsp/fe27_kernels.py` has the CEVA-XC kernels, each checked bit for bit against the model in the strict-timing simulator (`python3 dsp/fe27_kernels.py`):
+- `fw/dsp/fe27_kernels.py` has the CEVA-XC kernels, each checked bit for bit against the model in the strict-timing simulator (`python3 fw/dsp/fe27_kernels.py`):
 
 | Kernel | What | Packets per block | Real time |
 |---|---|---|---|
@@ -243,13 +243,13 @@ The DSP does the combine, DC removal, +500 kHz mix and 30.72 to 27 MS/s resample
 
 ### 7.8 Phase C: the DSP front end in the stream (2026-12-21, first goggles run: DMEM reads too slow, fixed offline)
 
-- **DSP, OP 27 `OP_FE27_RUN`** (`dsp/fe27_kernels.py` `emit_rpc_fe27_run`, in `assets/dsp_rpc_fe.bin` only):
+- **DSP, OP 27 `OP_FE27_RUN`** (`fw/dsp/fe27_kernels.py` `emit_rpc_fe27_run`, in `assets/dsp_rpc_fe.bin` only):
   - For each block of 1536 ring records, a DDMA copy (two when the block wraps the ring) into DMEM.
   - Then combine, DC removal, +500 kHz mix and the 30.72→27 FIR, into slot `k % 4`. The DSP sets the slot's flag.
   - It waits while the next slot is still full. It ends when the block count reaches 0.
-  - Tables: `assets/fe27_live.bin`. Addresses: `hook/fe27_live.h`, which `build_dsp.py` checks against the Python layout.
+  - Tables: `assets/fe27_live.bin`. Addresses: `fw/hook/fe27_live.h`, which `build_dsp.py` checks against the Python layout.
 - **Simulator** (`verify_fe27_run`, DDMA emulated in `ceva_sim.py`): 7 blocks into 4 slots match the model bit for bit. The run includes a ring wrap inside a block and one late reader, so the DSP has to wait. 17.8 µs of DSP time per 50 µs block.
-- **Radio chip** (`hook/fe27_run.h`, N3 only):
+- **Radio chip** (`fw/hook/fe27_run.h`, N3 only):
   - When the view turns it on (`DSP_CTL_FE27`), a four-antenna stream becomes `IQP_FMT_IQ44_27M` (since 7.9 `IQP_FMT_IQ66_27M`): whole blocks in, 1350 samples per block out.
   - Per frame:
     1. Write the copy descriptors and the weights (`W = w_Q7·64`, so the output is half the AP sum, packed with shift − 1 and rounding).
@@ -289,9 +289,9 @@ The cost on the ARM core is about one cycle per instruction in the per-pair loop
 - **Clamp** (`fe27_kernels.emit_clamp12`, after the FIR's shift): -32..31 from `vadd16`, `vsub16`, `vand`, `vxor`, `vshiftw` and `vshift` only. The DSP has no saturating 16-bit add that we know of. Each output word is `I6 | Q6 << 6`.
 - **Pack** (`emit_sub_fe_pack66`, in place in the slot): scalar `ldw`/`shift`/`or`/`stw`, list-scheduled for the DSP's 5-packet latency. 1350 12-bit samples become 2025 bytes plus 3 zero bytes (507 words). 7.7 µs.
 - **The whole block** on the DSP: 31.4 µs of 50 µs in the simulator, op 26.0 µs on the chip.
-- **ARM core** (`hook/fe27_run.h` `fe27_words_block`): block k of a frame starts k bytes past a word, so it writes whole words shifted by `8·(k mod 4)` bits, with a carried tail. About 8 instructions a word. The N3 hook is 24 428 of 24 576 B.
+- **ARM core** (`fw/hook/fe27_run.h` `fe27_words_block`): block k of a frame starts k bytes past a word, so it writes whole words shifted by `8·(k mod 4)` bits, with a carried tail. About 8 instructions a word. The N3 hook is 24 428 of 24 576 B.
 - `fe27_live.bin` is v4; the view takes only v4.
-- **Checks:** `python3 dsp/fe27_kernels.py` (pack against `fe27_model.pack66`, junk in the spare lanes, buffer past the pack unchanged; the realign against the plain byte stream, frames of 1 to 8 blocks). `python3 dsp/build_dsp.py` (OP 26 and OP 27 bit-exact). On the goggles the front-end test has a `PK66` check.
+- **Checks:** `python3 fw/dsp/fe27_kernels.py` (pack against `fe27_model.pack66`, junk in the spare lanes, buffer past the pack unchanged; the realign against the plain byte stream, frames of 1 to 8 blocks). `python3 fw/dsp/build_dsp.py` (OP 26 and OP 27 bit-exact). On the goggles the front-end test has a `PK66` check.
 - **Goggles run (2026-12-22):** `dsp-fe27: op=26.0us … PK66=0/507 … PASS`. Five tunes, all 720p60 and locked. `cyc` 17.0 to 17.1, `rlost=0`, "6-bit samples kept up", EVM -19 to -22 dB with dips to -15 dB. Up to 950 pictures in a tune, all shown.
 - **Open:**
   - The goggles' CPU is 91-96 % on all cores, so there is no room for recording yet.

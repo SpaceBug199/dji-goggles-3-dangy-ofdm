@@ -6,7 +6,7 @@ Bench and flight results for the current release. One pair of Goggles 3, HDZero 
 
 ### Compared with HDZero Goggle 2
 
-![Latency of OpenOFDM compared with HDZero Goggle 2](../media/results/latency-vs-hdzero.png)
+![Latency of OpenOFDM compared with HDZero Goggle 2](media/results/latency-vs-hdzero.png)
 
 Both goggles were filmed in the same 240 fps clip, so each flash gives one difference. With **DSP, 4 antennas** on R5 (5806 MHz), OpenOFDM shows the picture **+2.6 ms** later with lossy DVR (72 flashes) and **+4.7 ms** later with lossless DVR (74 flashes), median.
 
@@ -14,7 +14,7 @@ Absolute values were roughly 25.8 / 26.3 ms for OpenOFDM and 21.7 / 23.0 ms for 
 
 ### LED flash (Spacebug's bench)
 
-![Latency with an LED flash, setup D](../media/results/latency-led-flash.png)
+![Latency with an LED flash, setup D](media/results/latency-led-flash.png)
 
 An 8×8 LED panel switching from dark to full white (ESP32-S3, uneven times), filmed by a Pixel 8 Pro at 240 fps, both goggles in the same clip, HDZero on R1, older build `0.1.0-setupd`. HDZero: **12.0 ms** (± 1.8), Goggles 3 with DSP, 4 antennas: **13.0 ms** (± 1.9; an earlier session gave 11.0 ms ± 1.1). Flash by flash, Goggles 3 was **+2.6 ms** (± 0.5) behind over 23 pairs.
 

@@ -33,7 +33,7 @@ tinkerglass), so it only shows up with one setting on.
    install. **Try** runs it until the goggles restart.
 5. On the goggles: **Apps → OpenOFDM**, pick your channel or **Scan Now**.
 
-<img src="../media/readme/catalog.png" alt="OpenOFDM in the catalog, marked Alpha and Untrusted" width="300">
+<img src="media/readme/catalog.png" alt="OpenOFDM in the catalog, marked Alpha and Untrusted" width="300">
 
 dev.tinkerglass.org is tinkerglass' development build of the main branch, so expect the odd hiccup there. Everything
 below is for tinkerglass **0.4.0** (tinkerglass.org), which has no catalog.

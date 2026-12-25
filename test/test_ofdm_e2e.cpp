@@ -28,11 +28,11 @@ extern "C" {
 #include "ofdm_iq.h"
 #include "ofdm_nv12_qa.h"
 #include "iq_pack.h"
-#include "../hook/ap_mrc4.h"
+#include "../fw/hook/ap_mrc4.h"
 #define CP_OFDM27_NEED_S8
-#include "../hook/cp_ofdm27.h"
+#include "../fw/hook/cp_ofdm27.h"
 }
-#include "../hook/s2/s2_ofdm_demod.h"
+#include "../fw/hook/s2/s2_ofdm_demod.h"
 
 struct CheckCtx {
     int frames = 0;

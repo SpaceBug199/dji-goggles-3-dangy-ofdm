@@ -28,8 +28,8 @@
  *          wedges the DSP until full reset.
  *       4. No usable DSP cycle counter: profiler CPM regs 0x308/0x30C read 0; time DSP
  *          kernels from AP's Cortex-M7 DWT (`cm7_cycles()`).
- *   - See dsp/ceva_asm.py (72/72 byte-exact stock checks + 16-wide vector/loop ISA)
- *     and dsp/ceva_sim.py (timing-checked scalar + vector simulator).
+ *   - See fw/dsp/ceva_asm.py (72/72 byte-exact stock checks + 16-wide vector/loop ISA)
+ *     and fw/dsp/ceva_sim.py (timing-checked scalar + vector simulator).
  */
 #ifndef S2_DSP_H
 #define S2_DSP_H

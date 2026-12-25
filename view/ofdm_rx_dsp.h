@@ -6,7 +6,7 @@
 
 ofdm_frontend_t  *ofdm_dsp_create(ofdm_band_t band);
 void              ofdm_dsp_destroy(ofdm_frontend_t *fe);
-/* One demodulated symbol (hook/s2/s2_usb_proto.h, struct s2_ofdm_sym_pkt); rows and frames come on the caller's thread. */
+/* One demodulated symbol (fw/hook/s2/s2_usb_proto.h, struct s2_ofdm_sym_pkt); rows and frames come on the caller's thread. */
 void              ofdm_dsp_push(ofdm_frontend_t *fe, uint32_t sym_idx, uint8_t ph, uint8_t flags,
                                 uint16_t inner_q15, uint16_t evm_q15, float band_pwr,
                                 const int16_t dl_iq[6], const uint8_t nib[448],
@@ -32,7 +32,7 @@ uint64_t          ofdm_dsp_row_came(const ofdm_frontend_t *fe);
  * 4: and all with how badly, OFDM_SYMBOL_* (ofdm_mode.h), for hiding broken blocks (ofdm_conceal.h);
  * 5: OFDM_SYMBOL_* as 4, and OFDM_DOUBT_CELL from the slicer's doubts (ofdm_dsp_push_doubts) in place of OFDM_DOUBT_SIGN */
 void              ofdm_dsp_set_doubt(ofdm_frontend_t *fe, int on);
-/* 1: "DSP 4 antennas (upstream)", earlynerd's firmware of 67d9f44 (ant4u/): as his view of that commit, the share on the
+/* 1: "DSP 4 antennas (upstream)", earlynerd's firmware of 67d9f44 (fw/ant4u/): as his view of that commit, the share on the
  * axes his AP sends (flag 0x20) is used to tell the symbols' kinds, and a picture begun on schedule counts a symbol as
  * bad from -10.7 dB on instead of -13 dB while the header sequences are known. 0 (the default): unchanged. */
 void              ofdm_dsp_set_upstream(ofdm_frontend_t *fe, int on);

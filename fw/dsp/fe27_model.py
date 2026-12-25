@@ -12,7 +12,7 @@ main CPU does in view/ofdm_resample.c:
 The int16 output goes back to the radio's ARM core, which packs it as IQ44 (or IQ66/IQ88) at 27 MS/s, as
 `IQP_FMT_*_27M` with `IQP_F_NCO_500K`, so the host takes its direct path with no mix and no resampler.
 
-Every integer step below copies what the CEVA-XC vector ops do in dsp/ceva_sim.py:
+Every integer step below copies what the CEVA-XC vector ops do in fw/dsp/ceva_sim.py:
   * VA.vmpyxp{,conj} with a Q15 shift: (a*b +- c*d) >> 15, sum first, then floor; results wrap at 16 bits.
   * VB.vadd16 / vsub16 wrap at 16 bits; there is no saturating add.
 The model counts every wrap: a wrap is a hard error, so the scales are chosen to rule it out.
@@ -20,7 +20,7 @@ The model counts every wrap: a wrap is a hard error, so the scales are chosen to
 Block = 1536 input samples = one period of the +500 kHz phasor (25/1536 turn per sample) = 6 periods of the
 256-in/225-out resampler, so every block gives exactly 1350 outputs and the tables never change.
 
-Run:  python dsp/fe27_model.py          (prints SNRs; exits 1 if a check fails)
+Run:  python fw/dsp/fe27_model.py          (prints SNRs; exits 1 if a check fails)
 """
 from __future__ import annotations
 
@@ -278,7 +278,7 @@ def pack66(c12) -> bytes:
 
 
 def realign_frame(blocks) -> bytes:
-    """hook/fe27_run.h fe27_words_block + fe27_words_end: each block's PACK66_WORDS words (pack66) into the frame
+    """fw/hook/fe27_run.h fe27_words_block + fe27_words_end: each block's PACK66_WORDS words (pack66) into the frame
     as whole words, block k shifted by 8 * (k mod 4) bits behind the carried tail. The frame should be the blocks'
     2025 bytes one after the other, plus up to 3 bytes past them."""
     M = 0xFFFFFFFF
@@ -313,7 +313,7 @@ def verify_realign(frames: int = 300, seed: int = 3) -> int:
         want = b"".join(b[:2025] for b in blocks)
         got = realign_frame(blocks)
         bad += int(got[:len(want)] != want or not 0 <= len(got) - len(want) < 4)
-    print(f"[{'PASS' if bad == 0 else 'FAIL'}] fe27 realign (hook/fe27_run.h): {frames} frames of 1..8 blocks, {bad} wrong")
+    print(f"[{'PASS' if bad == 0 else 'FAIL'}] fe27 realign (fw/hook/fe27_run.h): {frames} frames of 1..8 blocks, {bad} wrong")
     return bad
 
 

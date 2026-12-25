@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* "Extra reception log": what the DSP engine's firmware says about itself in the spare word of every packet
- * (ant4/hook/s2/s2_rxlog.h), as a log line every two seconds, and a short line for every burst of bad symbols with the
+ * (fw/ant4/hook/s2/s2_rxlog.h), as a log line every two seconds, and a short line for every burst of bad symbols with the
  * state before and after it. The firmware says it only in the image made for that; from another one there is nothing
  * in that word, rl_chunk() returns 0 and no line is ever written. One thread. Test: test/rxlog_test.c. */
 #ifndef OFDM_RXLOG_H
@@ -10,8 +10,8 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include "../ant4/hook/s2/s2_usb_proto.h"
-#include "../ant4/hook/s2/s2_rxlog.h"
+#include "../fw/ant4/hook/s2/s2_usb_proto.h"
+#include "../fw/ant4/hook/s2/s2_rxlog.h"
 
 #define RL_ROW     8            /* bad symbols in a row that make a burst */
 #define RL_LONG    25568u       /* symbols (1 s): a burst is told by then, and once only */

@@ -21,7 +21,7 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 
 - **New choice under *Engine*: `DSP 16-bit (test)`** (Goggles 3). It takes 16-bit instead of 8-bit samples from all four
   antennas, and bypasses an antenna's external amplifier on a strong signal. `DSP (recommended)` stays the default and is
-  unchanged: the new engine has its own firmware ([`ant4w/`](ant4w/README.md)).
+  unchanged: the new engine has its own firmware ([`fw/ant4w/`](fw/ant4w/README.md)).
 - As first merged it took 1168 us for a chunk that lasts 1252 us, and lost chunks. The samples are now copied while the DSP
   works on the symbol before: 948 us on a Goggles 3, no losses.
 - **Fixed: the 16-bit engine locked beside the symbols** (EVM about -7 dB, broken picture). The search for the symbols' start
@@ -29,6 +29,11 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   and the start came out 64 samples off. Turns are now counted by the clock, and the fine search takes the newest symbols.
   On the bench with a 720p60 transmitter: -22 to -23 dB, nothing lost. Flown once, 2 minutes indoors: no loss of the picture,
   about -20 dB, but short bands of broken blocks for one picture now and then. Whether 8 bits show them there too is open.
+
+### Source tree
+
+- The radio chip's sources are together in [`fw/`](fw/README.md): `ant4/`, `ant4u/`, `ant4w/`, `dsp/` and `hook/` moved there.
+  Pictures and the demo video moved from `media/` to `docs/media/`. Nothing changes on the goggles.
 
 ### Menu and recordings
 
@@ -219,7 +224,7 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   with an HDZero Goggle 2 (65 mm whoop, 200 mW): 6–9 % of the frames missing, about as on the previous build with a 3"
   at 1 W. Goggles 3 only:
   the N3's L1C is unchanged.
-- **Goggles N3, front end's pins, per-antenna HUD, weak signal**, by apoorv: the N3's own radio firmware (`ant4u/`,
+- **Goggles N3, front end's pins, per-antenna HUD, weak signal**, by apoorv: the N3's own radio firmware (`fw/ant4u/`,
   built for the N3 only) routes all 31 RF pads from 0x400050d0 to 0x40005148 to the radio's GPIO, as DJI's N3 firmware
   has them, so the receive amplifier enables and antenna switches reach the front end: the N3's counterpart of
   earlynerd's LNA fix above. On one N3 at one weak spot: about 10 dB more signal and no dropped pictures. `test.txt`

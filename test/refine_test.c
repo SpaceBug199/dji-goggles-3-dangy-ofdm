@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Correct after combining (ant4/hook/s2/s2_ofdm_refine.h): made-up combined symbols that are off by a known size and phase.
+/* Correct after combining (fw/ant4/hook/s2/s2_ofdm_refine.h): made-up combined symbols that are off by a known size and phase.
  * cc -std=gnu11 -O1 -fsanitize=address,undefined -o t test/refine_test.c -lm && ./t */
 #include <assert.h>
 #include <complex.h>
@@ -7,8 +7,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../ant4/hook/s2/s2_usb_proto.h"
-#include "../ant4/hook/s2/s2_ofdm_refine.h"
+#include "../fw/ant4/hook/s2/s2_usb_proto.h"
+#include "../fw/ant4/hook/s2/s2_ofdm_refine.h"
 
 typedef float complex cf;
 static unsigned long long rs = 88172645463325252ull;

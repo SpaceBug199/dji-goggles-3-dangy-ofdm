@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* "DSP 4 antennas (upstream)": the factory trims as earlynerd's view of 1d34efe reads them, and the command numbers that
- * view/s2_radio.c sends, against his header in ant4u/.
+ * view/s2_radio.c sends, against his header in fw/ant4u/.
  * cc -Wall -Wextra -o t test/upstream_cal_test.c && ./t */
 #include <stdio.h>
 #include <string.h>
 #include "../view/amt_trim.h"
-#include "../ant4u/hook/s2/s2_l1c_amt_lite.h"
+#include "../fw/ant4u/hook/s2/s2_l1c_amt_lite.h"
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 

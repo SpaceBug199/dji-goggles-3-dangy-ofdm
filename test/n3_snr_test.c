@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* The N3's per-antenna signal-to-noise ratio (ant4/hook/s2/s2_snr.h) and its HUD bars (view/n3_snr.h).
- *   cc -O2 -std=gnu11 -Iview -Iant4/hook/s2 -o t test/n3_snr_test.c && ./t */
+/* The N3's per-antenna signal-to-noise ratio (fw/ant4/hook/s2/s2_snr.h) and its HUD bars (view/n3_snr.h).
+ *   cc -O2 -std=gnu11 -Iview -Ifw/ant4/hook/s2 -o t test/n3_snr_test.c && ./t */
 #include <stdio.h>
 #include "n3_snr.h"
 #include "s2_snr.h"

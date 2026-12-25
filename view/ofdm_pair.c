@@ -12,7 +12,7 @@
 #define COV_EVERY 2u        /* one symbol of so many goes into it */
 #define COV_SCALE (1.0f / 64.0f)    /* carriers' parts are tens, hundreds at most, with the ring's scale: the squares fit half precision */
 #define PULL      2.5f      /* towards the phase of the mix that is best for all carriers together */
-/* A step is 2^12 of the antennas' samples times w, and 1/4 in the ring; the one sum of hook/ap_mrc4.h, of length 89, is
+/* A step is 2^12 of the antennas' samples times w, and 1/4 in the ring; the one sum of fw/hook/ap_mrc4.h, of length 89, is
  * 2^15 / OFDM_RING_F16_SCALE: so the mix has the same level as that one */
 #define W_UNIT    (2048.0f / (89.0f * 16384.0f))
 #define HALF      (OFDM_PAIR_N / 2)     /* the covariance and the mix are for every two carriers, the covariance over five such */

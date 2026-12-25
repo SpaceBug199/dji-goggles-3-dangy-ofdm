@@ -58,7 +58,7 @@ RPC_BATCH_REM_ADDR  = 0x00000164
 RPC_MAGIC_READY = 0x53325250  # "S2RP"
 RPC_STATUS_OK   = 0x53324F4B  # "S2OK"
 
-# Sequential opcodes (1..29) matching hook/s2/s2_dsp_rpc.h
+# Sequential opcodes (1..27) matching hook/dsp_offload.h
 OP_FFT64           = 1
 OP_FFT128          = 2
 OP_FFT256          = 3
@@ -86,8 +86,7 @@ OP_OFDM_FFT1024_2ANT = 24
 OP_OFDM_NCO_MIX_2ANT = 25
 OP_OFDM_UNPACK_4ANT  = 26
 OP_OFDM_MRC4_COMBINE = 27
-OP_OFDM_ZIP_4ANT     = 28
-OP_OFDM_ROT_SLICE_DOUBT = 29  # dsp_rpc4d.bin only (--doubt): ROT_SLICE + 112 B of slicer doubts
+OP_OFDM_ROT_SLICE_DOUBT = 28  # dsp_rpc4d.bin only (--doubt): ROT_SLICE + 112 B of slicer doubts
 DOUBT_PATTERN_DMEM   = 0x0001FC00  # 64 B lane pattern of OP_OFDM_ROT_SLICE_DOUBT (dsp_rpc4d.bin only)
 
 # Joint 2-antenna 64x16 interleaved Radix-4 FFT1024 DMEM tables (inside reserved < 0x20000!)
@@ -239,8 +238,7 @@ def build_dsp_rpc_container(
         "do_ofdm_nco_mix_2ant",# 25 = OP_OFDM_NCO_MIX_2ANT
         "do_ofdm_unpack_4ant", # 26 = OP_OFDM_UNPACK_4ANT
         "do_ofdm_mrc4_combine",# 27 = OP_OFDM_MRC4_COMBINE
-        "do_ofdm_zip_4ant",    # 28 = OP_OFDM_ZIP_4ANT
-    ] + (["do_ofdm_rot_slice_doubt"] if doubt else [])  # 29 = OP_OFDM_ROT_SLICE_DOUBT
+    ] + (["do_ofdm_rot_slice_doubt"] if doubt else [])  # 28 = OP_OFDM_ROT_SLICE_DOUBT
     for grp_start in range(0, len(all_targets), 4):
         chunk = all_targets[grp_start : grp_start + 4]
         for idx_in_grp, _ in enumerate(chunk):
@@ -331,20 +329,8 @@ def build_dsp_rpc_container(
     asm.nop(2)
 
     # OP 13: Clean-room 128-bit HW DDMA IN (a0=ext_shareram, a1=dmem, a2=nbytes)
-    #   a3 != 0: only start it, the next command runs meanwhile. The next DDMA of any kind waits for it first, and so does
-    #   OP_OFDM_ZIP_4ANT, which reads what was copied.
     asm.label("do_ddma_in")
     _emit_reload_a0_a3(asm)
-    asm.cmp_eq_zero(3, pr=0)
-    asm.nop(2)
-    asm.br("ddma_in_whole", cc="pr0")
-    asm.nop(2)
-    asm.call_label("sub_ddma_in_start")
-    asm.nop(2)
-    asm.mov32_d(0, 0)
-    asm.br("cmd_done")
-    asm.nop(2)
-    asm.label("ddma_in_whole")
     asm.call_label("sub_ddma_in")
     asm.nop(2)
     asm.mov32_d(0, 0)
@@ -552,7 +538,7 @@ def build_dsp_rpc_container(
     asm.nop(2)
 
     if doubt:
-        # OP 29: ROT_SLICE + doubts: a0 = params (as 22, thr_i32 >> 16 = D), a1 = 64 B out (64 B aligned),
+        # OP 28: ROT_SLICE + doubts: a0 = params (as 22, thr_i32 >> 16 = D), a1 = 64 B out (64 B aligned),
         #        a2 = 4352 B scratch, a3 = 48 B out (4 B aligned)
         asm.label("do_ofdm_rot_slice_doubt")
         _emit_reload_a0_a3(asm)
@@ -707,18 +693,6 @@ def build_dsp_rpc_container(
     asm.br("cmd_done")
     asm.nop(2)
 
-    # OP 28: Door 2 4-antenna planar 16-bit -> dual 16-bit interleaved pair zipper ({ANT0,ANT2} + {ANT1,ANT3})
-    #   a0 = raw_p16_base (4B aligned, 0x4400 stride/ant), a1 = pair02 (8K), a2 = pair13 (8K), a3 = opt dc_dmem
-    asm.label("do_ofdm_zip_4ant")
-    asm.call_label("sub_ddma_wait")  # its input may still be on its way (OP 13 with a3)
-    asm.nop(2)
-    _emit_reload_a0_a3(asm)
-    asm.call_label("sub_ofdm_zip_4ant")
-    asm.nop(2)
-    asm.mov32_d(0, 0)
-    asm.br("cmd_done")
-    asm.nop(2)
-
     # 6. Completion fence: if batch_rem > 0, chain immediately to next command in DMEM with zero
     #    AP mailbox handshake! Otherwise restore clean vector modes, signal "S2OK", clear cmd_op.
     asm.label("cmd_done")
@@ -783,8 +757,6 @@ def build_dsp_rpc_container(
     # 7. Shared 100%-leaf clean-room subroutines (called 1 level deep, zero LR spills!)
     kern.emit_sub_ddma(asm, is_out=False, label="sub_ddma_in")
     kern.emit_sub_ddma(asm, is_out=True,  label="sub_ddma_out")
-    kern.emit_sub_ddma(asm, is_out=False, label="sub_ddma_in_start", wait=False)
-    kern.emit_sub_ddma_wait(asm, label="sub_ddma_wait")
     kern.emit_sub_conj(asm, label="sub_conj")
     kern.emit_sub_cmul_conj_3(asm, label="sub_cmul_conj_3")
     kern.emit_sub_vavg(asm, label="sub_vavg")
@@ -797,7 +769,6 @@ def build_dsp_rpc_container(
                                           mbox_a1=RPC_MBOX_A1_ADDR, pat_dmem=DOUBT_PATTERN_DMEM)
     ofdm_kern.emit_sub_ofdm_nco_mix_2ant(asm,label="sub_ofdm_nco_mix_2ant")
     ofdm_kern.emit_sub_ofdm_unpack_4ant(asm, label="sub_ofdm_unpack_4ant")
-    ofdm_kern.emit_sub_ofdm_zip_4ant(asm,    label="sub_ofdm_zip_4ant")
     ofdm_kern.emit_sub_ofdm_mrc4_combine(asm,label="sub_ofdm_mrc4_combine")
     kern.emit_sub_twiddle_mul(asm, label="sub_twiddle_mul")
     kern.emit_sub_transpose_4x4(asm, label="sub_transpose_4x4")
@@ -1128,9 +1099,6 @@ def verify_dsp_rpc(
     # 2. OP_DDMA_IN / OP_DDMA_OUT (verify exact CPM 0x1C/0x20/0x24 writes)
     sim, _ = _run_op(OP_DDMA_IN, 0x73280000, 0x10000, 4096, 0)
     assert sim.cpm[0x1C] == 0x73280000 and sim.cpm[0x20] == 0x10000 and sim.cpm[0x24] == (0x1C000000 | 4096)
-
-    sim, _ = _run_op(OP_DDMA_IN, 0x73240000, 0x5C000, 4096, 1)     # started only
-    assert sim.cpm[0x1C] == 0x73240000 and sim.cpm[0x20] == 0x5C000 and sim.cpm[0x24] == (0x1C000000 | 4096)
 
     sim, _ = _run_op(OP_DDMA_OUT, 0x10000, 0x73300000, 4096, 0)
     assert sim.cpm[0x1C] == 0x73300000 and sim.cpm[0x20] == 0x10000 and sim.cpm[0x24] == (0x5C000000 | 4096)
@@ -1485,55 +1453,6 @@ def verify_dsp_rpc(
         assert bad_z == 0, f"4-ant batch MRC4_COMBINE: {bad_z}/1024 mismatches!"
         print(f"[PASS] 4-ant OP_EXEC_BATCH (UNPACK->2xFFT2ANT->MRC4): {pkts4} pkts (~{pkts4/780.0:.2f} us @ 780 MHz), 0/1024 MRC4 mismatches!")
 
-        # 14. Full Door 2 4-ant planar 16-bit OP_EXEC_BATCH: ZIP_4ANT -> 2x FFT1024_2ANT -> MRC4_COMBINE!
-        m5: dict[int, int] = {}
-        ant4_p16_c: list[list[complex]] = [[] for _ in range(4)]
-        p16_base = 0x5C000
-        for a in range(4):
-            for k in range(1056):
-                re = rng.randint(-1200, 1200)
-                im = rng.randint(-1200, 1200)
-                if 24 <= k < 1048:
-                    ant4_p16_c[a].append(complex(re, im))
-                m5[p16_base + a * 0x4400 + k * 4] = (re & 0xFFFF) | ((im & 0xFFFF) << 16)
-            for k in range(1024):
-                wr, wi = w4_ref[a][k]
-                m5[0x20000 + a * 0x1000 + k * 4] = (wr & 0xFFFF) | ((wi & 0xFFFF) << 16)
-        cmds5 = [
-            (OP_OFDM_ZIP_4ANT,     p16_base + 24 * 4, 0x2E000, 0x30000, 0),
-            (OP_OFDM_FFT1024_2ANT, 0x2E000, 0x3C000, 0x3E000, 0x26000),  # PAIR02 -> Y0, Y2
-            (OP_OFDM_FFT1024_2ANT, 0x30000, 0x3D000, 0x3F000, 0x26000),  # PAIR13 -> Y1, Y3
-            (OP_OFDM_MRC4_COMBINE, 0x3C000, 0x20000, 0x4C000, 1024),     # Y0..Y3 x W0..W3 -> Z
-        ]
-        for ci, entry in enumerate(cmds5):
-            for wi, val in enumerate(entry):
-                m5[0x2A800 + ci * 20 + wi * 4] = val
-        sim5, pkts5 = _run_op(
-            OP_EXEC_BATCH, 0x2A800, len(cmds5), 0, 0,
-            dmem=m5, load_tables=True, max_packets=250_000,
-        )
-        y5_got: list[list[tuple[int, int]]] = []
-        for a in range(4):
-            ya = [struct.unpack("<2h", struct.pack("<I", sim5.read_u32(0x3C000 + a * 0x1000 + 4 * k))) for k in range(1024)]
-            y5_got.append(ya)
-            ref_a = _ref_fft_f64(ant4_p16_c[a], 8.0)
-            e2_a = sum(abs(complex(g[0], g[1]) - r) ** 2 for g, r in zip(ya, ref_a))
-            p2_a = sum(abs(r) ** 2 for r in ref_a)
-            sqnr_5 = 10.0 * math.log10(p2_a / max(e2_a, 1e-12))
-            assert sqnr_5 >= 50.0, f"Door 2 4-ant batch Y{a} SQNR={sqnr_5:.1f} dB < 50 dB"
-        bad_z5 = 0
-        for k in range(1024):
-            ar = ai = 0
-            for a in range(4):
-                pr, pi = ofdm_kern._cmul_conj_q15(y5_got[a][k], w4_ref[a][k])
-                ar = ((ar + pr + 32768) & 0xFFFF) - 32768
-                ai = ((ai + pi + 32768) & 0xFFFF) - 32768
-            gr, gi = struct.unpack("<2h", struct.pack("<I", sim5.read_u32(0x4C000 + 4 * k)))
-            if (gr, gi) != (ar, ai):
-                bad_z5 += 1
-        assert bad_z5 == 0, f"Door 2 4-ant batch MRC4_COMBINE: {bad_z5}/1024 mismatches!"
-        print(f"[PASS] 4-ant Door 2 OP_EXEC_BATCH (ZIP_4ANT->2xFFT2ANT->MRC4): {pkts5} pkts (~{pkts5/780.0:.2f} us @ 780 MHz), SQNR={sqnr_5:.1f} dB, 0/1024 MRC4 mismatches!")
-
 
 def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent
@@ -1549,13 +1468,13 @@ def main() -> int:
     ap.add_argument("--no-verify", action="store_true",
                     help="Skip CevaSim strict-timing verification.")
     ap.add_argument("--doubt", action="store_true",
-                    help="Add OP 29 = OFDM_ROT_SLICE_DOUBT (for assets/dsp_rpc4d.bin; give -o).")
+                    help="Add OP 28 = OFDM_ROT_SLICE_DOUBT (for assets/dsp_rpc4d.bin; give -o).")
     ap.add_argument("--disasm", action="store_true",
                     help="Print disassembly of the generated RPC engine.")
     args = ap.parse_args()
 
     if args.doubt and args.output == repo_root / "assets/dsp_rpc.bin":
-        raise SystemExit("--doubt writes a new image: give -o (e.g. ../assets/dsp_rpc4d.bin)")
+        raise SystemExit("--doubt writes a new image: give -o (e.g. ../../assets/dsp_rpc4d.bin)")
     boot_bytes, container, words = build_dsp_rpc_container(
         stage_addr=args.stage_addr,
         verify=not args.no_verify,
@@ -1578,7 +1497,7 @@ def main() -> int:
         print(f"[ok] Wrote {len(container)} B -> {args.output}")
         print(f"Clean-room DSP RPC engine: PMEM={len(words)*2} B @ 0x000002c0, "
               f"boot={len(boot_bytes)} B @ 0x{DEFAULT_BOOT_ADDR:08x}, "
-              f"stage=0x{args.stage_addr:08x}, container={len(container)} B ({29 if args.doubt else 28} ops, FFT 64..2048)")
+              f"stage=0x{args.stage_addr:08x}, container={len(container)} B ({28 if args.doubt else 27} ops, FFT 64..2048)")
 
     if args.disasm:
         for ln in ceva_asm.disasm_words(words, 0x000002C0):

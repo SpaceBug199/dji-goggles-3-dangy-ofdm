@@ -44,7 +44,7 @@
 #define BAD_SNOW       0.200f  /* -7 dB: N3 with fly_keep, the same without the sequences, once a picture has been shown */
 #define SK_NOISE_SNOW  0.50f   /* N3 with fly_keep, once a picture has been shown: SK_NOISE's place */
 #define BAD_SEQ        0.085f  /* -10.7 dB: BAD_SYM while the sequences are known (seq_left), "DSP 4 antennas (upstream)" only */
-/* The AP of e607670 (DSP 4 antennas, ant4/) measures its error against the level of the combined pilots, no longer against
+/* The AP of e607670 (DSP 4 antennas, fw/ant4/) measures its error against the level of the combined pilots, no longer against
  * the data's power, which noise made larger; it marks its packets with S2_FLAG_AXES. For those, as his ofdm_frontend.c: */
 #define BAD_SYM_PIL    0.065f  /* -11.9 dB */
 #define BAD_SEQ_PIL    0.115f  /* -9.4 dB while the sequences are known; and noise alone does not drop such a picture */
@@ -951,7 +951,7 @@ void ofdm_dsp_push_doubts(ofdm_frontend_t *fe, uint32_t sym_idx, uint8_t ph, uin
     }
 
     sk_came(&fe->kinds, s, band_pwr);
-    /* upstream's AP of 67d9f44 and ours of e607670 (ant4/) say how many points lie on the axes (as the E3T frontend uses it);
+    /* upstream's AP of 67d9f44 and ours of e607670 (fw/ant4/) say how many points lie on the axes (as the E3T frontend uses it);
      * the 2-antenna AP says nothing there */
     const int fw_axes = (flags & S2_FLAG_AXES) != 0u;
     fe->by_pil = fw_axes && !fe->upstream;

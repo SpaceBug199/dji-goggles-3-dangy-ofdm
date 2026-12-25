@@ -7,11 +7,11 @@ compared with the shipped file, byte for byte. For a reviewer who has to know wh
   python3 tools/check_bins.py            # needs Python 3.10+ and the Android NDK (ANDROID_NDK_HOME, r28.2 as in the READMEs)
 
 It runs the builders that the images were made with and changes nothing in the repository:
-  dsp/build_dsp.py, ant4/dsp/build_dsp.py (also with --doubt)   the DSP images, no compiler needed
-  ant4/hook/build_ap_ofdm.py                                     every target of the 4-antenna radio images
-  ant4w/dsp/build_dsp.py, ant4w/hook/build_ap_ofdm.py            the images of "DSP 16-bit (test)"
-  ant4u/hook/build_ap_ofdm.py                                    in a copy of ant4u/hook beside an empty assets/, as ant4u/README.md says
-  hook/build_ap_ofdm.py --check                                  the 2-antenna AP image
+  fw/dsp/build_dsp.py, fw/ant4/dsp/build_dsp.py (also with --doubt)   the DSP images, no compiler needed
+  fw/ant4/hook/build_ap_ofdm.py                                     every target of the 4-antenna radio images
+  fw/ant4w/dsp/build_dsp.py, fw/ant4w/hook/build_ap_ofdm.py            the images of "DSP 16-bit (test)"
+  fw/ant4u/hook/build_ap_ofdm.py                                    in a copy of fw/ant4u/hook beside an empty assets/, as fw/ant4u/README.md says
+  fw/hook/build_ap_ofdm.py --check                                  the 2-antenna AP image
 Exit 0: every shipped .bin was rebuilt. Exit 1: some were not, they are listed.
 """
 from __future__ import annotations
@@ -44,12 +44,12 @@ def dsp_images(tmp: Path) -> list[tuple[str, bytes]]:
     """The builders write only where they are told, so the committed assets stay as they are."""
     out: list[tuple[str, bytes]] = []
     runs = [
-        ("dsp/build_dsp.py", ["-o", "a_rpc.bin", "--boot-out", "a_boot.bin", "--fe-out", "a_fe.bin",
+        ("fw/dsp/build_dsp.py", ["-o", "a_rpc.bin", "--boot-out", "a_boot.bin", "--fe-out", "a_fe.bin",
                               "--fe-test-out", "a_fe27_test.bin", "--fe-live-out", "a_fe27_live.bin"]),
-        ("ant4/dsp/build_dsp.py", ["-o", "b_rpc.bin", "--boot-out", "b_boot.bin"]),
-        ("ant4/dsp/build_dsp.py --doubt", ["-o", "c_rpc.bin", "--boot-out", "c_boot.bin"]),
-        ("ant4w/dsp/build_dsp.py", ["-o", "d_rpc.bin", "--boot-out", "d_boot.bin"]),
-        ("ant4w/dsp/build_dsp.py --doubt", ["-o", "e_rpc.bin", "--boot-out", "e_boot.bin"]),
+        ("fw/ant4/dsp/build_dsp.py", ["-o", "b_rpc.bin", "--boot-out", "b_boot.bin"]),
+        ("fw/ant4/dsp/build_dsp.py --doubt", ["-o", "c_rpc.bin", "--boot-out", "c_boot.bin"]),
+        ("fw/ant4w/dsp/build_dsp.py", ["-o", "d_rpc.bin", "--boot-out", "d_boot.bin"]),
+        ("fw/ant4w/dsp/build_dsp.py --doubt", ["-o", "e_rpc.bin", "--boot-out", "e_boot.bin"]),
     ]
     for how, args in runs:
         script, *extra = how.split()
@@ -84,18 +84,18 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="check_bins_") as t:
         tmp = Path(t)
         built += dsp_images(tmp)
-        built += radio_images(REPO / "ant4" / "hook" / "build_ap_ofdm.py", "ant4/hook/build_ap_ofdm.py")
-        built += radio_images(REPO / "ant4w" / "hook" / "build_ap_ofdm.py", "ant4w/hook/build_ap_ofdm.py")
-        # ant4u's images are built in a copy of its hook/ beside an empty assets/ (ant4u/README.md)
-        shutil.copytree(REPO / "ant4u" / "hook", tmp / "u" / "hook")
+        built += radio_images(REPO / "fw" / "ant4" / "hook" / "build_ap_ofdm.py", "fw/ant4/hook/build_ap_ofdm.py")
+        built += radio_images(REPO / "fw" / "ant4w" / "hook" / "build_ap_ofdm.py", "fw/ant4w/hook/build_ap_ofdm.py")
+        # ant4u's images are built in a copy of its fw/hook/ beside an empty assets/ (fw/ant4u/README.md)
+        shutil.copytree(REPO / "fw" / "ant4u" / "hook", tmp / "u" / "hook")
         (tmp / "u" / "assets").mkdir()
-        built += radio_images(tmp / "u" / "hook" / "build_ap_ofdm.py", "ant4u/hook/build_ap_ofdm.py")
+        built += radio_images(tmp / "u" / "hook" / "build_ap_ofdm.py", "fw/ant4u/hook/build_ap_ofdm.py")
     by_bytes: dict[bytes, str] = {}
     for how, raw in built:
         by_bytes.setdefault(raw, how)
     # the 2-antenna AP image has a builder that compares by itself
-    r = subprocess.run([sys.executable, str(REPO / "hook" / "build_ap_ofdm.py"), "--check"], capture_output=True, text=True)
-    two = "hook/build_ap_ofdm.py" if r.returncode == 0 else None
+    r = subprocess.run([sys.executable, str(REPO / "fw" / "hook" / "build_ap_ofdm.py"), "--check"], capture_output=True, text=True)
+    two = "fw/hook/build_ap_ofdm.py" if r.returncode == 0 else None
 
     missing = []
     for name, raw in sorted(want.items()):
@@ -106,7 +106,7 @@ def main() -> int:
     print(f"{len(want) - len(missing)} of {len(want)} shipped binaries rebuilt byte for byte")
     if "ap_ofdm.bin" in missing:
         tail = (r.stdout + r.stderr).strip().splitlines()[-1:] or [""]
-        print(f"ap_ofdm.bin: hook/build_ap_ofdm.py --check said: {tail[0][:200]}")
+        print(f"ap_ofdm.bin: fw/hook/build_ap_ofdm.py --check said: {tail[0][:200]}")
     return 1 if missing else 0
 
 

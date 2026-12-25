@@ -52,7 +52,7 @@ TARGETS = {
         "expect_sp": 0x2006DE50,
         "vtor_base": 0x00000000,
     },
-    # "DSP 4 antennas" without a setting (../assets/ap_ofdm4.bin, with cp_ofdm.bin): the weights never follow. Not part of "all".
+    # "DSP 4 antennas" without a setting (../../assets/ap_ofdm4.bin, with cp_ofdm.bin): the weights never follow. Not part of "all".
     "ap-plain": {
         "src": REPO / "hook" / "ap_ofdm.c",
         "ld": REPO / "hook" / "ap_ofdm.ld",
@@ -227,15 +227,12 @@ TARGETS = {
 }
 
 
-# The Goggles N3's AP images: each one the N3 can pick, with S2_AP_LEVEL (every antenna's level for the HUD) and
-# S2_AP_RELOCK (a weak signal is found again after a loss, hook/s2/s2_relock.h), written
-# straight to ../assets/ap_ofdm4*_lv.bin. "--target n3level" builds them all. The extra-log images have none: the log
-# uses the same word of the packet.
-N3_LEVEL = {"ap": "4f2", "ap-plain": "4", "ap-doubt": "4fd2", "ap-steady": "4s2", "ap-steady-doubt": "4sd2",
-            "ap-refine": "4h2", "ap-steady-refine": "4sh2", "ap-steady8": "4s8", "ap-steady8-refine": "4s8h"}
-for _base, _name in N3_LEVEL.items():
-    TARGETS[_base + "-n3level"] = dict(TARGETS[_base], out=REPO.parent / "assets" / f"ap_ofdm{_name}_lv.bin",
-                                       defs=[*TARGETS[_base].get("defs", []), "-DS2_AP_LEVEL=1", "-DS2_AP_RELOCK=1"])
+# ant4w/: only the three images that the engine "DSP 16-bit (test)" loads (../README.md), written straight to ../../assets/
+TARGETS = {
+    "ap": dict(TARGETS["ap"], out=REPO.parent.parent / "assets" / "ap_ofdm4w.bin"),
+    "ap-doubt": dict(TARGETS["ap-doubt"], out=REPO.parent.parent / "assets" / "ap_ofdm4wd.bin"),
+    "cp-fast": dict(TARGETS["cp-fast"], out=REPO.parent.parent / "assets" / "cp_ofdm4w.bin"),
+}
 
 
 def find_ndk() -> Path | None:
@@ -449,8 +446,8 @@ def _source_digest() -> str:
 
 
 def _mod_json() -> Path:
-    # here REPO is ant4/, the mod's mod.json is one level up
-    for p in (REPO / "mod.json", REPO.parent / "mod.json"):
+    # here REPO is fw/ant4/ (or fw/ant4w/), the mod's mod.json is two levels up
+    for p in (REPO / "mod.json", REPO.parent.parent / "mod.json"):
         if p.is_file():
             return p
     return REPO / "mod.json"
@@ -512,11 +509,7 @@ def stamp_build_info() -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Build or verify hard-float assets/{ap,cp}_ofdm.bin")
-    ap.add_argument("--target", choices=("ap", "ap-plain", "ap-refine", "ap-refine-log", "cp", "cp-fast", "ap-log", "cp-every2", "ap-steady",
-                                         "ap-doubt", "ap-steady-doubt",
-                                         "ap-steady-log", "ap-steady-refine", "ap-steady-refine-log", "cp-steady", "ap-steady8",
-                                         "ap-steady8-log", "ap-steady8-refine", "ap-steady8-refine-log", "cp-steady8", "all",
-                                         "n3level", *[k + "-n3level" for k in N3_LEVEL]),
+    ap.add_argument("--target", choices=(*TARGETS, "all"),
                     default="all",
                     help="Which Cortex-M7 image(s) to build (default: all)")
     ap.add_argument("--toolchain", choices=("auto", "zig", "ndk", "gcc"), default="auto")
@@ -527,8 +520,7 @@ def main() -> int:
                     help="Inspect committed assets header/size without compiling")
     args = ap.parse_args()
 
-    keys = (["ap", "cp"] if args.target == "all" else
-            [k + "-n3level" for k in N3_LEVEL] if args.target == "n3level" else [args.target])
+    keys = list(TARGETS) if args.target == "all" else [args.target]
 
     if args.verify:
         for k in keys:

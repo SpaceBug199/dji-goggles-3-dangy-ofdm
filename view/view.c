@@ -104,7 +104,7 @@
 #include "dsp_watch.h"
 #include "hold.h"
 #include "iq_capture.h"
-#include "../hook/dsp_offload.h"
+#include "../fw/hook/dsp_offload.h"
 
 static volatile int g_stop = 0;
 static volatile int g_to_analog = 0;                     /* Analog wants the radio (analog_round): it is left to it, not put back to stock */
@@ -3283,7 +3283,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
         /* The radio tunes on a grid of X.5 MHz (nf 2284 = 5470.5 MHz), half a MHz over an OpenOFDM channel: the signal
          * comes at -500 kHz. The Goggles 3's radio moves it back with its NCO (IQP_F_NCO_500K); the N3's has none yet,
          * so the resampler does it (2026-12-20: without, the N3's picture had blocks in fixed places) */
-        /* (N3: not when the radio's DSP sent 27 MS/s, it mixed already: hook/fe27_run.h) */
+        /* (N3: not when the radio's DSP sent 27 MS/s, it mixed already: fw/hook/fe27_run.h) */
         const double sw_off = (!TG_CAPS_WIDE && !(n3_mode & 2) && !(r_flags & IQP_F_NCO_500K) &&
                                !(first_st.mrc && (first_fmt == IQP_FMT_IQ44_27M || first_fmt == IQP_FMT_IQ66_27M))) ? -500000.0 : 0.0;
         ofdm_frontend_t *fe = g_rx->create(r_rate, sw_off, 8, band);
@@ -4811,7 +4811,7 @@ out_screen:
 
 /* keep (N3, dsp_live): after a PASS our DSP stays on instead of the stock one, the hook stays in, and the stream looks at
  * it between its requests (radio.c dsp_live_step); the radio's next reset brings the stock DSP back */
-/* OP_FE27 on one fixed block (dsp/fe27_kernels.py make_device_test): write the inputs and tables, run the op,
+/* OP_FE27 on one fixed block (fw/dsp/fe27_kernels.py make_device_test): write the inputs and tables, run the op,
  * compare what each kernel left in DMEM with the model. The first stage that differs is the kernel to look at. */
 #define DSP_OP_FE27 26u
 static int run_fe27_test(const char *path) {
@@ -4868,7 +4868,7 @@ bad:
 
 #if TG_TUNE_LAYOUT == 2
 /* N3, dsp_live after the front end's PASS: the tables of OP 27 (fe27_live.bin, next to fe27_test.bin) into the DSP, then
- * the hook's stream through it (hook/fe27_run.h) */
+ * the hook's stream through it (fw/hook/fe27_run.h) */
 static int start_fe27_live(const char *test_path) {
     char path[300];
     snprintf(path, sizeof path, "%s", test_path);
@@ -5268,7 +5268,7 @@ int main(int argc, char **argv) {
             const char *ap_name, *cp_name;
             const int ours = ap_path == ap_std && cp_path == cp_std;       /* they belong together */
             const int fol = ours && ofdm_dsp4_images(&set, &ap_name, &cp_name);
-            /* the firmware of ant4w/: its five images belong together, so none of them may be another one given */
+            /* the firmware of fw/ant4w/: its five images belong together, so none of them may be another one given */
             const int wide = fol && l1c_path == l1c_std && rpc_path == rpc_std && ofdm_dsp4_bits16(&set);
             if (wide) {
                 ap_name = ofdm_dsp4_doubts(&set) ? "ap_ofdm4wd.bin" : "ap_ofdm4w.bin";
@@ -5296,7 +5296,7 @@ int main(int argc, char **argv) {
             if (!g_lo_given && radio_set_s2_lo_khz(set.lo_offset) == 0 && set.lo_offset != 0)
                 fprintf(stderr, "open_ofdm (s2): LO %+d kHz from the channel, the receiver's DC at carrier %+.1f\n",
                         set.lo_offset, -1.0 + set.lo_offset / 26.3671875);
-        } else if (picked == OFDM_ENGINE_DSP4U) {      /* earlynerd's of 67d9f44, pilot fit fixed: ant4u/README.md */
+        } else if (picked == OFDM_ENGINE_DSP4U) {      /* earlynerd's of 67d9f44, pilot fit fixed: fw/ant4u/README.md */
             if (ap_path == ap_std) files.ap = ASSET("ap_ofdm4u3.bin");
             if (cp_path == cp_std) files.cp = ASSET("cp_ofdm4u2.bin");
             files.l1c = l1c_path == l1c_std ? ASSET("l1c_ofdm4u.bin") : l1c_path;

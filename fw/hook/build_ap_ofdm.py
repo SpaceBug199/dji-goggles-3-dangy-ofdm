@@ -5,18 +5,18 @@ build_ap_ofdm.py — Reproducible hard-float (FPv5-SP) builder for assets/ap_ofd
 
 Temporary bridge while tinkerglass's `build.images` compiles Cortex-M7 images with
 `-mfloat-abi=soft` hardcoded. Under soft-float ABI, every single-precision float op
-in `hook/s2/s2_ofdm_demod.h` becomes a branch into `s2_vfp_aeabi.h` (~3.7x slower than
-the 1,251.6 us live 27 MS/s real-time budget). Compiling `hook/ap_ofdm.c` with
+in `fw/hook/s2/s2_ofdm_demod.h` becomes a branch into `s2_vfp_aeabi.h` (~3.7x slower than
+the 1,251.6 us live 27 MS/s real-time budget). Compiling `fw/hook/ap_ofdm.c` with
 hardware FPv5-SP (`-mfloat-abi=hard -mfpu=fpv5-sp-d16`) emits inline 1-cycle FPU
-instructions (FPU is enabled in `hook/s2/s2_crt0.h` via `SCB->CPACR |= 0x00f00000`).
+instructions (FPU is enabled in `fw/hook/s2/s2_crt0.h` via `SCB->CPACR |= 0x00f00000`).
 
 Once tinkerglass supports hard-float flags on `build.images`, delete `assets/ap_ofdm.bin`
 and move `ap_ofdm.bin` back into `mod.json`'s `build.images`.
 
 Usage:
-  python3 hook/build_ap_ofdm.py             # build assets/ap_ofdm.bin
-  python3 hook/build_ap_ofdm.py --check     # rebuild and verify byte-exact match
-  python3 hook/build_ap_ofdm.py --verify    # inspect committed assets/ap_ofdm.bin only
+  python3 fw/hook/build_ap_ofdm.py             # build assets/ap_ofdm.bin
+  python3 fw/hook/build_ap_ofdm.py --check     # rebuild and verify byte-exact match
+  python3 fw/hook/build_ap_ofdm.py --verify    # inspect committed assets/ap_ofdm.bin only
 """
 from __future__ import annotations
 
@@ -31,9 +31,9 @@ import subprocess
 import sys
 import tempfile
 
-REPO = Path(__file__).resolve().parent.parent
-SRC = REPO / "hook" / "ap_ofdm.c"
-LD = REPO / "hook" / "ap_ofdm.ld"
+REPO = Path(__file__).resolve().parent.parent.parent
+SRC = REPO / "fw" / "hook" / "ap_ofdm.c"
+LD = REPO / "fw" / "hook" / "ap_ofdm.ld"
 OUT = REPO / "assets" / "ap_ofdm.bin"
 
 MAX_BYTES = 163840
@@ -241,7 +241,7 @@ def main() -> int:
             raise SystemExit(
                 f"ERROR: {OUT.relative_to(REPO)} differs from rebuilt output "
                 f"(committed {len(existing)} B vs rebuilt {len(raw)} B). "
-                "Re-run build_ap_ofdm.py with the pinned toolchain if hook/ap_ofdm.c changed."
+                "Re-run build_ap_ofdm.py with the pinned toolchain if fw/hook/ap_ofdm.c changed."
             )
         print(f"[check] {OUT.relative_to(REPO)} matches byte-for-byte ({len(raw)} B)")
         return 0

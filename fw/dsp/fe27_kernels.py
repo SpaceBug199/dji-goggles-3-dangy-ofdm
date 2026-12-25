@@ -15,7 +15,7 @@ fe27_kernels.py — CEVA-XC kernels of the N3 DSP front end (see fe27_model.py f
      WR/NWI/WRS/WIS hold, per even lane, antennas 0,1 and per odd lane antennas 2,3 (see `weight_vectors`).
 
 Every kernel is checked bit for bit against fe27_model.Fe27 in CevaSim(strict_timing=True).
-Run:  python dsp/fe27_kernels.py
+Run:  python fw/dsp/fe27_kernels.py
 """
 from __future__ import annotations
 
@@ -804,7 +804,7 @@ def emit_fe27_subs(asm: ca.CevaAsm) -> None:
 # ring copies; the DSP takes block after block into one of LIVE_SLOTS slots, copies the slot out to SHARERAM (ext, where
 # the ARM core reads at cache speed: its reads of DMEM cost about 100 cycles a word, measured 2026-12-21) and sets its
 # flag; the ARM core reads the copy, packs it and clears the flag. No address arithmetic on the DSP: every pointer it follows is in a table.
-# Must match hook/fe27_live.h (checked by check_live_header).
+# Must match fw/hook/fe27_live.h (checked by check_live_header).
 OP_FE27_RUN = 27
 LIVE_SLOTS = 2
 LIVE_MAX_BLK = 48
@@ -1015,7 +1015,7 @@ def copy_descriptors(ring: int, ring_len: int, rd: int, nblk: int) -> bytes:
 
 
 def check_live_header(path: Path) -> None:
-    """hook/fe27_live.h must say what LIVE says."""
+    """fw/hook/fe27_live.h must say what LIVE says."""
     import re
     txt = path.read_text(encoding="utf-8")
     want = {f"FE27_{k.upper()}": v for k, v in LIVE.items()}

@@ -38,14 +38,14 @@ Chosen with the setting **Reception engine: DSP** or `--engine s2`. From upstrea
 
 When `ap_ofdm.bin`, `cp_ofdm.bin` (or `l1c_ofdm.bin` with `--l1c-lite`), `dsp_boot.bin`, and `dsp_rpc.bin` are present, `open_ofdm_view` moves the entire OFDM front-end, pilot tracking, and 2-antenna MRC demodulation onto Sparrow2 — leaving the Goggles 3 Cortex-A55 host doing only lightweight frame assembly, Viterbi OSD, and NV12 IDCT:
 
-- **Standalone bare-metal AP + CP firmware** (`hook/ap_ofdm.c`, `hook/cp_ofdm.c`, `hook/s2/*.h`): replaces stock `ap.img`, `cp.img`, and `dsp.img` in volatile RAM (strictly receive-only, zero flash writes, stock O4 cleanly restored on exit). Configures the wideband 33 MHz RX analog LPF, RXDFE Channel FIR bypass, hardware DCOC/IQMC, lock-free atomic `+500 kHz` RXDFE NCO, native 27.000 MS/s RXDFE rate, and Band 4 expansion (`5470.5–5969.5 MHz`).
-- **2-bank overlapped AP + CEVA-XC DSP demodulator** (`hook/s2/s2_ofdm_demod.h`): runs fused 2-antenna `OP_OFDM_FFT1024_2ANT`, subcarrier gather, 16-wide Q15 MRC combining (`OP_OFDM_MRC_COMBINE`), and linear phase-slope derotation + 16-QAM slicing (`OP_OFDM_ROT_SLICE`) directly on Sparrow2's CEVA-XC DSP while AP concurrently executes pilot tracking, autonomous AGC/CP/NCO (`hook/s2/s2_auto_fe.h`), and incremental MRC weight updates.
-- **Zero-copy USB 3.0 SuperSpeed streaming** (`hook/s2/s2_dwc3.h`, `view/s2_radio.c`, `1209:5332`): streams compact `480 B/symbol` `struct s2_ofdm_sym_pkt` chunks (`15,360 B` = 32 symbols = `12.27 MB/s @ 27 MS/s`) directly into `ofdm_dsp_push()` (`view/ofdm_rx_dsp.c`) → `ofdm_decode_frame_nv12()` → `VIDEO0`.
-- **WIP standalone L1C AMT Lite (`--l1c-lite`, `hook/l1c_ofdm.c`, `hook/l1c/*`):** opt-in clean-room Band 4 receive-only AFE/PLL/RFIC/RXDFE driver replacing stock `l1c.img` + `cp.img` entirely (5.8 GHz FEM RX LNA sequencer, Bank 2/9 shared RX bias with TX strictly disabled, 33 MHz analog LPF `cap=0x74`, 44-step Band 4 gain table, exact 27.000 MS/s RXDFE ring). Stock `l1c.img` + `cp_ofdm.bin` remains the default while live OpenOFDM VTX testing is completed.
+- **Standalone bare-metal AP + CP firmware** (`fw/hook/ap_ofdm.c`, `fw/hook/cp_ofdm.c`, `fw/hook/s2/*.h`): replaces stock `ap.img`, `cp.img`, and `dsp.img` in volatile RAM (strictly receive-only, zero flash writes, stock O4 cleanly restored on exit). Configures the wideband 33 MHz RX analog LPF, RXDFE Channel FIR bypass, hardware DCOC/IQMC, lock-free atomic `+500 kHz` RXDFE NCO, native 27.000 MS/s RXDFE rate, and Band 4 expansion (`5470.5–5969.5 MHz`).
+- **2-bank overlapped AP + CEVA-XC DSP demodulator** (`fw/hook/s2/s2_ofdm_demod.h`): runs fused 2-antenna `OP_OFDM_FFT1024_2ANT`, subcarrier gather, 16-wide Q15 MRC combining (`OP_OFDM_MRC_COMBINE`), and linear phase-slope derotation + 16-QAM slicing (`OP_OFDM_ROT_SLICE`) directly on Sparrow2's CEVA-XC DSP while AP concurrently executes pilot tracking, autonomous AGC/CP/NCO (`fw/hook/s2/s2_auto_fe.h`), and incremental MRC weight updates.
+- **Zero-copy USB 3.0 SuperSpeed streaming** (`fw/hook/s2/s2_dwc3.h`, `view/s2_radio.c`, `1209:5332`): streams compact `480 B/symbol` `struct s2_ofdm_sym_pkt` chunks (`15,360 B` = 32 symbols = `12.27 MB/s @ 27 MS/s`) directly into `ofdm_dsp_push()` (`view/ofdm_rx_dsp.c`) → `ofdm_decode_frame_nv12()` → `VIDEO0`.
+- **WIP standalone L1C AMT Lite (`--l1c-lite`, `fw/hook/l1c_ofdm.c`, `fw/hook/l1c/*`):** opt-in clean-room Band 4 receive-only AFE/PLL/RFIC/RXDFE driver replacing stock `l1c.img` + `cp.img` entirely (5.8 GHz FEM RX LNA sequencer, Bank 2/9 shared RX bias with TX strictly disabled, 33 MHz analog LPF `cap=0x74`, 44-step Band 4 gain table, exact 27.000 MS/s RXDFE ring). Stock `l1c.img` + `cp_ofdm.bin` remains the default while live OpenOFDM VTX testing is completed.
 
 #### The same with 4 antennas (`--engine s2-4ant`)
 
-Chosen with the setting **Reception engine: DSP 4 antennas**. Its firmware is in [`ant4/`](../ant4/README.md), apart from the 2-antenna one: upstream's branch with one change, weights that follow a moving aircraft. It is off unless the setting **Weights that follow** is on (experimental, flown once so far); otherwise upstream's own images run. Nothing of DJI's firmware runs on the radio chip then: the L1C processor runs upstream's own `l1c_ofdm.c` (4 antennas, 8 bits), the DSP combines all 4 for each carrier, and the CP works out the weights. Wide band only. All of it is loaded into RAM; a reset brings the O4 radio back.
+Chosen with the setting **Reception engine: DSP 4 antennas**. Its firmware is in [`fw/ant4/`](../fw/ant4/README.md), apart from the 2-antenna one: upstream's branch with one change, weights that follow a moving aircraft. It is off unless the setting **Weights that follow** is on (experimental, flown once so far); otherwise upstream's own images run. Nothing of DJI's firmware runs on the radio chip then: the L1C processor runs upstream's own `l1c_ofdm.c` (4 antennas, 8 bits), the DSP combines all 4 for each carrier, and the CP works out the weights. Wide band only. All of it is loaded into RAM; a reset brings the O4 radio back.
 
 Changed for both DSP engines in this version, on the host's side:
 
@@ -56,18 +56,18 @@ Changed for both DSP engines in this version, on the host's side:
 
 The setting **Reception engine: E3T**, `--engine hook` or, without `--engine`, any explicit `--bw 20|27|27cp|30` takes the original `radio_hook.bin` + `cp_hook.bin` raw-IQ streaming path with OFDM demodulation on the Cortex-A55 host:
 
-- **Wideband (`720p60`, `540p90`, `1080p30`):** `hook/hook.c` dynamically unlocks the strictly RX-only wideband path in L1C ITCM (`fw 01.00.1600`, signature-verified with `rc_cal` bounds checks and restored to stock on exit):
+- **Wideband (`720p60`, `540p90`, `1080p30`):** `fw/hook/hook.c` dynamically unlocks the strictly RX-only wideband path in L1C ITCM (`fw 01.00.1600`, signature-verified with `rc_cal` bounds checks and restored to stock on exit):
   - **Door 1 (RFIC analog baseband LPF):** widens RX-only `bw=5` multiplier (`0x0002127f` → `0x00014000`, `fc ≈ ±16.5 MHz`, ~33 MHz passband, `-0.87 dB` at `±11.72 MHz`).
   - **Door 2 (RXDFE Channel FIR bypass):** sets `desc[+0x18]` bit 3 (`+38.8 dB` at `±11.72 MHz`) while keeping the `/8` Half-Band Decimators.
   - **Hardware `+500 kHz` NCO** (`--nco 1`, default): shifts the `X.5 MHz` Band 4 LO onto integer-MHz OpenOFDM channels.
   - **Native `27.000 MS/s` RXDFE resampler** (`--bw 27`): packs `IQP_FMT_IQ66_27M` (`40.5 MB/s`, 0% CP load); quad diversity uses 4-antenna `MRC4` + CP polyphase offload (`--bw 27cp` forces CP offload on single-antenna; `--bw 30` selects 30.72 MS/s direct `IQ44`).
 - **Narrowband (`540p60`):** keeps stock analog LPF + ChFIR selectivity and streams 3:2 decimated `IQ44` (`20.48 MS/s = 20.48 MB/s`).
 
-### 3. Clean-Room CEVA-XC DSP Toolchain (`dsp/`)
+### 3. Clean-Room CEVA-XC DSP Toolchain (`fw/dsp/`)
 
-`dsp/` contains a 100% clean-room Python CEVA-XC macro-assembler (`ceva_asm.py`), strict-timing scalar+vector simulator (`ceva_sim.py`), and kernel builder (`build_dsp.py`) that reproducibly generates `assets/dsp_boot.bin` (`576 B`) and `assets/dsp_rpc.bin` (`50,976 B`) with zero proprietary firmware inputs:
+`fw/dsp/` contains a 100% clean-room Python CEVA-XC macro-assembler (`ceva_asm.py`), strict-timing scalar+vector simulator (`ceva_sim.py`), and kernel builder (`build_dsp.py`) that reproducibly generates `assets/dsp_boot.bin` (`576 B`) and `assets/dsp_rpc.bin` (`50,976 B`) with zero proprietary firmware inputs:
 
-- **25 persistent DMEM-mailbox RPC opcodes** (`hook/dsp_offload.h`): 16-wide SIMD Radix-4 FFT `64..2048` (`fft1024`: `8.34 µs`, `78.8 dB` tone SFDR, `61.2 dB` OFDM SQNR on Goggles 3 silicon), `IFFT1024`, 128-bit hardware `DDMA_IN`/`DDMA_OUT`, `CMUL_CONJ`, `CP_PROD`, `POWER`, `VAVG`, `CONJ`, `VSHL3_16`, `VADD16`, `DEINT_W0`/`2ANT`, plus Phase C OpenOFDM kernels (`OFDM_GATHER`, `OFDM_MRC_COMBINE`, `OFDM_ROT_SLICE`, `EXEC_BATCH`, `OFDM_FFT1024_2ANT`, and phase-continuous 2-antenna Q15 complex NCO `OFDM_NCO_MIX_2ANT` at `~1.37 µs/sym` with 0° ANT2–ANT3 skew).
+- **25 persistent DMEM-mailbox RPC opcodes** (`fw/hook/dsp_offload.h`): 16-wide SIMD Radix-4 FFT `64..2048` (`fft1024`: `8.34 µs`, `78.8 dB` tone SFDR, `61.2 dB` OFDM SQNR on Goggles 3 silicon), `IFFT1024`, 128-bit hardware `DDMA_IN`/`DDMA_OUT`, `CMUL_CONJ`, `CP_PROD`, `POWER`, `VAVG`, `CONJ`, `VSHL3_16`, `VADD16`, `DEINT_W0`/`2ANT`, plus Phase C OpenOFDM kernels (`OFDM_GATHER`, `OFDM_MRC_COMBINE`, `OFDM_ROT_SLICE`, `EXEC_BATCH`, `OFDM_FFT1024_2ANT`, and phase-continuous 2-antenna Q15 complex NCO `OFDM_NCO_MIX_2ANT` at `~1.37 µs/sym` with 0° ANT2–ANT3 skew).
 - **L1C-safe quiet SHARERAM staging:** stages bootstrap at `0x73340000` and container at `0x73350000` (inside the quiet window `0x732f0000..0x733bffff`, disjoint from L1C's `0x73200000..0x732effff` RXDMA). Once booted (`~400 µs`), the DSP runs entirely from internal PMEM/DMEM (`0x72000000`) and never reads SHARERAM staging again.
 
 ## Using It
@@ -152,10 +152,10 @@ open_ofdm_view stock
 
 ```sh
 # Rebuild & verify all 25 DSP kernels in CevaSim (strict-timing) and confirm reproducible assets
-python3 dsp/ceva_asm.py selftest
-python3 dsp/ceva_sim.py selftest
-python3 dsp/dsp_ofdm_kernels.py
-python3 dsp/build_dsp.py --check
+python3 fw/dsp/ceva_asm.py selftest
+python3 fw/dsp/ceva_sim.py selftest
+python3 fw/dsp/dsp_ofdm_kernels.py
+python3 fw/dsp/build_dsp.py --check
 
 # Live Goggles 3 silicon check (stages assets/dsp_boot.bin + dsp_rpc.bin, runs OP_NOOP + OP_FFT1024)
 open_ofdm_view dsp-test
@@ -225,7 +225,7 @@ millionths longer than the camera's picture. Nothing corrects the rest: in v0.2.
 about 35 minutes pictures were repeated and skipped for 2.3 minutes. Setting the panel again makes it black, so that is not done
 in flight.
 
-<img src="../media/results/panel-follow.png" alt="Delay from USB to the panel's refresh over time, from the goggles' log (koorya): without it 3.8 to 18.4 ms in 36 minutes, then a slip; with it 3.6 ms for 55 minutes" width="720">
+<img src="media/results/panel-follow.png" alt="Delay from USB to the panel's refresh over time, from the goggles' log (koorya): without it 3.8 to 18.4 ms in 36 minutes, then a slip; with it 3.6 ms for 55 minutes" width="720">
 
 **How it follows** (setting *Panel follows the camera*, `panel_follow`, off by default; from the Analog mod). Bench tested on one Goggles 3 (2026-12-25, 55 minutes: from USB to the panel's refresh 3.6 to 3.8 ms all the time and one repeated picture; without it 0.41 ms more every minute, up to 18.4 ms, then a slip), not flown.
 The pixel clock is `media0_pll / 10`, and the 24-bit fraction of that PLL can be written while it runs. Every 50 ms

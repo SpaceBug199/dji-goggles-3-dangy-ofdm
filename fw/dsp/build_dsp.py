@@ -59,7 +59,7 @@ RPC_BATCH_REM_ADDR  = 0x00000164
 RPC_MAGIC_READY = 0x53325250  # "S2RP"
 RPC_STATUS_OK   = 0x53324F4B  # "S2OK"
 
-# Sequential opcodes (1..25) matching hook/dsp_offload.h
+# Sequential opcodes (1..25) matching fw/hook/dsp_offload.h
 OP_FFT64           = 1
 OP_FFT128          = 2
 OP_FFT256          = 3
@@ -656,7 +656,7 @@ def build_dsp_rpc_container(
 
     if fe27:
         # OP 26: DSP front end, one block: combine 4 antennas -> DC + mix +500 kHz -> 30.72 to 27 MS/s
-        #   a0, a1, a2 = parameter blocks of sub_fe_combine, sub_fe_dcmix, sub_fe_fir (dsp/fe27_kernels.py)
+        #   a0, a1, a2 = parameter blocks of sub_fe_combine, sub_fe_dcmix, sub_fe_fir (fw/dsp/fe27_kernels.py)
         fe27_kern.emit_rpc_fe27(asm, _emit_reload_a0_a3)
         asm.mov32_d(0, 0)
         asm.br("cmd_done")
@@ -1419,7 +1419,7 @@ def verify_dsp_rpc(
 
 
 def main() -> int:
-    repo_root = Path(__file__).resolve().parent.parent
+    repo_root = Path(__file__).resolve().parent.parent.parent
     ap = argparse.ArgumentParser(description="Build 100% clean-room Sparrow2 CEVA-XC DSP RPC images.")
     ap.add_argument("-o", "--output", type=Path, default=repo_root / "assets/dsp_rpc.bin",
                     help="Output dsp_rpc.bin path (default: assets/dsp_rpc.bin).")
@@ -1449,7 +1449,7 @@ def main() -> int:
     _, fe_container, _ = build_dsp_rpc_container(stage_addr=args.stage_addr, verify=not args.no_verify, fe27=True)
     fe_test = fe27_kern.make_device_test()
     fe_live = fe27_kern.make_live_file()
-    fe27_kern.check_live_header(repo_root / "hook/fe27_live.h")
+    fe27_kern.check_live_header(repo_root / "fw/hook/fe27_live.h")
 
     if args.check:
         for path, data in ((args.fe_out, fe_container), (args.fe_test_out, fe_test), (args.fe_live_out, fe_live)):

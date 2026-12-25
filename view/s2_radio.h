@@ -11,8 +11,8 @@
 #include <stddef.h>
 #include <stdint.h>
 /* The 4-antenna firmware's headers: its telemetry is the 2-antenna one's (80 bytes) with more behind it */
-#include "../ant4/hook/s2/s2_usb_proto.h"
-#include "../ant4/hook/s2/s2_cp_mrc.h"
+#include "../fw/ant4/hook/s2/s2_usb_proto.h"
+#include "../fw/ant4/hook/s2/s2_cp_mrc.h"
 
 #define S2_DEMOD_CHUNK_SYMS 32u
 #define S2_DEMOD_CHUNK_SZ   (S2_DEMOD_CHUNK_SYMS * sizeof(struct s2_ofdm_sym_pkt)) /* 15,360 B */
@@ -44,7 +44,7 @@ typedef struct {
     int agc_peaks;     /* S2_DEMOD_AGC_PEAKS (default 1) */
     int no_relock;     /* S2_DEMOD_NO_RELOCK: the Goggles N3's images without their background search (default 0) */
     int gain_hold_db;  /* S2_GAIN_HOLD_OFF or -15..45 */
-    int agc_max_db;    /* 0: the firmware's top (45 dB); else the AGC goes no higher (4 antennas, ant4/ images; S2_DEMOD_AGC_MAX_SHIFT) */
+    int agc_max_db;    /* 0: the firmware's top (45 dB); else the AGC goes no higher (4 antennas, fw/ant4/ images; S2_DEMOD_AGC_MAX_SHIFT) */
     int iqmc_mode;     /* 2 = neutral/valid=0 (default), 1 = AUTO_IQMC, 0 = leave L1C untouched */
 } s2_stream_opts_t;
 
@@ -70,7 +70,7 @@ int s2_radio_tune(int freq_mhz, int band_narrow, int two_ant, int gain_db, int u
 /* Start continuous Phase C demodulation streaming (`struct s2_ofdm_sym_pkt` x 32 per URB). */
 int s2_radio_start(int two_ant, int auto_fe);
 
-/* 1: the images are those of ant4w/, which say in the start's answer whether the samples come as 16 bits (for the log). */
+/* 1: the images are those of fw/ant4w/, which say in the start's answer whether the samples come as 16 bits (for the log). */
 void s2_radio_set_bits16(int on);
 
 /* Non-blocking mid-stream gain latch (when auto_fe == 0 or manual override). */
@@ -108,7 +108,7 @@ void s2_radio_drop(void);
 /* Once *stop is set, no call waits longer than S2_STOP_MS for an answer: whoever stops us kills us 3 s later, and the stock
  * firmware has to be on its way back by then. */
 void s2_radio_set_stop(const volatile int *stop);
-/* 1: tune as earlynerd's view of 1d34efe does with his L1C firmware (ant4u/): RC code per RFIC, factory gain trims, analog
+/* 1: tune as earlynerd's view of 1d34efe does with his L1C firmware (fw/ant4u/): RC code per RFIC, factory gain trims, analog
  * DC offset. Only for that firmware; ours does not know the commands. Default 0. */
 void s2_radio_set_upstream_cal(int on);
 
