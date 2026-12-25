@@ -152,7 +152,7 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 
 - **+15 dB reception on the Goggles 3** (earlynerd): the receive amplifiers are really on now. Flown side by side with
   an HDZero Goggle 2: at 200 mW about as good as the previous version at 1 W.
-- **Goggles N3** (extremely experimental), by DoTheDIY and apoorv.
+- **Goggles N3** (extremely experimental), by DoTheDIY.
 - **540p90** with a 90 Hz panel and 90 fps lossless recording; new **Video mode** setting.
 - **On signal loss**: the last picture stays instead of the search page.
 - **Glitch cleanup**: the diagonal stripes of broken blocks are hidden; new option *Hide (cells)*.
@@ -224,7 +224,7 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   with an HDZero Goggle 2 (65 mm whoop, 200 mW): 6–9 % of the frames missing, about as on the previous build with a 3"
   at 1 W. Goggles 3 only:
   the N3's L1C is unchanged.
-- **Goggles N3, front end's pins, per-antenna HUD, weak signal**, by apoorv: the N3's own radio firmware (`fw/ant4u/`,
+- **Goggles N3, front end's pins, per-antenna HUD, weak signal**, by DoTheDIY: the N3's own radio firmware (`fw/ant4u/`,
   built for the N3 only) routes all 31 RF pads from 0x400050d0 to 0x40005148 to the radio's GPIO, as DJI's N3 firmware
   has them, so the receive amplifier enables and antenna switches reach the front end: the N3's counterpart of
   earlynerd's LNA fix above. On one N3 at one weak spot: about 10 dB more signal and no dropped pictures. `test.txt`
@@ -235,7 +235,7 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   default and keeps snowy pictures up longer; the Goggles 3 keeps its behaviour, with or without it. The N3's L1C takes
   a signed LO offset that the AP's DSP NCO takes out again; it stays 0 on the N3. Test-flown on the N3, glitchy at times;
   this build itself has not run on an N3.
-- **Goggles N3, receive amplifiers on, SNR bars, AVI recording** (extremely experimental), by apoorv (#6), all for
+- **Goggles N3, receive amplifiers on, SNR bars, AVI recording** (extremely experimental), by DoTheDIY (#6), all for
   the N3 only: the Goggles 3's radio images, menu and program behave as before.
   - The N3's L1C drives the external receive amplifiers as DJI's N3 firmware does: on, each one bypassed while its
     signal is strong (gain -1 dB and below, on again from +9 dB), with the factory trims for the bypassed state; the AGC

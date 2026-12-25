@@ -67,10 +67,13 @@ fw/ant4/README.md lists the files. The parts of view/s2_radio.* and view/load.c 
 changed. fw/ant4/hook/l1c/rfic.c is from the same branch's later commit 7d250a6 (the radio tuned by channel).
 
 Other contributors: Spacebug (SpaceBug199) wrote the radio bring-up fix after a warm reset, Setup D (genlock trim,
-2:3 upscale, LO canceller) and the latency bench in tools/g2g_bench; j4sper wrote the switch from Analog in Select
-Aircraft (pull request #2).
+2:3 upscale, LO canceller), the latency bench in tools/g2g_bench and the IQ stream (view/iq_capture.*, view/iq_diag.c, pull
+request #13); DoTheDIY (apoorv1in) the Goggles N3 port (pull requests #3, #5, #6, #11, #12); koorya (Kirill Ivanov) the
+panel's clock following the camera; j4sper the switch from Analog in Select Aircraft (#2), the display resync (#15) and the
+log's version and time (#16); FLORIANSV35 the row in Select Aircraft (src/aircraft.c); basil2fxs test/fuzz/ and
+tools/check_bins.py (#8).
 
-The sources in fw/ant4w/ are those of fw/ant4/ with earlynerd's commits 240c444 and ce7eab0 ported (pull request #14, by j4sper);
+The sources in fw/ant4w/ are those of fw/ant4/ with earlynerd's commits 240c444 and ce7eab0 ported (pull request #14, by earlynerd);
 fw/hook/ap_ofdm.c, fw/hook/s2/s2_dsp_rpc.h and fw/dsp/ were changed since (fw/ant4w/README.md). Licences as in fw/ant4/.
 
 The sources in fw/ant4u/ are copies from the same branch, commit 67d9f44 (full hash in fw/ant4u/COMMIT),
