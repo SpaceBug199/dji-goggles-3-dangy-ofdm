@@ -17,6 +17,17 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   for 30: about 5.3 ms in the middle of the screen without a drift. Not flown, and not run on goggles as merged here
   ([TECHNICAL.md](docs/TECHNICAL.md#the-panels-clock-viewgenlockh-viewtrimc)).
 
+### Race engines (Spacebug, #17)
+
+- **New choices under *Engine*: `DSP race` and `DSP ultra`** (Goggles 3, test). Race takes 8 symbols a chunk from the radio
+  instead of 32, ultra takes 4, writes rows straight to the panel and keeps the panel's clock in step with the camera. On
+  Spacebug's bench (720p60, first change after an LED flash): `DSP (recommended)` 7.69 ms, race 6.77 ms, ultra 5.25 ms, HDZero
+  goggles 4.14 ms. Ultra keeps less in reserve, so expect a torn picture now and then. `DSP (recommended)` stays the default.
+- **Changed for `DSP (recommended)` too:** the radio images are rebuilt, with each receiver chip's own filter calibration,
+  a trim per antenna and a DC correction ahead of the converter, and the panel's reserve is 680 instead of 800 us. Bench
+  tested, not flown.
+- **Fixed: `dev.conf` was not read on dev builds**, so its switches had no effect. An old `dev.conf` counts again now.
+
 ### Radio: 16-bit samples as a test engine (earlynerd, #14)
 
 - **New choice under *Engine*: `DSP 16-bit (test)`** (Goggles 3). It takes 16-bit instead of 8-bit samples from all four
