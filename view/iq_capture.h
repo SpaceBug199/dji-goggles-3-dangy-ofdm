@@ -74,6 +74,20 @@ typedef struct __attribute__((packed)) {
 #define TGIQ_QUIET_LOG 0x0002u
 #define TGIQ_QUIET_DEFAULT (TGIQ_QUIET_IQ | TGIQ_QUIET_LOG)
 #define TGIQ_CMD_QUIET 18
+
+/* Record Logs (log_rec.h): the goggles write their live log to a file (SD card OpenOFDM/logs, else data/open_ofdm/logs).
+ * CMD_LOGREC changes the LOGREC_* bits of mask to those of value: LOGREC_ON 1 records now, LOGREC_RXLOG 2 radio detail
+ * (dev.conf rx_log, from the next start of the view), LOGREC_AUTO 4 records at every start (dev.conf log_rec); the last
+ * two stay over power cycles. The server answers LOGREC_STATE, also after HELLO and every 2 s. Older servers ignore it. */
+#define TGIQ_CMD_LOGREC       19
+#define TGIQ_PKT_LOGREC_STATE 20
+typedef struct __attribute__((packed)) { uint32_t mask, value; } tgiq_cmd_logrec_t;
+typedef struct __attribute__((packed)) {
+    uint32_t flags;      /* LOGREC_ON | RXLOG | AUTO | RXLOG_NOW (8: radio detail in effect now) | SD (16: the file is on the card) */
+    uint32_t error;      /* 0, or 1: dev.conf could not be written */
+    uint64_t bytes;      /* written to the current file */
+    char     path[160];  /* the current file, "" when not recording */
+} tgiq_logrec_state_t;
 typedef struct __attribute__((packed)) {
     uint32_t flags;
 } tgiq_cmd_quiet_t;
@@ -205,6 +219,9 @@ void iq_log_tee_start(void);
 /* ---- iq_diag.c: goggles diagnostics for IQ clients ---- */
 /* Append text to the streamed log ring only (not to open_ofdm.log on the goggles' nearly full /data). */
 void iq_log_write(const char *b, size_t n);
+/* The live log ring for Record Logs (log_rec.c): bytes ever written; the next bytes from *pos (skipping what was lost) */
+uint64_t iq_log_head(void);
+size_t   iq_log_read(uint64_t *pos, char *out, size_t cap);
 /* Telemetry thread: while iq_diag_set_clients(n>0), one "tele:" line a second plus new lines of the goggles' logs. */
 void iq_diag_start(void);
 void iq_diag_set_clients(int n);

@@ -40,6 +40,7 @@
 #include "../paths.h"
 
 #include "ch_memo.h"
+#include "log_rec.h"
 #include "hud.h"
 #include "load.h"
 #include "session_log.h"
@@ -178,6 +179,23 @@ static size_t iq_log_take(uint64_t *pos, char *out, size_t cap) {
     *pos += n;
     pthread_mutex_unlock(&g_log_mu);
     return n;
+}
+
+uint64_t iq_log_head(void) {
+    pthread_mutex_lock(&g_log_mu);
+    const uint64_t w = g_log_wr;
+    pthread_mutex_unlock(&g_log_mu);
+    return w;
+}
+size_t iq_log_read(uint64_t *pos, char *out, size_t cap) { return iq_log_take(pos, out, cap); }
+
+static int send_pkt(int fd, int is_sock, uint16_t type, uint16_t flags, const void *payload, uint32_t len, volatile int *stop_flag);
+static int send_logrec_state(int wfd, int is_sock, uint32_t error, volatile int *stop_flag) {
+    tgiq_logrec_state_t s;
+    memset(&s, 0, sizeof s);
+    s.flags = log_rec_state(&s.bytes, s.path, sizeof s.path);
+    s.error = error;
+    return send_pkt(wfd, is_sock, TGIQ_PKT_LOGREC_STATE, 0, &s, sizeof s, stop_flag);
 }
 
 static void *iq_log_tee_thread(void *arg) {
@@ -702,6 +720,12 @@ static int poll_client_commands(iq_cap_ctx_t *ctx, int rfd, int wfd, int is_sock
                 const uint32_t q = cq.flags & (TGIQ_QUIET_IQ | TGIQ_QUIET_LOG);
                 if ((ctx->quiet & TGIQ_QUIET_LOG) && !(q & TGIQ_QUIET_LOG)) ctx->log_pos = iq_log_backlog_start();
                 ctx->quiet = q;
+            } else if (h.type == TGIQ_CMD_LOGREC && h.len >= sizeof(tgiq_cmd_logrec_t)) {
+                tgiq_cmd_logrec_t cl;
+                memcpy(&cl, pl, sizeof cl);
+                const int rc = log_rec_set(cl.mask & LOGREC_SETTABLE, cl.value);
+                fprintf(stderr, "open_ofdm_iq: Record Logs set mask=0x%x value=0x%x%s\n", cl.mask, cl.value, rc ? " (dev.conf write failed)" : "");
+                if (send_logrec_state(wfd, is_sock, rc ? 1u : 0u, ctx->stop_flag) < 0) return -1;
             } else if (h.type == TGIQ_CMD_PULL_LOGS && h.len >= sizeof(tgiq_cmd_pull_t)) {
                 tgiq_cmd_pull_t cp;
                 memcpy(&cp, pl, sizeof cp);
@@ -969,7 +993,8 @@ static void *iq_writer_thread(void *arg) {
             if (ptype == TGIQ_PKT_HELLO) {
                 tgiq_session_t ses;
                 iq_diag_session(&ses);
-                if (send_pkt(wfd, is_sock, TGIQ_PKT_SESSION, 0, &ses, sizeof ses, ctx->stop_flag) < 0) {
+                if (send_pkt(wfd, is_sock, TGIQ_PKT_SESSION, 0, &ses, sizeof ses, ctx->stop_flag) < 0
+                    || send_logrec_state(wfd, is_sock, 0, ctx->stop_flag) < 0) {
                     iq_drop_client(ctx, "write failed (session)");
                     rxlen = 0;
                     continue;
@@ -1021,6 +1046,15 @@ static void *iq_writer_thread(void *arg) {
             };
         }
         pthread_mutex_unlock(&ctx->mu);
+        static uint64_t last_logrec_us;
+        if (do_stat && now - last_logrec_us >= 2000000u) {
+            last_logrec_us = now;
+            if (send_logrec_state(wfd, is_sock, 0, ctx->stop_flag) < 0) {
+                iq_drop_client(ctx, "write failed (logrec)");
+                rxlen = 0;
+                continue;
+            }
+        }
         if (do_stat && send_pkt(wfd, is_sock, TGIQ_PKT_STAT, 0, &st, sizeof st, ctx->stop_flag) < 0) {
             iq_drop_client(ctx, "write failed (stat)");
             rxlen = 0;
