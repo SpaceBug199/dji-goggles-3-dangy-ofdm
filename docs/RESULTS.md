@@ -1,6 +1,6 @@
 # Results
 
-Bench and flight results for the current release. One pair of Goggles 3, HDZero `720p60`. Treat them as a guide, not a spec.
+Bench and flight results, most of them from v0.2.0, before the reception fixes of v0.2.3. One pair of Goggles 3, HDZero `720p60`. Treat them as a guide, not a spec.
 
 ## Latency
 

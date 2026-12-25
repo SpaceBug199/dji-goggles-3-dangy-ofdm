@@ -12,10 +12,10 @@ OpenOFDM VTX ))) Sparrow2 O4 radio (wideband 33 MHz RX LPF + ChFIR bypass + HW D
                  │    + clean-room CEVA-XC DSP (dsp_boot.bin, dsp_rpc.bin)
                  │    └─ 2-ant MRC FFT1024 + tracking + EQ + 16-QAM slicing on Sparrow2
                  │         └─ USB 3.0 (1209:5332, 12.27 MB/s, 480 B/sym) ─► open_ofdm_view (framing + OSD + NV12 IDCT) ─► VIDEO0
-                 └─ [Reception engine E3T (default), --engine hook] radio_hook.bin + cp_hook.bin (IQ66/IQ44 raw stream ─► host OFDM)
+                 └─ [Engine E3T, --engine hook] radio_hook.bin + cp_hook.bin (IQ66/IQ44 raw stream ─► host OFDM)
 ```
 
-Status: **alpha / WIP**. Live `720p60` from real transmitters works on physical Goggles 3 with all three engines: `E3T` (`--engine hook`, the default), `DSP` (`--engine s2`) and `DSP 4 antennas` (`--engine s2-4ant`, from an unfinished upstream branch). Both DSP engines have flown only a few times. The other video modes were only tested against `fpvDROID`'s synthetic transmitter.
+Status: **alpha / WIP**. Live `720p60` from real transmitters works on physical Goggles 3 with all three engines: `E3T` (`--engine hook`), `DSP` with 2 antennas (`--engine s2`) and `DSP 4 antennas` (`--engine s2-4ant`, the menu's default). `540p90` has been flown by testers. The other video modes were only tested against `fpvDROID`'s synthetic transmitter.
 
 ## Architecture & How Reception Works
 
@@ -25,7 +25,7 @@ Based on `Auburn/fpvDROID` and `gilankpam/kepyur`:
 
 - **OFDM framing:** 1024-point OFDM (`N = 1024`, cyclic prefix `CP = 32`, symbol length `T = 1056`) over 889 active subcarriers (`K = -444..+444`, DC hole `-8..+3`), 24 continual pilots for timing/carrier PI tracking, 112 comb/scattered pilots for channel equalization, and 16-QAM data cells XOR-scrambled per 4-symbol pilot cycle.
 - **Wideband (`720p60`, `960x720p60`, `540p90`, `540p90 crop`, `1080p30`):** **27 MS/s** OFDM sample rate (**23.41 MHz** occupied bandwidth).
-- **`540p90` (90 pictures a second):** never flown, only tested against synthetic signals. It is told from 720p60 and 540p90 crop only by the VTX status byte of the data link: without that byte no 540p90 picture is shown (on purpose). Display, lossless recording (90 fps, about 550 MB a minute) and the tools handle its rate.
+- **`540p90` (90 pictures a second):** flown by testers only, otherwise tested against synthetic signals. It is told from 720p60 and 540p90 crop only by the VTX status byte of the data link: without that byte no 540p90 picture is shown (on purpose). Display, lossless recording (90 fps, about 550 MB a minute) and the tools handle its rate.
 - **Narrowband (`540p60`):** **17 MS/s** OFDM sample rate (**14.74 MHz** occupied bandwidth).
 - **Data link & OSD:** 3 subcarriers (`K = -9..-11`) carry a rate-1/2 Viterbi-coded stream with CRC8 packets for VTX status (`0xFF`) and Betaflight MSP DisplayPort OSD (`50×18` / `53×20` grid).
 - **Video coding:** Variable-length DCT macroblocks (`16×8` pixels: two `8×8` luma + two `8×8` chroma halves), decoded directly to **NV12** for the Goggles 3 `VIDEO0` display plane.
@@ -52,7 +52,7 @@ Changed for both DSP engines in this version, on the host's side:
 - **Fresher weights:** `S2_DEMOD_TRACK_REFRESH` level 1 (`track=13`) with 2 antennas, so a weight is made from 8 symbols instead of 32 and twice as often. `--track 12` is upstream's default. With 4 antennas 15 is the default, as upstream since 8d7c166. The firmware goes back to level 0 by itself if it does not keep up.
 - **Weak pictures are shown:** a picture was thrown away when more than half of its symbols were worse than -18 dB; now -13 dB. Noise is still told apart.
 
-#### Raw-IQ Hook (engine `E3T`, `--engine hook`, the default)
+#### Raw-IQ Hook (engine `E3T`, `--engine hook`)
 
 The setting **Reception engine: E3T**, `--engine hook` or, without `--engine`, any explicit `--bw 20|27|27cp|30` takes the original `radio_hook.bin` + `cp_hook.bin` raw-IQ streaming path with OFDM demodulation on the Cortex-A55 host:
 

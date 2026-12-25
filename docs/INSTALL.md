@@ -120,7 +120,7 @@ with the web app at <https://dev.tinkerglass.org/app/>, with **Developer mode** 
 2. Pick your channel or press **Scan Now**. **UP / DOWN** changes the channel.
 3. **BACK** leaves the mod and brings the DJI radio back.
 
-**Picture**, **OSD** and **Recordings** (v0.2.4) are in the channel list, below the bands. How to record and get an MP4: [README](../README.md#record-watch-get-an-mp4).
+**Picture**, **OSD** and **Recordings** (v0.2.4) are in the channel list, below the bands. How to record and get an MP4: [README](../README.md#record-and-get-an-mp4).
 
 Settings: **More → tinkerglass → Mods → OpenOFDM**. What each one does: [SETTINGS.md](SETTINGS.md).
 

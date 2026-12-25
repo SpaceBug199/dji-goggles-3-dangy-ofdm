@@ -7,7 +7,7 @@ The steps below are for the Goggles 3. For the Goggles N3 see [BUILD-N3.md](BUIL
 ## Before you start
 
 - **Fly with the system's own goggles, never with the mod.** The Goggles 3 only lie next to you and record.
-- Goggles 3 need firmware `01.00.1600`. [Install the mod](../README.md#install-on-goggles-3) into memory only: a restart removes it.
+- Goggles 3 need firmware `01.00.1600`. [Install the mod](../README.md#install) into memory only: a restart removes it.
 - Use 720p60, a channel and a power that are allowed where you are, and set **RF Band** to **Wide**.
 - A quad on the bench gets hot: blow air at it, use low power and unplug it between the runs.
 - Set **Settings** to `Advanced` to see all settings. After a change of **Engine**, press **BACK** and open the channel again.
