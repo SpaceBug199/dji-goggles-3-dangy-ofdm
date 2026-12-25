@@ -12,6 +12,14 @@
 #include <stdio.h>
 #include <string.h>
 
+/* TG_PATH_DATA comes from tg_contract.h: included here, because look.h includes this header before settings.c includes the
+ * contract, and without it the path was "open_ofdm/dev.conf", relative: dev.conf was never read on the goggles */
+#if defined(__has_include)
+#if __has_include("tg_contract.h")
+#include "tg_contract.h"
+#endif
+#endif
+
 #define OFDM_DEV_FILE "dev.conf"
 #if defined(TG_PATH_DATA)
 #define OFDM_DEV_PATH TG_PATH_DATA "/open_ofdm/" OFDM_DEV_FILE
