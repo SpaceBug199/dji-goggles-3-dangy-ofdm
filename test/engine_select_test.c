@@ -108,7 +108,8 @@ int main(void) {
     /* race: off as released; the engine "DSP race" / "DSP ultra" turns its switches on, a dev.conf key of each still wins */
     CHECK(!with("").race && !with("").panel_90 && !with("").panel_rows && !with("").direct && !with("").pll_lock && !with("").inline_row);
     CHECK(!with("panel_90=1\n").panel_90 && dev("panel_90=1\n").panel_90 && !dev("panel_90=0\n").panel_90);
-    CHECK(!with("video_mode=540p90\n").panel_90);                       /* 540p90 alone: 60 Hz panel, as released */
+    CHECK(with("video_mode=540p90\n").panel_90 && !with("video_mode=540p90\n").race);   /* 540p90 alone: 90 Hz panel, as released (v0.2.3) */
+    CHECK(!both("video_mode=540p90\n", "panel_90=0\n").panel_90);
     s = with("engine=DSP race\n");
     CHECK(s.race == 1 && s.engine == DSP4 && !s.bits16 && s.panel_90 && s.panel_rows && !s.direct && !s.pll_lock && !s.inline_row);
     s = with("engine=DSP ultra\n");

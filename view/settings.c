@@ -185,8 +185,8 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     /* The menu's alone: a panel_follow left in dev.conf from before it was there must not hold against the switch */
     if (c.cfg && ofdm_conf_value(c.cfg, "panel_follow", v, sizeof v)) s->panel_follow = on_flag(v, s->panel_follow);
     PICK("video_mode", video_mode, VIDEO_MODE);
-    if (s->race && (s->video_mode == 3 || s->video_mode == 4) && !(c.dev && ofdm_conf_value(c.dev, "panel_90", v, sizeof v)))
-        s->panel_90 = 1;    /* 540p90 / 540p90 crop chosen: the panel at 90 Hz unless dev.conf panel_90=0 */
+    if ((s->video_mode == 3 || (s->race && s->video_mode == 4)) && !(c.dev && ofdm_conf_value(c.dev, "panel_90", v, sizeof v)))
+        s->panel_90 = 1;    /* 540p90 chosen (with race 540p90 crop too): the panel at 90 Hz, unless dev.conf panel_90=0 */
     FLAG("lost", lost);
     if (get(&c, "hold", v, sizeof v)) s->hold = HOLD_S[choice(v, HOLD, 2)];       /* (unknown: 8 s) */
     if (get(&c, "c2d", v, sizeof v)) s->c2d = C2D_STRIPS[choice(v, C2D, 0)];
