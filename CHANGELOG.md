@@ -17,6 +17,14 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   for 30: about 5.3 ms in the middle of the screen without a drift. Not flown, and not run on goggles as merged here
   ([TECHNICAL.md](docs/TECHNICAL.md#the-panels-clock-viewgenlockh-viewtrimc)).
 
+### Radio: 16-bit samples as a test engine (earlynerd, #14)
+
+- **New choice under *Engine*: `DSP 16-bit (test)`** (Goggles 3). It takes 16-bit instead of 8-bit samples from all four
+  antennas, and bypasses an antenna's external amplifier on a strong signal. `DSP (recommended)` stays the default and is
+  unchanged: the new engine has its own firmware ([`ant4w/`](ant4w/README.md)).
+- As first merged it took 1168 us for a chunk that lasts 1252 us, and lost chunks. The samples are now copied while the DSP
+  works on the symbol before: 948 us on a Goggles 3, no losses. Measured without a transmitter so far; not flown.
+
 ### Menu and recordings
 
 - `open_ofdm.log` shows the installed plugin version and UTC session start time. Each Sparrow2 load attempt

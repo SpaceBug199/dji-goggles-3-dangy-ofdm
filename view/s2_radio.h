@@ -70,6 +70,9 @@ int s2_radio_tune(int freq_mhz, int band_narrow, int two_ant, int gain_db, int u
 /* Start continuous Phase C demodulation streaming (`struct s2_ofdm_sym_pkt` x 32 per URB). */
 int s2_radio_start(int two_ant, int auto_fe);
 
+/* 1: the images are those of ant4w/, which say in the start's answer whether the samples come as 16 bits (for the log). */
+void s2_radio_set_bits16(int on);
+
 /* Non-blocking mid-stream gain latch (when auto_fe == 0 or manual override). */
 int s2_radio_gain(int gain_db, int two_ant);
 

@@ -67,7 +67,7 @@ Step by step: [docs/INSTALL.md](docs/INSTALL.md)
 | Setting | Options | Start with |
 |---|---|---|
 | **Settings** | Simple / Advanced | Simple |
-| **Engine** | DSP / E3T | DSP (recommended) |
+| **Engine** | DSP / DSP 16-bit (test) / E3T | DSP (recommended) |
 | **Recording** | Off / DJI 30 fps / Lossless 60 fps / Both | Lossless 60 fps |
 | **Start recording** | Switch or button / Automatic | Switch or button |
 | **Resume last channel** | On / Off | On |

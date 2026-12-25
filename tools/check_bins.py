@@ -9,6 +9,7 @@ compared with the shipped file, byte for byte. For a reviewer who has to know wh
 It runs the builders that the images were made with and changes nothing in the repository:
   dsp/build_dsp.py, ant4/dsp/build_dsp.py (also with --doubt)   the DSP images, no compiler needed
   ant4/hook/build_ap_ofdm.py                                     every target of the 4-antenna radio images
+  ant4w/dsp/build_dsp.py, ant4w/hook/build_ap_ofdm.py            the images of "DSP 16-bit (test)"
   ant4u/hook/build_ap_ofdm.py                                    in a copy of ant4u/hook beside an empty assets/, as ant4u/README.md says
   hook/build_ap_ofdm.py --check                                  the 2-antenna AP image
 Exit 0: every shipped .bin was rebuilt. Exit 1: some were not, they are listed.
@@ -47,6 +48,8 @@ def dsp_images(tmp: Path) -> list[tuple[str, bytes]]:
                               "--fe-test-out", "a_fe27_test.bin", "--fe-live-out", "a_fe27_live.bin"]),
         ("ant4/dsp/build_dsp.py", ["-o", "b_rpc.bin", "--boot-out", "b_boot.bin"]),
         ("ant4/dsp/build_dsp.py --doubt", ["-o", "c_rpc.bin", "--boot-out", "c_boot.bin"]),
+        ("ant4w/dsp/build_dsp.py", ["-o", "d_rpc.bin", "--boot-out", "d_boot.bin"]),
+        ("ant4w/dsp/build_dsp.py --doubt", ["-o", "e_rpc.bin", "--boot-out", "e_boot.bin"]),
     ]
     for how, args in runs:
         script, *extra = how.split()
@@ -82,6 +85,7 @@ def main() -> int:
         tmp = Path(t)
         built += dsp_images(tmp)
         built += radio_images(REPO / "ant4" / "hook" / "build_ap_ofdm.py", "ant4/hook/build_ap_ofdm.py")
+        built += radio_images(REPO / "ant4w" / "hook" / "build_ap_ofdm.py", "ant4w/hook/build_ap_ofdm.py")
         # ant4u's images are built in a copy of its hook/ beside an empty assets/ (ant4u/README.md)
         shutil.copytree(REPO / "ant4u" / "hook", tmp / "u" / "hook")
         (tmp / "u" / "assets").mkdir()

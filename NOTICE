@@ -70,6 +70,9 @@ Other contributors: Spacebug (SpaceBug199) wrote the radio bring-up fix after a 
 2:3 upscale, LO canceller) and the latency bench in tools/g2g_bench; j4sper wrote the switch from Analog in Select
 Aircraft (pull request #2).
 
+The sources in ant4w/ are those of ant4/ with earlynerd's commits 240c444 and ce7eab0 ported (pull request #14, by j4sper);
+hook/ap_ofdm.c, hook/s2/s2_dsp_rpc.h and dsp/ were changed since (ant4w/README.md). Licences as in ant4/.
+
 The sources in ant4u/ are copies from the same branch, commit 67d9f44 (full hash in ant4u/COMMIT),
 AGPL-3.0-or-later, with the files marked so under MIT; ant4u/hook/s2/s2_ofdm_demod.h was changed (ant4u/README.md).
 assets/cp_ofdm4u2.bin and assets/ap_ofdm4u3.bin are built from them, assets/ap_ofdm4u2.bin from the unchanged copy. The images assets/ap_ofdm4u.bin and assets/cp_ofdm4u.bin are unchanged copies of that branch's commit 1d34efe.

@@ -458,6 +458,8 @@ static inline int s2_ant_count_from_mode(int ant_mode) {
 #define S2_U_AMT_CAL_DCOC    10u
 static int g_s2_ucal;
 void s2_radio_set_upstream_cal(int on) { g_s2_ucal = on ? 1 : 0; }
+static int g_s2_bits16;
+void s2_radio_set_bits16(int on) { g_s2_bits16 = on ? 1 : 0; }
 
 static int env_off(const char *name) {
     const char *v = getenv(name);
@@ -1019,9 +1021,10 @@ int s2_radio_start(int two_ant, int auto_fe) {
     else if (g_s2.chunk_sz == (uint32_t)S2_DEMOD_CHUNK_DBT_SZ)
         fprintf(stderr, "s2_radio: DEMOD_STREAM with the slicer's doubts (%u B chunks)\n", g_s2.chunk_sz);
     fprintf(stderr,
-            "s2_radio: DEMOD_STREAM started (%d-ant track=%u slip=%d level=%d catchup=%d keep_shift=%d "
+            "s2_radio: DEMOD_STREAM started (%d-ant%s track=%u slip=%d level=%d catchup=%d keep_shift=%d "
             "skip_ahead=%d agc_peaks=%d dc_hole=%d%s)\n",
-            n_ants, (rsp.v3 >> 27) & 0x1fu,
+            n_ants, !g_s2_bits16 ? "" : (rsp.v2 & (1u << 2)) ? " 16-bit" : " 8-bit",     /* ant4w: S2_DEMOD_RSP2_DOOR2 */
+            (rsp.v3 >> 27) & 0x1fu,
             (rsp.v3 & S2_DEMOD_RSP_SLIP) ? 1 : 0,
             (rsp.v3 & S2_DEMOD_RSP_LEVEL) ? 1 : 0,
             (rsp.v3 & S2_DEMOD_RSP_CATCHUP) ? 1 : 0,

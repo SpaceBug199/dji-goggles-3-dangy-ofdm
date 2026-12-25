@@ -69,6 +69,20 @@ int main(void) {
     s = with("osd=1\n");                    CHECK(s.read && s.engine == DSP4);      /* saved by an older version */
     s = with("engine=E3T\n");               CHECK(s.engine == E3T && !s.follow);
     s = with("engine=DSP (recommended)\n"); CHECK(s.engine == DSP4 && DEFAULT_WEIGHTS(s));
+    CHECK(!s.bits16 && !ofdm_dsp4_bits16(&s));
+    /* the 16-bit engine: the same but for the firmware, and only with the settings it has images for */
+    s = with("engine=DSP 16-bit (test)\n"); CHECK(s.engine == DSP4 && s.bits16 && DEFAULT_WEIGHTS(s));
+#if !defined(TG_TUNE_LAYOUT) || TG_TUNE_LAYOUT != 2
+    CHECK(ofdm_dsp4_bits16(&s));
+    s = with("engine=DSP 16-bit (test)\nbroken=Hide (cells)\n"); CHECK(ofdm_dsp4_bits16(&s) && ofdm_dsp4_doubts(&s));
+    s = both("", "engine=DSP 16-bit (test)\n"); CHECK(ofdm_dsp4_bits16(&s));
+    s = both("engine=DSP 16-bit (test)\n", "weights=Steadier\n"); CHECK(s.bits16 && !ofdm_dsp4_bits16(&s));
+    s = both("engine=DSP 16-bit (test)\n", "rx_log=1\n"); CHECK(s.bits16 && !ofdm_dsp4_bits16(&s));
+    s = both("engine=DSP 16-bit (test)\n", "engine=DSP (recommended)\n"); CHECK(!s.bits16);
+#else
+    CHECK(!ofdm_dsp4_bits16(&s));       /* the N3 has no such images */
+#endif
+    s = with("engine=E3T\n"); CHECK(!s.bits16);
     /* the menu's values of before: every DSP is the recommended one now */
     s = with("engine=DSP 4 antennas\n");    CHECK(s.engine == DSP4 && DEFAULT_WEIGHTS(s));
     s = with("rx=v4\nengine=DSP\nosd=0\n"); CHECK(s.engine == DSP4 && s.rx == 2 && s.osd == 0);

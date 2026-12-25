@@ -37,9 +37,10 @@ static int choice(const char *v, const char *const *labels, int dflt) {
 static const char *const HUD_SIDE[] = { "Off", "Left", "Right", "Center", NULL };
 static const char *const HUD_VPOS[] = { "Bottom", "Middle", "Top", NULL };
 static const char *const HUD_SIZE[] = { "Small", "Medium", "Large", "Extra large", NULL };
-/* dev.conf's engines, by OFDM_ENGINE_*; the menu has "DSP (recommended)" and "E3T" */
+/* dev.conf's engines, by OFDM_ENGINE_*; the menu has "DSP (recommended)", "DSP 16-bit (test)" and "E3T" */
 static const char *const ENGINE[] = { "E3T", "DSP", "DSP 4 antennas", "DSP 4 antennas (upstream)", NULL };
 #define ENGINE_MENU_DSP "DSP (recommended)"
+#define ENGINE_MENU_16  "DSP 16-bit (test)"
 static const char *const RX[] = { "Flown", "v3", "v4", NULL };
 static const char *const OSD_FONT[] = { "Letters only", "With symbols", "Betaflight font", "Font from SD card", NULL };
 static const char *const WARNINGS[] = { "Off", "Signal and battery", "Recording too", NULL };
@@ -84,6 +85,7 @@ static int get(const conf_t *c, const char *key, char *out, size_t n) {
 
 void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     s->engine = OFDM_ENGINE_DSP4;
+    s->bits16 = 0;
     s->osd = 1;
     s->osd_font = 0;
     s->warnings = 1;    /* Signal and battery */
@@ -211,12 +213,14 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
         look_parse(own, &s->look_set);
     }
 
-    /* the engine: the menu's two, or one of dev.conf's */
+    /* the engine: the menu's three, or one of dev.conf's */
     if (c.dev && ofdm_conf_value(c.dev, "engine", v, sizeof v)) {
         s->iq_rec = !strcmp(v, OFDM_ENGINE_MENU_IQ);
-        s->engine = !strcmp(v, ENGINE_MENU_DSP) ? OFDM_ENGINE_DSP4 : s->iq_rec ? OFDM_ENGINE_E3T : choice(v, ENGINE, s->engine);
+        s->bits16 = !strcmp(v, ENGINE_MENU_16);
+        s->engine = s->bits16 || !strcmp(v, ENGINE_MENU_DSP) ? OFDM_ENGINE_DSP4 : s->iq_rec ? OFDM_ENGINE_E3T : choice(v, ENGINE, s->engine);
     } else if (c.cfg && ofdm_conf_value(c.cfg, "engine", v, sizeof v)) {
         /* the menu has no IQ recorder since v0.2.3: one a 0.2.3-dev menu saved is DSP now (dev.conf can still pick it) */
+        s->bits16 = !strcmp(v, ENGINE_MENU_16);
         s->engine = !strcmp(v, "E3T") ? OFDM_ENGINE_E3T : OFDM_ENGINE_DSP4;
     }
     /* the IQ recorder: the menu's engine, or dev.conf's switches (which only dev.conf has) */
@@ -278,6 +282,10 @@ int ofdm_engine_pick(int cli, int raw_bw, const ofdm_settings_t *s) {
 /* (built without "corrected after combining" and the extra log: ap_ofdm.c S2_AP_DOUBT) */
 int ofdm_dsp4_doubts(const ofdm_settings_t *s) {
     return s->doubt_cells && (s->follow || s->steady) && s->steady != 2 && !s->follow_fix && !s->rx_log;
+}
+
+int ofdm_dsp4_bits16(const ofdm_settings_t *s) {
+    return s->bits16 && s->follow && s->follow_fast && !s->steady && !s->follow_fix && !s->rx_log;
 }
 
 int ofdm_dsp4_images(const ofdm_settings_t *s, const char **ap, const char **cp) {

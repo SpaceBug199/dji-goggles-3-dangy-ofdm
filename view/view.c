@@ -5268,6 +5268,12 @@ int main(int argc, char **argv) {
             const char *ap_name, *cp_name;
             const int ours = ap_path == ap_std && cp_path == cp_std;       /* they belong together */
             const int fol = ours && ofdm_dsp4_images(&set, &ap_name, &cp_name);
+            /* the firmware of ant4w/: its five images belong together, so none of them may be another one given */
+            const int wide = fol && l1c_path == l1c_std && rpc_path == rpc_std && ofdm_dsp4_bits16(&set);
+            if (wide) {
+                ap_name = ofdm_dsp4_doubts(&set) ? "ap_ofdm4wd.bin" : "ap_ofdm4w.bin";
+                cp_name = "cp_ofdm4w.bin";
+            } else if (set.bits16) fprintf(stderr, "open_ofdm (s2): no 16-bit images for these settings, the usual engine\n");
             if (fol) {
                 snprintf(ap_buf, sizeof ap_buf, "%s%s", ASSET(""), ap_name);
                 snprintf(cp_buf, sizeof cp_buf, "%s%s", ASSET(""), cp_name);
@@ -5279,6 +5285,12 @@ int main(int argc, char **argv) {
                     fol && set.rx_log ? ", extra log" : "", fol ? " (our firmware)" : "", files.ap, files.cp);
             files.l1c = l1c_path == l1c_std ? ASSET("l1c_ofdm4.bin") : l1c_path;
             if (rpc_path == rpc_std) files.rpc = fol && ofdm_dsp4_doubts(&set) ? ASSET("dsp_rpc4d.bin") : ASSET("dsp_rpc4.bin");
+            if (wide) {
+                files.l1c = ASSET("l1c_ofdm4w.bin");
+                files.rpc = ofdm_dsp4_doubts(&set) ? ASSET("dsp_rpc4wd.bin") : ASSET("dsp_rpc4w.bin");
+                fprintf(stderr, "open_ofdm (s2): 16-bit samples of all 4 antennas (ant4w/, test)\n");
+            }
+            s2_radio_set_bits16(wide);
             if (fol && ofdm_dsp4_doubts(&set)) fprintf(stderr, "open_ofdm (s2): with the slicer's doubts (%s)\n", files.rpc);
             files.ants = 4;
             if (!g_lo_given && radio_set_s2_lo_khz(set.lo_offset) == 0 && set.lo_offset != 0)

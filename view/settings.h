@@ -25,6 +25,7 @@ enum { OFDM_ENGINE_E3T, OFDM_ENGINE_DSP /* 2 antennas */, OFDM_ENGINE_DSP4 /* 4 
 
 typedef struct {
     int engine;     /* OFDM_ENGINE_*: where the signal is demodulated; read once, at the start */
+    int bits16;     /* 1 = the menu's "DSP 16-bit (test)": engine DSP 4 antennas with the firmware of ant4w/ (Goggles 3) */
     int osd;        /* 1 = show Betaflight MSP DisplayPort OSD */
     int hud_side;   /* G3H_SIDE_*: 0=Off, 1=Left, 2=Right, 3=Center */
     int hud_vpos;   /* G3H_VPOS_*: 0=Bottom, 1=Middle, 2=Top */
@@ -106,6 +107,9 @@ int ofdm_engine_pick(int cli, int raw_bw, const ofdm_settings_t *s);
  * when nothing follows, which is upstream's pair. Steadier picture in motion follows by itself and has a CP image of its own,
  * so Faster weights that follow do nothing with it. */
 int ofdm_dsp4_images(const ofdm_settings_t *s, const char **ap, const char **cp);
+/* 1: the images of ant4w/ instead (16-bit samples of all 4 antennas). They exist for the menu's settings only: weights that
+ * follow, faster; with others from dev.conf (steadier, corrected, extra log) it is 0 and the engine is the usual one. */
+int ofdm_dsp4_bits16(const ofdm_settings_t *s);
 /* 1: ofdm_dsp4_images gives the images with the slicer's doubts, which want dsp_rpc4d.bin */
 int ofdm_dsp4_doubts(const ofdm_settings_t *s);
 
