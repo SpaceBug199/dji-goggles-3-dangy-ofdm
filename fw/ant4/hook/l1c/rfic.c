@@ -51,7 +51,9 @@ static void rfic_hw_power_reset(void)
 {
     /* Route physical RF GPIO pads to the 0x5200c8xx RF GPIO controller (live-verified: +15 dB RX
      * sensitivity jump once the external 5.8 GHz FEM RX LNAs actually receive Bank 1/2 drives!). */
+#ifndef S2_FEM_NO_ROUTE
     S2_REG32(0x400050d0u) = 0x00010060u;
+#endif
     S2_REG32(0x520000f8u) = 0u;
     S2_REG32(0x5200cc18u) = 0u;
     S2_REG32(0x5200cc38u) = 0u;
@@ -270,8 +272,9 @@ static int rfic_cold_init(const struct spi_port *spi)
         /* 0x29bc: ref / charge-pump / LDO trims + stock B1 0x41=0x30, 0x4d=0x45 */
         0x7c01u, 0x4130u, 0x4d45u, 0x4269u, 0x5d29u, 0x5eb9u, 0x4681u, 0x4a0fu, 0x4912u, 0x4800u,
         0x783cu, 0x7c04u, 0x4369u, 0x7800u, 0x7c00u,
-        /* 0x297a: clear PLL enable */
+        /* 0x297a: clear PLL enable, then 0x2918: enable bank 1 ref/LDO/clock buffers for RC cal */
         0x0100u, 0x0000u, 0x7c01u, 0x5400u, 0x7c00u,
+        0x7c01u, 0x471fu, 0x541fu, 0x5627u, 0x5800u, 0x7c00u,
         /* 0x2c88..0x2d74: bank 0x0f LDOs & RX front-end banks 4..7 enable */
         0x7c0fu, 0x40ffu, 0x41ffu, 0x42ffu, 0x43ffu, 0x4480u, 0x4500u,
         0x48ffu, 0x49ffu, 0x4affu, 0x4bffu,
@@ -309,6 +312,31 @@ static int rfic_cold_init(const struct spi_port *spi)
     return 1;
 }
 
+static int g_rfic_awake[2];
+static uint32_t g_port_rc[2];
+static uint32_t g_port_rc_valid;
+static int8_t g_rx_gain_trim[4];
+static uint8_t g_dcoc_cal[4][4];
+static uint32_t g_dcoc_valid_mask;
+
+void s2_amt_lite_rf_set_port_rc(uint32_t port, uint32_t rc_code)
+{
+    if (port < 2u && rc_code <= 31u) {
+        g_port_rc[port] = rc_code;
+        g_port_rc_valid |= (1u << port);
+    }
+}
+
+void s2_amt_lite_rf_set_rx_trim(const int8_t trim[4])
+{
+    for (unsigned a = 0u; a < 4u; a++) {
+        int32_t t = (int32_t)trim[a];
+        if (t < -12) t = -12;
+        if (t >  12) t =  12;
+        g_rx_gain_trim[a] = (int8_t)t;
+    }
+}
+
 enum s2_amt_lite_status s2_amt_lite_measure_rc(uint32_t port, uint32_t *rc_code)
 {
     /* The two-port RC path needs an already clocked RFIC control block. */
@@ -316,15 +344,18 @@ enum s2_amt_lite_status s2_amt_lite_measure_rc(uint32_t port, uint32_t *rc_code)
     if ((S2_REG32(AFE_LOCK_REGISTER) & 1u) == 0u) return S2_AMT_LITE_CLOCK_UNLOCKED;
 
     struct spi_port spi = init_port(port);
-    int began = rfic_cold_init(&spi) &&
-                spi_write(&spi, 0x7cu, 1u) && spi_write(&spi, 0x41u, 0x30u) &&
+    int init_ok = g_rfic_awake[port] ? 1 : rfic_cold_init(&spi);
+    if (init_ok) g_rfic_awake[port] = 1;
+    int began = init_ok &&
+                spi_write(&spi, 0x7cu, 1u) && spi_write(&spi, 0x47u, 0x1fu) &&
+                spi_write(&spi, 0x54u, 0x1fu) && spi_write(&spi, 0x41u, 0x30u) &&
                 spi_write(&spi, 0x4du, 0x4du) && spi_write(&spi, 0x7cu, 0u) &&
                 spi_write(&spi, 0x00u, 0xc0u);
     uint8_t result = 0u;
     if (began) {
         for (unsigned tries = 0u; tries < RC_POLL_LIMIT; tries++) {
-            /* Stock waits 2080 iterations before reading the RC status. */
-            for (volatile unsigned i = 0u; i < 2080u; i++) cm7_nop();
+            /* Stock 0x7301cffa waits 10 us per poll before reading reg 0x02. */
+            delay_us(10u);
             if (!spi_read(&spi, 0x02u, &result) || (result & RC_DONE) != 0u) break;
         }
     }
@@ -334,10 +365,12 @@ enum s2_amt_lite_status s2_amt_lite_measure_rc(uint32_t port, uint32_t *rc_code)
     if (!began || !restored || (result & RC_DONE) == 0u) return S2_AMT_LITE_TIMEOUT;
 
     *rc_code = result & 31u;
+    g_port_rc[port] = *rc_code;
+    g_port_rc_valid |= (1u << port);
     return S2_AMT_LITE_OK;
 }
 
-static uint8_t gain_db_to_rfic_idx(int32_t gain_db)
+static uint8_t gain_db_to_rfic_idx(int32_t gain_db, int32_t trim_steps)
 {
     /* Live-verified Band 4 RFIC1 gain register table (0x73002e34..0x73002ee0, 44 monotonic steps
      * across -15..+45 dB: bits[7:5] select 5 LNA/RF gain stages 0x00..0x80, bits[4:0] attenuation).
@@ -353,11 +386,11 @@ static uint8_t gain_db_to_rfic_idx(int32_t gain_db)
     };
     if (gain_db < -41) gain_db = -41;
     if (gain_db >  45) gain_db =  45;
-    /* Live-verified 2.0 dB/step Band 4 table (0x7300507c = 0x14 = 2.0 dB):
-     * +45 dB -> idx 0 (0x16), +35 dB -> idx 5 (0x11, exact match to stock 0x5200e904), -41 dB -> idx 43 (0x80). */
-    uint32_t idx = (uint32_t)(45 - gain_db) / 2u;
-    if (idx > 43u) idx = 43u;
-    return k_band4_gain[idx];
+    /* Live-verified 2.0 dB/step Band 4 table + stock amt.bin per-antenna flatness trim (0x73035a36). */
+    int32_t idx = (45 - gain_db) / 2 + trim_steps;
+    if (idx < 0)  idx = 0;
+    if (idx > 43) idx = 43;
+    return k_band4_gain[(uint32_t)idx];
 }
 
 static void rx_adc_enable_lane(uint32_t lane, int enable)
@@ -384,8 +417,6 @@ static void rx_adc_enable_lane(uint32_t lane, int enable)
     }
     cm7_dsb();
 }
-
-static int g_rfic_awake[2] = { 0, 0 };
 
 /* Frequency-dependent Band 4 (5.47-5.97 GHz) RFIC VCO/LO, RX FE tank, and 5.8 GHz LNA resonator
  * tuning tables (stock L1C ev 0x65 @ 0x710123d0, ev 0x67 @ 0x71012a10, ev 0x66 @ 0x71012bfc, and
@@ -533,26 +564,46 @@ static enum s2_amt_lite_status rfic_start_port(uint32_t port, uint32_t pair_mask
         }
     }
 
-    /* 3. Apply initial RX gain & RX-ON latch strobes (live 0x5200e8f0..0x5200e918) */
-    uint8_t gidx = gain_db_to_rfic_idx(tune->gain_db);
+    /* 3. Apply initial RX gain (with per-antenna factory AMT trim) & RX-ON latch strobes */
+    uint8_t ge = gain_db_to_rfic_idx(tune->gain_db, (int32_t)g_rx_gain_trim[port * 2u + 0u]);
+    uint8_t go = gain_db_to_rfic_idx(tune->gain_db, (int32_t)g_rx_gain_trim[port * 2u + 1u]);
     if (pair_mask & 0x01u) {
-        if (!spi_write(&spi, 0x25u, gidx) ||
+        if (!spi_write(&spi, 0x25u, ge) ||
             !spi_write(&spi, 0x20u, 0x01u) ||
             !spi_write(&spi, 0x21u, 0x7du) ||
             !spi_write(&spi, 0x21u, 0x7cu)) return S2_AMT_LITE_TIMEOUT;
     }
     if (pair_mask & 0x02u) {
-        if (!spi_write(&spi, 0x2du, gidx) ||
+        if (!spi_write(&spi, 0x2du, go) ||
             !spi_write(&spi, 0x28u, 0x01u) ||
             !spi_write(&spi, 0x29u, 0x7du) ||
             !spi_write(&spi, 0x29u, 0x7cu)) return S2_AMT_LITE_TIMEOUT;
     }
 
-    /* 4. Program calibrated RX LPF (lpf_words[1..5], skipping timed header 0x0780) */
+    /* 4. Program per-port RC-calibrated RX LPF (lpf_words[1..5], computing cap from port's own RC) */
+    uint32_t port_cap = tune->lpf_cap;
+    if (g_port_rc_valid & (1u << port)) {
+        int32_t c = (int32_t)((S2_L1C_RFIC_LPF_MULT_33M * (g_port_rc[port] + 34u)) >> 15) - 9;
+        if (c < 48)  c = 48;
+        if (c > 255) c = 255;
+        port_cap = (uint32_t)c;
+    }
     for (unsigned i = 1u; i < 6u; i++) {
-        uint32_t w = tune->lpf_words[i];
+        uint32_t w = (i == 3u) ? (0x7700u | port_cap) : tune->lpf_words[i];
         if (!spi_write(&spi, (uint8_t)(w >> 8), (uint8_t)(w & 0xffu))) {
             return S2_AMT_LITE_TIMEOUT;
+        }
+    }
+
+    /* 4b. Re-apply cached per-antenna analog DCOC registers on RX banks 5 (even) & 6 (odd) if calibrated */
+    for (uint32_t ch = 0u; ch < 2u; ch++) {
+        uint32_t ant = port * 2u + ch;
+        if ((pair_mask & (1u << ch)) && (g_dcoc_valid_mask & (1u << ant))) {
+            if (!spi_write(&spi, 0x7cu, (uint8_t)(5u + ch))) return S2_AMT_LITE_TIMEOUT;
+            for (uint32_t r = 0u; r < 4u; r++) {
+                if (!spi_write(&spi, (uint8_t)(0x4eu + r), g_dcoc_cal[ant][r])) return S2_AMT_LITE_TIMEOUT;
+            }
+            if (!spi_write(&spi, 0x7cu, 0x00u)) return S2_AMT_LITE_TIMEOUT;
         }
     }
 
@@ -597,7 +648,9 @@ enum s2_amt_lite_status s2_amt_lite_rf_start(const volatile struct s2_amt_lite_t
     if (mask & 0x08u) fem_rx_b1 |= 0x40u;
     if (mask & 0x03u) fem_rx_b2 |= 0x02u;
     if (mask & 0x0cu) fem_rx_b2 |= 0x01u;
+#ifndef S2_FEM_NO_ROUTE /* local bench build: leave the FEM pads as found (external +15 dB LNAs not driven), like 0.4.0 */
     S2_REG32(0x400050d0u) = 0x00010060u; /* ensure RF GPIO IOMUX connects physical FEM pads */
+#endif
     S2_REG32(0x5200c868u) = 0u;
     S2_REG32(0x5200c86cu) = 0u;
     S2_REG32(0x5200c870u) = 0u;
@@ -626,17 +679,156 @@ static enum s2_amt_lite_status rfic_port_set_gain(uint32_t port, uint32_t pair_m
     struct spi_port spi = init_port(port);
     if (!spi_write(&spi, 0x7cu, 0x00u)) return S2_AMT_LITE_TIMEOUT;
     if (pair_mask & 0x01u) {
-        uint8_t ge = gain_db_to_rfic_idx(gain_even_db);
+        uint8_t ge = gain_db_to_rfic_idx(gain_even_db, (int32_t)g_rx_gain_trim[port * 2u + 0u]);
         if (!spi_write(&spi, 0x25u, ge) ||
             !spi_write(&spi, 0x21u, 0x7du) ||
             !spi_write(&spi, 0x21u, 0x7cu)) return S2_AMT_LITE_TIMEOUT;
     }
     if (pair_mask & 0x02u) {
-        uint8_t go = gain_db_to_rfic_idx(gain_odd_db);
+        uint8_t go = gain_db_to_rfic_idx(gain_odd_db, (int32_t)g_rx_gain_trim[port * 2u + 1u]);
         if (!spi_write(&spi, 0x2du, go) ||
             !spi_write(&spi, 0x29u, 0x7du) ||
             !spi_write(&spi, 0x29u, 0x7cu)) return S2_AMT_LITE_TIMEOUT;
     }
+    return S2_AMT_LITE_OK;
+}
+
+static inline int32_t rfic_iabs32(int32_t x) { return (x < 0) ? -x : x; }
+
+static uint32_t rfic_pack_dc_mag(const int32_t mi[4], const int32_t mq[4])
+{
+    uint32_t out = 0u;
+    for (unsigned a = 0u; a < 4u; a++) {
+        int32_t m = rfic_iabs32(mi[a]) + rfic_iabs32(mq[a]);
+        if (m > 255) m = 255;
+        out |= ((uint32_t)m << (a << 3));
+    }
+    return out;
+}
+
+static int rfic_write_bank_reg(const struct spi_port *spi, uint8_t bank, uint8_t reg, uint8_t val)
+{
+    return spi_write(spi, 0x7cu, bank) && spi_write(spi, reg, val) && spi_write(spi, 0x7cu, 0x00u);
+}
+
+/* Closed-loop self-verifying pre-ADC analog RFIC DCOC calibration on RX banks 5 (even) & 6 (odd):
+ *   - Temporarily bypasses RXDFE digital DCOC (desc[6] bit 22) to observe raw pre-digital ADC DC.
+ *   - Probes each candidate trim register 0x4e..0x51 (0x00 vs 0x0f); only registers with monotonic
+ *     DC sensitivity >= 32 Q4 units (2 LSB) are binary-searched to zero, while non-DC registers are
+ *     restored immediately to 0x08 (midscale) so no unrelated bias register is ever left perturbed.
+ *   - Cleanly re-enables RXDFE digital DCOC before returning. */
+enum s2_amt_lite_status s2_amt_lite_cal_dcoc(uint32_t ant_mask, uint32_t mode,
+                                             uint8_t dcoc_cal[4][4], uint32_t *valid_mask,
+                                             uint32_t *before_rms, uint32_t *after_rms)
+{
+    if ((S2_REG32(AFE_LOCK_REGISTER) & 1u) == 0u) return S2_AMT_LITE_CLOCK_UNLOCKED;
+    uint32_t mask = ant_mask & 0x0fu;
+    if (mask == 0u) return S2_AMT_LITE_BAD_ARGUMENT;
+
+    if (mode == 1u) {
+        for (uint32_t p = 0u; p < 2u; p++) {
+            uint32_t pm = (mask >> (p * 2u)) & 3u;
+            if (!pm) continue;
+            struct spi_port spi = init_port(p);
+            for (uint32_t ch = 0u; ch < 2u; ch++) {
+                if ((pm & (1u << ch)) == 0u) continue;
+                uint32_t a = p * 2u + ch;
+                for (uint32_t r = 0u; r < 4u; r++) {
+                    g_dcoc_cal[a][r] = 8u;
+                    dcoc_cal[a][r]   = 8u;
+                    (void)rfic_write_bank_reg(&spi, (uint8_t)(5u + ch), (uint8_t)(0x4eu + r), 8u);
+                }
+                g_dcoc_valid_mask &= ~(1u << a);
+            }
+        }
+        if (valid_mask) *valid_mask = g_dcoc_valid_mask;
+        if (before_rms) *before_rms = 0u;
+        if (after_rms)  *after_rms  = 0u;
+        return S2_AMT_LITE_OK;
+    }
+
+    int32_t mi0[4], mq0[4], mi1[4], mq1[4];
+    s2_amt_lite_rxdfe_set_dcoc_bypass(1);
+    if (!s2_amt_lite_rxdfe_measure_dc(mask, mi0, mq0)) {
+        s2_amt_lite_rxdfe_set_dcoc_bypass(0);
+        return S2_AMT_LITE_TIMEOUT;
+    }
+    uint32_t b_rms = rfic_pack_dc_mag(mi0, mq0);
+    uint32_t vmask = 0u;
+
+    for (uint32_t p = 0u; p < 2u; p++) {
+        uint32_t pm = (mask >> (p * 2u)) & 3u;
+        if (!pm) continue;
+        struct spi_port spi = init_port(p);
+        for (uint32_t ch = 0u; ch < 2u; ch++) {
+            if ((pm & (1u << ch)) == 0u) continue;
+            uint32_t a = p * 2u + ch;
+            uint8_t bank = (uint8_t)(5u + ch);
+            for (uint32_t r = 0u; r < 4u; r++) {
+                uint8_t reg = (uint8_t)(0x4eu + r);
+                int32_t ilo[4], qlo[4], ihi[4], qhi[4];
+                if (!rfic_write_bank_reg(&spi, bank, reg, 0u) ||
+                    !s2_amt_lite_rxdfe_measure_dc(mask, ilo, qlo) ||
+                    !rfic_write_bank_reg(&spi, bank, reg, 15u) ||
+                    !s2_amt_lite_rxdfe_measure_dc(mask, ihi, qhi)) {
+                    (void)rfic_write_bank_reg(&spi, bank, reg, 8u);
+                    continue;
+                }
+                int32_t di = ihi[a] - ilo[a];
+                int32_t dq = qhi[a] - qlo[a];
+                int use_i = (rfic_iabs32(di) >= rfic_iabs32(dq)) ? 1 : 0;
+                int32_t span = use_i ? rfic_iabs32(di) : rfic_iabs32(dq);
+                if (span < 32) {
+                    g_dcoc_cal[a][r] = 8u;
+                    dcoc_cal[a][r]   = 8u;
+                    (void)rfic_write_bank_reg(&spi, bank, reg, 8u);
+                    continue;
+                }
+                int slope_pos = (use_i ? di : dq) > 0;
+                uint32_t lo = 0u, hi = 15u;
+                uint8_t best_v = 8u;
+                int32_t best_e = 0x7fffffff;
+                int32_t v_lo = use_i ? ilo[a] : qlo[a];
+                int32_t v_hi = use_i ? ihi[a] : qhi[a];
+                if (rfic_iabs32(v_lo) < best_e) { best_e = rfic_iabs32(v_lo); best_v = 0u; }
+                if (rfic_iabs32(v_hi) < best_e) { best_e = rfic_iabs32(v_hi); best_v = 15u; }
+                for (unsigned step = 0u; step < 4u && lo <= hi; step++) {
+                    uint32_t mid = (lo + hi) >> 1;
+                    int32_t im[4], qm[4];
+                    if (!rfic_write_bank_reg(&spi, bank, reg, (uint8_t)mid) ||
+                        !s2_amt_lite_rxdfe_measure_dc(mask, im, qm)) {
+                        break;
+                    }
+                    int32_t vm = use_i ? im[a] : qm[a];
+                    if (rfic_iabs32(vm) < best_e) {
+                        best_e = rfic_iabs32(vm);
+                        best_v = (uint8_t)mid;
+                    }
+                    if (vm == 0) break;
+                    if ((vm > 0) == slope_pos) {
+                        if (mid == 0u) break;
+                        hi = mid - 1u;
+                    } else {
+                        lo = mid + 1u;
+                    }
+                }
+                (void)rfic_write_bank_reg(&spi, bank, reg, best_v);
+                g_dcoc_cal[a][r] = best_v;
+                dcoc_cal[a][r]   = best_v;
+                vmask |= (1u << a);
+            }
+        }
+    }
+
+    (void)s2_amt_lite_rxdfe_measure_dc(mask, mi1, mq1);
+    uint32_t a_rms = rfic_pack_dc_mag(mi1, mq1);
+    s2_amt_lite_rxdfe_set_dcoc_bypass(0);
+    (void)s2_amt_lite_rxdfe_measure_dc(mask, mi0, mq0);
+
+    g_dcoc_valid_mask = (g_dcoc_valid_mask & ~mask) | vmask;
+    if (valid_mask) *valid_mask = g_dcoc_valid_mask;
+    if (before_rms) *before_rms = b_rms;
+    if (after_rms)  *after_rms  = a_rms;
     return S2_AMT_LITE_OK;
 }
 

@@ -139,6 +139,45 @@ int main(void) {
     CHECK(rl_chunk(&t, p, 32) == 1);
     p[0].reserved += 1u << 8;
     CHECK(rl_chunk(&t, p, 32) == -1 && t.other == S2_RXLOG_VERSION + 1);
+
+    /* Race Mode 8-symbol fast micro-chunks: 4 micro-chunks reassemble the full 32-word record */
+    fresh();
+    for (int sc = 0; sc < 5; sc++) {
+        d.sym_in = sym;
+        s2_rxlog_take(&d, &fe, k++, 0u, 15u, 15u, 0u, 1u, 0x40404040u, 0u, 0u, 0u, 800u, 400u, 400u);
+        for (int mc = 0; mc < 4; mc++) {
+            S2_RXLOG_SET_OFF((uint32_t)(mc * 8));
+            for (int i = 0; i < 8; i++) {
+                p[mc * 8 + i].magic = S2_OFDM_SYM_PKT_MAGIC;
+                p[mc * 8 + i].sym_idx = sym++;
+                p[mc * 8 + i].reserved = g_rxlog_out[g_rxlog_word_off + (uint32_t)i];
+            }
+            const int rc = rl_chunk(&t, p + mc * 8, 8);
+            CHECK(rc == (mc == 3 ? 1 : 0));
+        }
+    }
+    S2_RXLOG_SET_OFF(0u);
+    CHECK(t.n == 5u && rl_line(&t, line, sizeof line) && strstr(line, "n=5 gain=+14..+14dB"));
+
+    /* Ultra-Race 4-symbol single-bank micro-chunks: 8 micro-chunks reassemble the full 32-word record */
+    fresh();
+    for (int sc = 0; sc < 5; sc++) {
+        d.sym_in = sym;
+        s2_rxlog_take(&d, &fe, k++, 0u, 15u, 15u, 0u, 1u, 0x40404040u, 0u, 0u, 0u, 800u, 400u, 400u);
+        for (int mc = 0; mc < 8; mc++) {
+            S2_RXLOG_SET_OFF((uint32_t)(mc * 4));
+            for (int i = 0; i < 4; i++) {
+                p[mc * 4 + i].magic = S2_OFDM_SYM_PKT_MAGIC;
+                p[mc * 4 + i].sym_idx = sym++;
+                p[mc * 4 + i].reserved = g_rxlog_out[g_rxlog_word_off + (uint32_t)i];
+            }
+            const int rc = rl_chunk(&t, p + mc * 4, 4);
+            CHECK(rc == (mc == 7 ? 1 : 0));
+        }
+    }
+    S2_RXLOG_SET_OFF(0u);
+    CHECK(t.n == 5u && rl_line(&t, line, sizeof line) && strstr(line, "n=5 gain=+14..+14dB"));
+
     printf(fails ? "%d FAILED\n" : "rxlog: ok\n", fails);
     return fails != 0;
 }

@@ -18,7 +18,8 @@ static const char g_l1c_build_tag[] = "S2BUILD:" S2_BUILD_ID;
 #define BAND4_LO_MAX_KHZ 5970500u
 #define BAND4_RX_MASK 0x0fu
 #define ADC_CLOCK_HZ 247000000u
-#define RXDFE_RESAMPLER_STEP 0x2497b425u /* 27 MSPS from the 247 MHz, /8 path */
+#define RXDFE_RESAMPLER_STEP     0x2497b425u /* 27 MSPS from the 247 MHz, /8 path */
+#define RXDFE_RESAMPLER_STEP_17M 0x3a1e1e1eu /* 17 MSPS from the 247 MHz, /8 path */
 #define PLL_FRAC_ONE (1u << 21)
 #define PLL_INT_MAX 0x3ffu
 
@@ -49,11 +50,10 @@ static uint32_t nco_step(int32_t offset_hz)
 
 static uint32_t configure(uint32_t center_khz, uint32_t ant_arg, int32_t gain_db)
 {
-    uint32_t ant_mask   = ant_arg & 0xffffu;
-    /* LO offset from the channel, signed kHz in bits 16..31: the receiver's own DC (its spur) lands this far from the
-     * middle. Below zero moves it deeper into the DC hole (view/load.h). Our encoding (s2_amt_lite_cfg_arg), not
-     * upstream's 15 bits with NARROW in bit 31: this L1C receives the wide band only. */
-    int32_t lo_off_khz = s2_amt_lite_cfg_lo_off(ant_arg);
+    uint32_t ant_mask   = ant_arg & 0x7fffu;
+    uint32_t narrow     = (ant_arg & S2_AMT_LITE_CFG_NARROW) ? 1u : 0u;
+    /* LO offset from the channel, signed kHz in bits 16..31 (-500..+500); bit 15 selects 17 MS/s narrowband. */
+    int32_t lo_off_khz  = s2_amt_lite_cfg_lo_off(ant_arg);
     if (lo_off_khz > 500 || lo_off_khz < -500) return S2_AMT_LITE_BAD_ARGUMENT;
     uint32_t lo_khz = (uint32_t)((int32_t)center_khz + lo_off_khz);
     if (lo_khz < BAND4_LO_MIN_KHZ || lo_khz > BAND4_LO_MAX_KHZ ||
@@ -93,7 +93,7 @@ static uint32_t configure(uint32_t center_khz, uint32_t ant_arg, int32_t gain_db
     int32_t eff_lo_off_khz = (int32_t)lo_khz - (int32_t)center_khz;
     tune->nco_step = (eff_lo_off_khz >= -150 && eff_lo_off_khz <= 150)
                    ? 0u : nco_step(eff_lo_off_khz * 1000);
-    tune->resampler_step = RXDFE_RESAMPLER_STEP;
+    tune->resampler_step = narrow ? RXDFE_RESAMPLER_STEP_17M : RXDFE_RESAMPLER_STEP;
     tune->lpf_cap = cap;
     tune->pll_words[0] = 0x0700u | (divider & 0xffu);
     tune->pll_words[1] = 0x0600u | ((divider >> 8) & 3u) | (((frac >> 16) & 0x3fu) << 2);
@@ -119,6 +119,11 @@ static void set_calibration(int32_t reference_trim, uint32_t rc_code)
 {
     mailbox.reference_trim = reference_trim;
     mailbox.rc_code = rc_code;
+    mailbox.rc_code_port[0] = rc_code;
+    mailbox.rc_code_port[1] = rc_code;
+    mailbox.rc_valid_mask = 0x03u;
+    s2_amt_lite_rf_set_port_rc(0u, rc_code);
+    s2_amt_lite_rf_set_port_rc(1u, rc_code);
     mailbox.calibration_valid = 1u;
     discard_tune();
 }
@@ -135,17 +140,70 @@ static uint32_t dispatch(uint32_t op, uint32_t a0, uint32_t a1, uint32_t a2)
         set_calibration((int32_t)a0, a1);
         return S2_AMT_LITE_OK;
     case S2_AMT_LITE_MEASURE_RC: {
-        if (a0 >= 2u || (int32_t)a1 < -10000000 || a2 != 0u) return S2_AMT_LITE_BAD_ARGUMENT;
+        if (a0 > 2u || (int32_t)a1 < -10000000 || a2 != 0u) return S2_AMT_LITE_BAD_ARGUMENT;
+        if (a0 == 2u) {
+            uint32_t rc0 = 16u, rc1 = 16u;
+            enum s2_amt_lite_status s0 = s2_amt_lite_measure_rc(0u, &rc0);
+            enum s2_amt_lite_status s1 = s2_amt_lite_measure_rc(1u, &rc1);
+            if (s0 == S2_AMT_LITE_OK && s1 == S2_AMT_LITE_OK) {
+                mailbox.reference_trim    = (int32_t)a1;
+                mailbox.rc_code_port[0]   = rc0;
+                mailbox.rc_code_port[1]   = rc1;
+                mailbox.rc_valid_mask     = 0x03u;
+                mailbox.rc_code           = rc1;
+                mailbox.calibration_valid = 1u;
+                discard_tune();
+                return S2_AMT_LITE_OK;
+            }
+            if (s0 == S2_AMT_LITE_TIMEOUT || s1 == S2_AMT_LITE_TIMEOUT) {
+                mailbox.calibration_valid = 0u;
+                discard_tune();
+            }
+            return (s0 != S2_AMT_LITE_OK) ? s0 : s1;
+        }
         uint32_t rc_code;
         enum s2_amt_lite_status status = s2_amt_lite_measure_rc(a0, &rc_code);
         if (status == S2_AMT_LITE_OK) {
-            set_calibration((int32_t)a1, rc_code);
+            mailbox.reference_trim    = (int32_t)a1;
+            mailbox.rc_code_port[a0]  = rc_code;
+            mailbox.rc_valid_mask    |= (1u << a0);
+            mailbox.rc_code           = rc_code;
+            mailbox.calibration_valid = 1u;
+            discard_tune();
         } else if (status == S2_AMT_LITE_TIMEOUT) {
             /* An incomplete hardware calibration invalidates earlier settings. */
             mailbox.calibration_valid = 0u;
             discard_tune();
         }
         return status;
+    }
+    case S2_AMT_LITE_SET_RX_TRIM: {
+        int8_t tr[4];
+        for (unsigned a = 0u; a < 4u; a++) {
+            tr[a] = (int8_t)((a0 >> (a << 3)) & 0xffu);
+            mailbox.rx_gain_trim[a] = tr[a];
+        }
+        s2_amt_lite_rf_set_rx_trim(tr);
+        return S2_AMT_LITE_OK;
+    }
+    case S2_AMT_LITE_CAL_DCOC: {
+        if (mailbox.state != S2_AMT_LITE_RUNNING) return S2_AMT_LITE_NOT_PREPARED;
+        uint32_t mask = a0 ? (a0 & 0x0fu) : mailbox.tune.ant_mask;
+        uint8_t cal[4][4];
+        for (unsigned a = 0u; a < 4u; a++) {
+            for (unsigned r = 0u; r < 4u; r++) cal[a][r] = mailbox.dcoc_cal[a][r];
+        }
+        uint32_t vmask = 0u, b_rms = 0u, a_rms = 0u;
+        enum s2_amt_lite_status st = s2_amt_lite_cal_dcoc(mask, a1, cal, &vmask, &b_rms, &a_rms);
+        if (st == S2_AMT_LITE_OK) {
+            for (unsigned a = 0u; a < 4u; a++) {
+                for (unsigned r = 0u; r < 4u; r++) mailbox.dcoc_cal[a][r] = cal[a][r];
+            }
+            mailbox.dcoc_valid_mask = vmask;
+            mailbox.dcoc_before_rms = b_rms;
+            mailbox.dcoc_after_rms  = a_rms;
+        }
+        return st;
     }
     case S2_AMT_LITE_CONFIGURE:
         if (mailbox.state == S2_AMT_LITE_RUNNING) {

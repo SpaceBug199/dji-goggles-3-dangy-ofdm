@@ -50,6 +50,10 @@ typedef struct {
 
     uint64_t   when[RL_A_MIN];  /* `at` of the last lines told */
     unsigned   when_i;
+    uint32_t   sub_w[S2_RXLOG_WORDS]; /* 4x 8-sym micro-chunks reassembled into one 32-word block */
+    uint32_t   sub_n, sub_idx;
+    uint64_t   sub_at;
+    uint8_t    sub_flags;
     char       out[1500];       /* lines not written yet */
 } rl_t;
 
@@ -119,13 +123,37 @@ static inline void rl_count(rl_t *t, const struct s2_rxlog *b) {
  * -1: one of a version that is not known here */
 static inline int rl_chunk(rl_t *t, const struct s2_ofdm_sym_pkt *p, size_t n) {
     uint32_t w[S2_RXLOG_WORDS];
-    if (n != S2_RXLOG_WORDS || p[0].reserved >> 16 != S2_RXLOG_MAGIC) return 0;
-    if (p[0].reserved != S2_RXLOG_ID) { t->other = (int)(p[0].reserved >> 8 & 0xffu); return -1; }
-    for (size_t i = 0; i < n; i++) w[i] = p[i].reserved;
+    uint32_t sym0 = p ? p[0].sym_idx : 0u;
+    uint8_t flags0 = p ? p[0].flags : 0u;
+    uint64_t at0 = t->at;
+    if (n > 0 && n < S2_RXLOG_WORDS && (S2_RXLOG_WORDS % n) == 0) {
+        if (p[0].reserved >> 16 == S2_RXLOG_MAGIC) {
+            if (p[0].reserved != S2_RXLOG_ID) { t->other = (int)(p[0].reserved >> 8 & 0xffu); t->sub_n = 0; return -1; }
+            for (size_t i = 0; i < n; i++) t->sub_w[i] = p[i].reserved;
+            t->sub_n = (uint32_t)n;
+            t->sub_idx = p[0].sym_idx;
+            t->sub_flags = p[0].flags;
+            t->sub_at = t->at;
+            return 0;
+        }
+        if (!t->sub_n || t->sub_n + n > S2_RXLOG_WORDS || p[0].sym_idx != t->sub_idx + t->sub_n) { t->sub_n = 0; return 0; }
+        for (size_t i = 0; i < n; i++) t->sub_w[t->sub_n + i] = p[i].reserved;
+        t->sub_n += (uint32_t)n;
+        if (t->sub_n < S2_RXLOG_WORDS) return 0;
+        t->sub_n = 0;
+        memcpy(w, t->sub_w, sizeof w);
+        sym0 = t->sub_idx;
+        flags0 = t->sub_flags;
+        at0 = t->sub_at;
+    } else {
+        if (n != S2_RXLOG_WORDS || p[0].reserved >> 16 != S2_RXLOG_MAGIC) return 0;
+        if (p[0].reserved != S2_RXLOG_ID) { t->other = (int)(p[0].reserved >> 8 & 0xffu); return -1; }
+        for (size_t i = 0; i < n; i++) w[i] = p[i].reserved;
+    }
     if (w[S2_RXLOG_WORDS - 1u] != s2_rxlog_sum(w)) return 0;      /* packets that were not written anew */
-    rl_block_t b = { .at = t->at };
+    rl_block_t b = { .at = at0 };
     memcpy(&b.b, w, sizeof w);
-    if (t->started && !(p[0].flags & S2_OFDM_SYM_FLAG_LOCK_RESET) && p[0].sym_idx - t->next < RL_LOST) b.at += p[0].sym_idx - t->next;
+    if (t->started && !(flags0 & S2_OFDM_SYM_FLAG_LOCK_RESET) && sym0 - t->next < RL_LOST) b.at += sym0 - t->next;
     if (!t->have) t->was = b.b;
     rl_count(t, &b.b);
     if (t->open && !t->stepped && t->have_before && b.b.gain_steps != t->before.b.gain_steps) { t->stepped = 1; t->step_at = b.at; }

@@ -220,6 +220,22 @@ int main(void) {
     for (int32_t cfo = -13000; cfo <= 13000; cfo += 1000)
         CHECK(wrong_phases(dc_carrier(OFDM_LO_OFFSET_4ANT, cfo, 0, &q8, &cpb), 10.0, 2000) == 0);
 
+    /* Race Mode 17 MS/s Narrowband (540p60): S2_AMT_LITE_CFG_NARROW bit 15 preserves signed 16-bit lo_off_khz,
+     * and -58 kHz puts the DC at the exact same -3.49 - 1.0 = -4.49 carrier in the DC hole at 17 MS/s. */
+    CHECK(OFDM_LO_OFFSET_4ANT_NARROW == -58);
+    for (size_t i = 0; i < sizeof offs / sizeof *offs; i++) {
+        const uint32_t aw = s2_amt_lite_cfg_arg_ex(0x0fu, offs[i], 0);
+        const uint32_t an = s2_amt_lite_cfg_arg_ex(0x0fu, offs[i], 1);
+        CHECK((aw & S2_AMT_LITE_CFG_NARROW) == 0u && (an & S2_AMT_LITE_CFG_NARROW) == S2_AMT_LITE_CFG_NARROW);
+        CHECK((an & 0x0fu) == 0x0fu && s2_amt_lite_cfg_lo_off(an) == offs[i]);
+    }
+    const double k_narrow = (double)(OFDM_LO_OFFSET_4ANT_NARROW * 1000) * (1024.0 / 17000000.0) - 1.0;
+    CHECK(fabs(k_narrow + 4.49) < 0.02);
+    for (int32_t cfo = -13000; cfo <= 13000; cfo += 1000) {
+        const double kn = (double)(OFDM_LO_OFFSET_4ANT_NARROW * 1000 - cfo) * (1024.0 / 17000000.0) - 1.0;
+        CHECK(wrong_phases(kn, 10.0, 2000) == 0);
+    }
+
     printf(fails ? "%d FAILED\n" : "lo_offset: ok\n", fails);
     return fails != 0;
 }

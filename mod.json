@@ -3,7 +3,7 @@
   "sdk": "^1.5.0",
   "id": "open_ofdm",
   "name": "OpenOFDM",
-  "version": "0.2.3",
+  "version": "0.2.4-race-ultra",
   "summary": "OpenOFDM 5.8 GHz digital FPV receiver using the goggles' own Sparrow2 radio.",
   "description": "Receives 5.8 GHz OFDM with the built-in Sparrow2 on Goggles 3 (01.00.1600) and N3 (01.00.0900, extremely experimental). DSP by earlynerd, E3T by yi5 (0x796935), based on fpvDROID/kepyur and OpenDJI/tinkerglass.",
   "authors": [
@@ -161,14 +161,14 @@
       "default": "Auto",
       "options": ["Auto", "Wide (27 MS/s / 720p60)", "Narrow (20.48 MS/s / 540p60)"],
       "live": true,
-      "help": "Auto detects Wide (720p60, 540p90, 1080p30) or Narrow (540p60); DSP: Wide.",
+      "help": "Auto detects Wide (720p60, 540p90, 1080p30) or Narrow (540p60).",
       "when": { "ui_mode": "Advanced" }
     },
     "video_mode": {
       "type": "enum",
       "label": "Video mode",
       "default": "Auto",
-      "options": ["Auto", "720p60", "1080p30", "540p90"],
+      "options": ["Auto", "720p60", "1080p30", "540p90", "540p90 crop", "540p60"],
       "live": true,
       "help": "Auto follows the VTX. A fixed mode starts sooner. 540p90: 90 Hz on G3, 60 on N3."
     },

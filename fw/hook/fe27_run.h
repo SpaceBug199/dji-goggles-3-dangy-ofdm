@@ -225,8 +225,8 @@ static uint32_t fe27_block(uint32_t limit)
     /* the DC as fe27_model: M += (sum - M) >> s, s growing to FE27_DC_SHIFT; dc = M / 1536 (43691 / 2^26) */
     uint32_t k = 0u;
     while (k < FE27_DC_SHIFT && (2u << k) <= g_fe.blocks + 1u) k++;
-    g_fe.mi += (si - g_fe.mi) >> k;
-    g_fe.mq += (sq - g_fe.mq) >> k;
+    g_fe.mi += (int32_t)(si - g_fe.mi) >> k;
+    g_fe.mq += (int32_t)(sq - g_fe.mq) >> k;
     g_fe.blocks++;
     const int32_t di = (int32_t)((g_fe.mi * 43691) >> 26), dq = (int32_t)((g_fe.mq * 43691) >> 26);
     const uint32_t dw = ((uint32_t)dq << 16) | ((uint32_t)di & 0xffffu);

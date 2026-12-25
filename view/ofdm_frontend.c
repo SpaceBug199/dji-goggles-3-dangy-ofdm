@@ -716,23 +716,27 @@ static inline int sk_neither(shares_t c) { return c.axes >= SK_AXES_QAM && c.axe
 /* ---- Mode tracking (ModeReader, ModeVote, VtxMode, PictureStart) ---- */
 #define MR_SHORT_FROM 19
 #define MR_SHORT_TO   26
+#define MR_MID_FROM   34
+#define MR_MID_TO     37
 #define MR_LONG_FROM  43
 #define MR_LONG_TO    50
 #define MODE_FIRST    3
 #define MODE_CHANGE   60
 
-typedef struct { int header_like, picture; } mode_reader_t;
+typedef struct { int header_like, mid_pic, picture; } mode_reader_t;
 
 static const ofdm_mode_t *mr_symbol(mode_reader_t *mr, int s, int picture) {
     if (s >= MR_SHORT_FROM && s <= MR_SHORT_TO && !picture) mr->header_like++;
     if (s == MR_SHORT_TO && mr->header_like < 5) return &OFDM_MODE_720P60;
+    if (s >= MR_MID_FROM && s <= MR_MID_TO && picture) mr->mid_pic++;
     if (s >= MR_LONG_FROM && s <= MR_LONG_TO && picture) mr->picture++;
-    if (s == MR_LONG_TO && mr->header_like >= 5) return mr->picture >= 4 ? &OFDM_MODE_1080P30 : &OFDM_MODE_540P90CROP;
+    if (s == MR_LONG_TO && mr->header_like >= 5)
+        return mr->picture < 4 ? &OFDM_MODE_540P90CROP : mr->mid_pic >= 2 ? &OFDM_MODE_1080P30 : &OFDM_MODE_540P90;
     return NULL;
 }
 
 static int mr_tells(const ofdm_mode_t *m) {
-    return m == &OFDM_MODE_720P60 || m == &OFDM_MODE_1080P30 || m == &OFDM_MODE_540P90CROP;
+    return m == &OFDM_MODE_720P60 || m == &OFDM_MODE_1080P30 || m == &OFDM_MODE_540P90 || m == &OFDM_MODE_540P90CROP;
 }
 
 typedef struct {

@@ -16,7 +16,8 @@
  * dev.conf lo_offset=<kHz> REPLACES this value, it is never added to it: lo_offset=0 puts the LO back on the channel,
  * lo_offset=-105 is our earlier spur shift. Beyond +-150 kHz the L1C moves the channel with the RXDFE NCO again, as
  * before e4f47d2 (the DC correction then works at the shifted DC). The other engines always use 0. */
-#define OFDM_LO_OFFSET_4ANT (-92)
+#define OFDM_LO_OFFSET_4ANT        (-92) /* 27.0 MS/s Wideband: -92 / 26.367 = -3.49 -> DC at K = -4.49 */
+#define OFDM_LO_OFFSET_4ANT_NARROW (-58) /* 17.0 MS/s Narrowband: -58 / 16.602 = -3.49 -> DC at K = -4.49 */
 
 #define OFDM_IQ_GAIN_AUTO (-1000)
 #define OFDM_ENGINE_MENU_IQ "IQ recorder"   /* the menu's third engine: E3T's radio stream, recorded raw, no picture */
@@ -38,15 +39,19 @@ typedef struct {
     int match;      /* 1 = the panel refreshes at the camera's rate (genlock.h) */
     int manual_sync; /* hold RIGHT to request a single panel adjustment */
     int sync_offset; /* signed panel timing error over the live picture */
-    int direct;     /* 1 = rows are written into the picture that is on the panel */
+    int direct;     /* 1 = front-buffer beam racing directly into active VIDEO0 buffer (Ultra-Race default 1) */
+    int pll_lock;   /* 1 = closed-loop media0_pll fractional pixel-clock tracking (Ultra-Race default 1, dev.conf pll_lock=0); owns the clock over panel_follow */
+    int pll_ahead;  /* dev.conf pll_ahead=us: genlock margin with the PLL (default 250) */
+    int pll_pct;    /* dev.conf pll_pct=50..99: percentile of what pictures need, with the PLL (default 90) */
+    int inline_row; /* 1 = zero-hop inline DSP row decode/upscale directly into front buffer (Ultra-Race default 1) */
     int lost;       /* 1 = SIGNAL LOST on the last picture after 0.3 s, and only a whole picture ends it */
     int hold;       /* "On signal loss" (hold.h): seconds the last picture stays before the status page; 0 at once, -1 always */
-    int panel_rows; /* with match: the panel reads its rows faster than they come (gl_timing_rows) */
+    int panel_rows; /* with match: the panel reads its rows faster than they come (gl_timing_rows, default 1 in Race Mode) */
     int match_first; /* with match: the panel is set before the pictures are shown and the recorder starts (panel_first.h) */
-    int video_mode; /* 0 Auto (what the VTX says), 1 720p60, 2 1080p30, 3 540p90: decoded so until the VTX names another */
-    int panel_90;   /* with match: 540p90 too gets the camera's rate, 90 Hz (gl_can); never tried on the goggles, dev.conf only */
-    int panel_follow; /* with match: the panel's clock follows the camera (gl_follow, trim.h); bench tested, not flown; the menu only, not dev.conf.
-                     * Read once, at the start */
+    int video_mode; /* 0 Auto, 1 720p60, 2 1080p30, 3 540p90, 4 540p90 crop, 5 540p60: decoded so until the VTX names another */
+    int panel_90;   /* with match: 540p90 / 540p90 crop get the camera's 90 Hz rate (gl_can, default 1 on Goggles 3) */
+    int panel_follow; /* with match: the panel's clock follows the camera (gl_follow, trim.h); the menu only, not dev.conf. Read once, at the start.
+                     * Not used while pll_lock has the clock */
     int osd_font;   /* OSD_FONT_* (osd_font.h): 1 = Betaflight's symbols, 2 = its letters too, 3 = the SD card's font */
     int warnings;   /* WARNINGS_* (hud_warn.h) */
     int rec_switch; /* 1 = the OSD's "&0".."&9" is the pilot's record switch (always, but dev.conf rec_switch=0) */

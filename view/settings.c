@@ -53,7 +53,7 @@ static const char *const WEIGHTS[] = { "Off", "On", "Faster", "On + corrected", 
 static const char *const HOLD[] = { "Search page at once", "Last picture 5 s", "Last picture 8 s", "Last picture 15 s",
                                     "Last picture 30 s", "Last picture always", NULL };
 static const int HOLD_S[] = { 0, 5, 8, 15, 30, -1 };
-static const char *const VIDEO_MODE[] = { "Auto", "720p60", "1080p30", "540p90", NULL };
+static const char *const VIDEO_MODE[] = { "Auto", "720p60", "1080p30", "540p90", "540p90 crop", "540p60", NULL };
 static const char *const BROKEN[] = { "Show", "Soften", "Hide", "Soften + hide", "Hide rows", "Hide (cells)", NULL };
 static const char *const IQ_FORMAT[] = {
     "Wide 27 MS/s (IQ66 4-Ant MRC)",
@@ -98,11 +98,15 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     s->early = 1;
     s->match = 1;
     s->manual_sync = s->sync_offset = 0;
-    s->direct = 0;
-    s->panel_rows = 0;
+    s->direct = 1;      /* Ultra-Race Lever 1: front-buffer beam racing (dev.conf direct=0 overrides) */
+    s->pll_ahead = 250;
+    s->pll_pct = 90;
+    s->pll_lock = 1;    /* Ultra-Race Lever 2: closed-loop media0_pll tracking (dev.conf pll_lock=0 overrides) */
+    s->inline_row = 1;  /* Ultra-Race Lever 3: zero-hop inline DSP row decode (dev.conf inline_row=0 overrides) */
+    s->panel_rows = 1;  /* Race Mode overdrive row scanout enabled by default (dev.conf panel_rows=0 overrides) */
     s->match_first = 0;
-    s->panel_90 = 0;
-    s->panel_follow = 0;
+    s->panel_90 = 1;    /* Race Mode 90 Hz panel refresh enabled by default for 540p90 / 540p90 crop (dev.conf panel_90=0 overrides) */
+    s->panel_follow = 0; /* the menu's slow follow; pll_lock owns media0_pll while it is on */
     s->video_mode = 0;
     s->lost = 1;        /* with Warnings */
     s->hold = HOLD_DEFAULT_S;
@@ -166,13 +170,16 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     FLAG("manual_sync", manual_sync);
     FLAG("sync_offset", sync_offset);
     FLAG("direct", direct);
+    FLAG("pll_lock", pll_lock);
+    FLAG("inline_row", inline_row);
     FLAG("panel_rows", panel_rows);
     FLAG("match_first", match_first);
     FLAG("panel_90", panel_90);
     /* The menu's alone: a panel_follow left in dev.conf from before it was there must not hold against the switch */
     if (c.cfg && ofdm_conf_value(c.cfg, "panel_follow", v, sizeof v)) s->panel_follow = on_flag(v, s->panel_follow);
     PICK("video_mode", video_mode, VIDEO_MODE);
-    if (s->video_mode == 3) s->panel_90 = 1;    /* 540p90 chosen: the panel at 90 Hz too */
+    if ((s->video_mode == 3 || s->video_mode == 4) && !(c.dev && ofdm_conf_value(c.dev, "panel_90", v, sizeof v)))
+        s->panel_90 = 1;    /* 540p90 / 540p90 crop chosen: the panel at 90 Hz unless dev.conf panel_90=0 */
     FLAG("lost", lost);
     if (get(&c, "hold", v, sizeof v)) s->hold = HOLD_S[choice(v, HOLD, 2)];       /* (unknown: 8 s) */
     if (get(&c, "c2d", v, sizeof v)) s->c2d = C2D_STRIPS[choice(v, C2D, 0)];
@@ -189,6 +196,8 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     FLAG("carrier_marks", carrier_marks);
     FLAG("hide_odd", hide_odd);
     if (get(&c, "agc_max", v, sizeof v)) s->agc_max = atoi(v);
+    if (get(&c, "pll_ahead", v, sizeof v)) { const int k = atoi(v); if (k >= 0 && k <= 3000) s->pll_ahead = k; }
+    if (get(&c, "pll_pct", v, sizeof v)) { const int k = atoi(v); if (k >= 50 && k <= 99) s->pll_pct = k; }
     if (get(&c, "lo_offset", v, sizeof v)) {    /* kHz, -500..500, instead of the default (never added to it); unknown: the default */
         const int k = atoi(v);
         if (k >= -500 && k <= 500) s->lo_offset = k;

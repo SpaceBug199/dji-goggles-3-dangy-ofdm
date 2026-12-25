@@ -47,7 +47,7 @@ int main(void) {
     CHECK(!s.read && !s.dev && ofdm_engine_pick(-1, 0, &s) == DSP4 && DEFAULT_WEIGHTS(s));
     CHECK(!s.hide && s.conceal == 1 && s.recording == OFDM_REC_LOSSLESS && s.cells == 2 && s.rec_start == OFDM_REC_START_SWITCH);
     CHECK(s.osd && s.hud_side == 3 && s.early && s.match && s.warnings == 1 && s.lost && s.aspect == 0 && s.rec_switch);
-    CHECK(!s.testmode && !s.rx_log && !s.pair && !s.c2d && !s.direct && !s.panel_rows);
+    CHECK(!s.testmode && !s.rx_log && !s.pair && !s.c2d && s.direct && s.pll_lock && s.inline_row && s.panel_rows && s.panel_90);
     CHECK(s.hold == 8);                                 /* On signal loss: Last picture 8 s */
     CHECK(!s.manual_sync && !s.sync_offset);
     s = with("manual_sync=1\nsync_offset=1\n");
@@ -105,9 +105,14 @@ int main(void) {
     s = dev("engine=DSP 3 antennas\n");     CHECK(s.engine == DSP4);
     s = dev("engine=E3T\n");                CHECK(s.engine == E3T);
     s = dev("testmode=1\n");                CHECK(s.testmode && s.engine == DSP4);
-    /* the panel at 90 Hz for 540p90: off as released, and only dev.conf turns it on */
-    CHECK(!with("").panel_90 && !with("panel_90=1\n").panel_90 && dev("panel_90=1\n").panel_90 && !dev("panel_90=0\n").panel_90);
-    /* the panel's clock follows the camera: the same */
+    /* Ultra-Race: direct, pll_lock, inline_row, panel_90, panel_rows are ON by default; dev.conf can turn each off */
+    CHECK(with("").panel_90 && with("panel_90=0\n").panel_90 && !dev("panel_90=0\n").panel_90 && dev("panel_90=1\n").panel_90);
+    CHECK(with("").panel_rows && !dev("panel_rows=0\n").panel_rows && dev("panel_rows=1\n").panel_rows);
+    CHECK(with("").direct && !dev("direct=0\n").direct && dev("direct=1\n").direct);
+    CHECK(with("").pll_lock && !dev("pll_lock=0\n").pll_lock && dev("pll_lock=1\n").pll_lock);
+    CHECK(with("").inline_row && !dev("inline_row=0\n").inline_row && dev("inline_row=1\n").inline_row);
+    CHECK(with("video_mode=540p90 crop\n").video_mode == 4 && with("video_mode=540p60\n").video_mode == 5);
+    /* the panel's clock follows the camera (menu): off by default, the menu's alone */
     CHECK(!with("").panel_follow && with("panel_follow=1\n").panel_follow && !with("panel_follow=0\n").panel_follow);
     CHECK(!both("panel_follow=0\n", "panel_follow=1\n").panel_follow && both("panel_follow=1\n", "panel_follow=0\n").panel_follow);   /* the menu's alone */
     s = both("testmode=1\n", "");           CHECK(!s.testmode);
