@@ -18,7 +18,8 @@ were lost. Now `OP_DDMA_IN` with `a3 != 0` only starts the copy; the next copy a
 before (`dsp/dsp_kernels.py`, `dsp/build_dsp.py`). `hook/ap_ofdm.c` (`s2_demod_push_p16`) starts a symbol's four lanes
 between the commands of the symbol before it, and copies only the samples the FFT needs. Measured on a Goggles 3 without a
 transmitter: 948 us, no chunk lost. Without a signal the search takes a little longer than with 8 bits (97 % real time).
-On the bench with a 720p60 transmitter: EVM -22 to -23 dB, nothing lost. Not flown.
+On the bench with a 720p60 transmitter: EVM -22 to -23 dB, nothing lost. Flown once, 2 minutes
+indoors: the picture held, with short bands of broken blocks for one picture now and then (cause open).
 
 **The search for the symbols' start** (ours, `s2_auto_cp_acquire`). It takes 1.83 ms with four 16-bit rings (0.84 ms with
 8 bits). The ring turns in 2.43 ms and the search begins 18 symbols behind the writing, so after 1.7 ms a whole turn was lost

@@ -27,7 +27,8 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 - **Fixed: the 16-bit engine locked beside the symbols** (EVM about -7 dB, broken picture). The search for the symbols' start
   reads four rings and took 1.83 ms (0.84 ms with 8 bits); after 1.7 ms the ring has gone round once, which was not counted,
   and the start came out 64 samples off. Turns are now counted by the clock, and the fine search takes the newest symbols.
-  On the bench with a 720p60 transmitter: -22 to -23 dB, nothing lost. Not flown.
+  On the bench with a 720p60 transmitter: -22 to -23 dB, nothing lost. Flown once, 2 minutes indoors: no loss of the picture,
+  about -20 dB, but short bands of broken blocks for one picture now and then. Whether 8 bits show them there too is open.
 
 ### Menu and recordings
 
