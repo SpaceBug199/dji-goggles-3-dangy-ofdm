@@ -52,7 +52,8 @@ This is a modified version of tinkerglass-mod-open-ofdm by earlynerd
 (https://github.com/earlynerd/tinkerglass-mod-open-ofdm), changed in December 2026: see CHANGELOG.md and the git
 history.
 
-The E3T demodulator (the engine E3T), most of the code this version runs on, was written by yi5 (0x796935). Most of the
+That project is a fork of the mod that yi5 (0x796935) started on 14 December 2026. The E3T demodulator (the engine E3T),
+most of the code this version runs on, was written by yi5. Most of the
 work on the Sparrow2 radio itself, the DSP engine and the combining of the four antennas, was done by earlynerd.
 
 The DSP engine (fw/hook/ap_ofdm.c, fw/hook/build_ap_ofdm.py, fw/hook/s2/, fw/dsp/, assets/ap_ofdm.bin, assets/dsp_*.bin, view/s2_radio.*,
@@ -68,8 +69,8 @@ changed. fw/ant4/hook/l1c/rfic.c is from the same branch's later commit 7d250a6 
 
 Other contributors: Spacebug (SpaceBug199) wrote the radio bring-up fix after a warm reset, Setup D (genlock trim,
 2:3 upscale, LO canceller), the latency bench in tools/g2g_bench and the IQ stream (view/iq_capture.*, view/iq_diag.c, pull
-request #13); DoTheDIY (apoorv1in) the Goggles N3 port (pull requests #3, #5, #6, #11, #12); koorya (Kirill Ivanov) the
-panel's clock following the camera; j4sper the switch from Analog in Select Aircraft (#2), the display resync (#15) and the
+request #13); DoTheDIY (apoorv1in) the Goggles N3 port (pull requests #3, #5, #6, #11, #12); koorya (Kirill Ivanov) brought
+the panel's clock following the camera over from tinkerglass-mod-analog; j4sper the switch from Analog in Select Aircraft (#2), the display resync (#15) and the
 log's version and time (#16); FLORIANSV35 the row in Select Aircraft (src/aircraft.c); basil2fxs test/fuzz/ and
 tools/check_bins.py (#8).
 

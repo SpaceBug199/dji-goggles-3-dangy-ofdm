@@ -127,25 +127,33 @@ Read [AGENTS.md](AGENTS.md) first.
 
 ## Credits
 
-**The two engines**
+**Where it comes from**
 
-- **[yi5 / 0x796935](https://github.com/0x796935)**: the E3T demodulator, most of the code this mod runs on.
-- **[earlynerd](https://github.com/earlynerd)**: the [original mod](https://github.com/earlynerd/tinkerglass-mod-open-ofdm) and the DSP engine on the Sparrow2 radio chip: 4-antenna combining, the receive amplifier fix, 16-bit samples ([#14](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/14)).
+- **[yi5 / 0x796935](https://github.com/0x796935)**: started this mod. The first version for the goggles and the E3T demodulator are theirs, and most of the code still is.
+- **[earlynerd](https://github.com/earlynerd)**: carried it on in [their fork](https://github.com/earlynerd/tinkerglass-mod-open-ofdm), which this repository comes from. The DSP engine on the Sparrow2 radio chip with all 4 antennas, much of the reception and recovery work since, and 16-bit samples ([#14](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/14)).
 
 **Contributors**
 
-- **[Spacebug](https://github.com/SpaceBug199)**: had HDZero video running on Goggles 3 on their own early on ([r/hackg3](https://www.reddit.com/r/hackg3/comments/1ym4q04/)) and joined forces. Radio and panel fixes, Setup D, the LED latency bench and its measurements ([#1](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/1)), the IQ stream ([#13](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/13)).
-- **[DoTheDIY](https://github.com/apoorv1in)**: the Goggles N3 port and its test flights ([#3](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/3), [#5](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/5), [#6](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/6), [#11](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/11), [#12](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/12)).
-- **[koorya](https://github.com/koorya)**: the panel's clock follows the camera, so the delay no longer creeps; [latency measurements](https://lab.kdf.kz/tinkerglass/open_ofdm/0.2.4-panel-follow/).
-- **[j4sper](https://github.com/j4sper-FPV)**: switching from Analog to OpenOFDM ([#2](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/2)), *Picture* in the Simple menu ([#7](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/7)), display resync and sync offset ([#15](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/15)), version and time in the log ([#16](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/16)).
+- **[Spacebug](https://github.com/SpaceBug199)**: had HDZero video running on Goggles 3 on their own early on ([r/hackg3](https://www.reddit.com/r/hackg3/comments/1ym4q04/)) and joined forces. Radio and panel fixes, Setup D, the latency benches (LED and phototransistor) and their measurements ([#1](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/1)), the IQ stream ([#13](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/13)).
+- **[DoTheDIY](https://github.com/apoorv1in)**: the Goggles N3 port, with test flights and side-by-side videos ([#3](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/3), [#5](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/5), [#6](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/6), [#11](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/11), [#12](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/12)).
+- **[koorya](https://github.com/koorya)**: brought the Analog mod's way of keeping the panel's clock on the camera's to OpenOFDM, so the delay no longer creeps; [latency measurements](https://lab.kdf.kz/) picture by picture.
+- **[j4sper](https://github.com/j4sper-FPV)**: switching from Analog to OpenOFDM ([#2](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/2)), *Picture* in the Simple menu ([#7](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/7)), display resync and sync offset ([#15](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/15)), version and time in the log ([#16](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/16)); range tests of G3 and N3 against HDZero goggles.
 - **[FLORIANSV35](https://github.com/FLORIANSV35)**: the OPENOFDM row in DJI's *Select Aircraft* menu.
 - **[basil2fxs](https://github.com/basil2fxs)**: fuzz tests, the check that rebuilds the shipped binaries, resampler fixes ([#8](https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm/pull/8)).
-- **Testers:** laker (first 540p90 log and recording), poopee256 (log of the Analog switching problem), and everyone who sends logs on [Discord](https://discord.gg/6zQ3ApQqKN).
+
+**Testing and feedback on [Discord](https://discord.gg/6zQ3ApQqKN)**
+
+- **laker**: first 540p90 report, with log and recording; found that Analog did not hand over the radio.
+- **Mad**: independent latency measurements of 720p60 and 540p90.
+- **theyamasaur**: N3 side by side with an HDZero monitor. **Harddrive**: about 20 packs indoors on two versions.
+- **poopee256**, **caakkcne**, **fpv_am**: logs and reports on Analog switching, SD cards, 540p90 and the Native picture.
+- **nemanjan00**: found the manifest too large for tinkerglass, install notes. **theone**: a finding on the receive amplifiers.
+- And everyone else who flies it and sends logs.
 
 **Built on**
 
 - **Decoder:** [Auburn/fpvDROID](https://github.com/Auburn/fpvDROID) and [gilankpam/kepyur](https://github.com/gilankpam/kepyur) (`GPL-2.0`).
-- **Platform:** [tinkerglass](https://github.com/tinkerglass-org/tinkerglass). The way to DJI's recorder and to the panel's clock is from its [Analog mod](https://github.com/tinkerglass-org/tinkerglass-mod-analog) by MacieGx and others.
+- **Platform:** [tinkerglass](https://github.com/tinkerglass-org/tinkerglass) by zuim and contributors. The way to DJI's recorder and to the panel's clock is from its [Analog mod](https://github.com/tinkerglass-org/tinkerglass-mod-analog) by MacieGx, yi5, LAP87 and others.
 - **Radio:** [OpenDJI](https://github.com/LAP87/OpenDJI) by LAP87 and contributors (receive hook, radio bring-up); Sparrow2 DSP tracking work by [lukdmine](https://github.com/lukdmine).
 - **Goggles N3:** Analog mod PR #33 (addresses), [OpenN3Display](https://github.com/nitinbngowda/OpenN3Display) by nitinbngowda (seize gate, scan slot), [TamairNV/analog-n3](https://github.com/TamairNV/analog-n3) (DSP boot through L1C, `GPL-3.0-or-later`).
 - **OSD font:** [betaflight-configurator](https://github.com/betaflight/betaflight-configurator) (`GPL-3.0`).
@@ -154,7 +162,7 @@ Something missing or wrong here? Tell us on Discord or open an issue. File by fi
 
 ## License
 
-`AGPL-3.0-or-later`: see [LICENSE](LICENSE), [NOTICE](NOTICE) and [THIRD-PARTY-NOTICES](licenses/THIRD-PARTY-NOTICES). The decoder files in `view/ofdm_*` are ported from fpvDROID and kepyur (`GPL-2.0`). This repository is a modified version of [earlynerd/tinkerglass-mod-open-ofdm](https://github.com/earlynerd/tinkerglass-mod-open-ofdm); NOTICE lists what came from where.
+`AGPL-3.0-or-later`: see [LICENSE](LICENSE), [NOTICE](NOTICE) and [THIRD-PARTY-NOTICES](licenses/THIRD-PARTY-NOTICES). The decoder files in `view/ofdm_*` are ported from fpvDROID and kepyur (`GPL-2.0`). This repository is a modified version of [earlynerd/tinkerglass-mod-open-ofdm](https://github.com/earlynerd/tinkerglass-mod-open-ofdm), a fork of the mod that yi5 started; NOTICE lists what came from where.
 
 - **Receive-only, RAM-only:** nothing is written to flash and all transmit paths stay off. Leaving the mod or restarting the goggles restores the stock radio. You are responsible for hardware safety and local RF rules.
 - **No affiliation:** not affiliated with, endorsed by or supported by DJI, HDZero or any other maker. Product names and trademarks belong to their owners.
