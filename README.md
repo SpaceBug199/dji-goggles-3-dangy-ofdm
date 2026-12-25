@@ -5,9 +5,7 @@
 [![Discord](https://img.shields.io/badge/Discord-join%20us-5865F2?logo=discord&logoColor=white)](https://discord.gg/6zQ3ApQqKN)
 ![Status](https://img.shields.io/badge/status-experimental-orange)
 
-<a href="docs/media/demo.mp4"><img src="docs/media/demo.jpg" alt="Demo video: a flight seen through the goggles" width="560"></a>
-
-*Click for the demo video.* OpenOFDM is a mod for [tinkerglass](https://github.com/tinkerglass-org/tinkerglass), a free mod platform for DJI goggles that you install from your browser.
+OpenOFDM is a mod for [tinkerglass](https://github.com/tinkerglass-org/tinkerglass), a free mod platform for DJI goggles that you install from your browser.
 
 > [!CAUTION]
 > **Experimental. Do not rely on it for flying.** The picture can break up, freeze or disappear at any time. There is no known way to reflash Goggles 3 if something goes badly wrong. No warranty.
@@ -121,8 +119,6 @@ v0.2.3 brought +15 dB reception on the Goggles 3. All changes: [CHANGELOG.md](CH
 - **OSD font:** [betaflight-configurator](https://github.com/betaflight/betaflight-configurator) (`GPL-3.0`).
 
 </details>
-
-Demo music: ZERTAL, "pyro - slowed" (not covered by this repository's license). Something missing or wrong here? Tell us on Discord or open an issue. File by file: [NOTICE](NOTICE).
 
 ## License
 
