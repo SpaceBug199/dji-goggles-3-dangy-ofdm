@@ -19,6 +19,8 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 
 ### Menu and recordings
 
+- `open_ofdm.log` shows the installed plugin version and UTC session start time. Each Sparrow2 load attempt
+  also logs the image name and UTC time from the goggles.
 - **Recordings** in the channel list and on the mod's page (Goggles 3) takes the place of *Convert*: the lossless
   recordings on the card with small pictures, the one in focus moving beside the list. **Watch** plays it in the goggles
   with its OSD: pause, picture by picture, 5 s back and on, 1/4 to 4 times the speed. **Export MP4** and **Delete** are
