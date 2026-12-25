@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -364,7 +365,18 @@ static void add_tree(iq_pull_t *p, const char *dir, const char *prefix, int dept
 }
 
 static uint32_t g_pull_flags;
+static int is_flight_dir(const char *n) {
+    if (strncmp(n, "flight", 6) || strlen(n) != 10) return 0;
+    for (int i = 6; i < 10; i++) if (n[i] < '0' || n[i] > '9') return 0;
+    return 1;
+}
+/* SD card log folder: logs only, never the recordings (cells, IQ, video) */
+static int skip_recording(const char *path) {
+    const char *dot = strrchr(path, '.');
+    return dot && (!strcasecmp(dot, ".cells") || !strcasecmp(dot, ".iqp") || !strcasecmp(dot, ".iq") || !strcasecmp(dot, ".mov") || !strcasecmp(dot, ".mp4"));
+}
 static int skip_session(const char *path) {
+    if (g_pull_flags & TGIQ_PULL_ALL) return 0;
     const int radio = (g_pull_flags & TGIQ_PULL_RADIO_BIN) != 0, flight = (g_pull_flags & TGIQ_PULL_FLIGHT) != 0;
     if (strstr(path, "/diag/") || strstr(path, "/S2Whole-")) return !radio;
     if (strstr(path, "/gls_flyctrl/") || strstr(path, "/flyctrl/")) return !flight;
@@ -397,13 +409,34 @@ iq_pull_t *iq_pull_begin(uint32_t flags) {
     add_tree(p, TG_LOG_DIR, "tinkerglass", 0, NULL);
     add_item(p, "open_ofdm/open_ofdm.log", OO_RUN_DIR "/open_ofdm.log", NULL);
     const int sess = session_id();
-    for (int k = 0; k < ((flags & TGIQ_PULL_PREV) ? 2 : 1) && sess >= 0; k++) {
+    const int all = (flags & TGIQ_PULL_ALL) != 0;
+    if (all) {
+        /* every flight session kept, oldest first */
+        DIR *fd = opendir(BLACKBOX);
+        if (fd) {
+            char *fl[1024];
+            int nf = 0;
+            struct dirent *e;
+            while ((e = readdir(fd)) && nf < 1024) if (is_flight_dir(e->d_name)) fl[nf++] = strdup(e->d_name);
+            closedir(fd);
+            qsort(fl, (size_t)nf, sizeof fl[0], cmp_str);
+            for (int i = 0; i < nf; i++) {
+                char dir[64];
+                snprintf(dir, sizeof dir, BLACKBOX "/%s", fl[i]);
+                add_tree(p, dir, fl[i], 0, skip_session);
+                free(fl[i]);
+            }
+        }
+        add_tree(p, BLACKBOX "/info", "blackbox_info", 0, NULL);
+        add_tree(p, "/mnt/media_rw/sdcard0/OPENOFDM", "sdcard_OPENOFDM", 0, skip_recording);
+    }
+    for (int k = 0; !all && k < ((flags & TGIQ_PULL_PREV) ? 2 : 1) && sess >= 0; k++) {
         char dir[64], name[32];
         snprintf(dir, sizeof dir, BLACKBOX "/flight%04d", sess - k);
         snprintf(name, sizeof name, "flight%04d", sess - k);
         add_tree(p, dir, name, 0, skip_session);
     }
-    add_tree(p, BLACKBOX "/system/crash_log", "system/crash_log", 0, skip_big);
+    add_tree(p, BLACKBOX "/system/crash_log", "system/crash_log", 0, all ? NULL : skip_big);
     /* the newest watchdog reports */
     DIR *d = opendir(BLACKBOX "/system");
     if (d) {
@@ -414,7 +447,7 @@ iq_pull_t *iq_pull_begin(uint32_t flags) {
         closedir(d);
         qsort(names, (size_t)nn, sizeof names[0], cmp_str);
         for (int i = 0; i < nn; i++) {
-            if (i >= nn - 10) {
+            if (all || i >= nn - 10) {
                 char path[256], name[200];
                 snprintf(path, sizeof path, BLACKBOX "/system/%s", names[i]);
                 snprintf(name, sizeof name, "system/%s", names[i]);

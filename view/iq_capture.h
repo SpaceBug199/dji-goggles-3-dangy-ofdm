@@ -58,10 +58,25 @@ typedef struct __attribute__((packed)) {
 #define TGIQ_PULL_RADIO_BIN 0x0001u /* + DJI diag stream and radio-firmware binaries (~200 MB a session) */
 #define TGIQ_PULL_FLIGHT    0x0002u /* + flight-controller logs (gls_flyctrl, can be ~700 MB) */
 #define TGIQ_PULL_PREV      0x0004u /* + the previous power-on session too */
+#define TGIQ_PULL_ALL       0x0008u /* everything kept: every /blackbox flight session (radio and flight-controller logs
+                                       included), all crash and watchdog reports, the SD card's log folder. Can be GBs.
+                                       A goggles build without it sends the current session, as for 0 */
 
 typedef struct __attribute__((packed)) {
     uint32_t flags;
 } tgiq_cmd_pull_t;
+
+/* TGIQ_CMD_QUIET (Client -> Server, 4 B): what this connection is not sent until the next QUIET. HELLO, SESSION, INFO,
+ * STAT, PONG and log pulls are always sent. A new connection starts quiet (TGIQ_QUIET_DEFAULT: no IQ, no log): a client
+ * that wants them sends QUIET with 0 (the log then starts with its last 16 KiB). Before this, every connection got IQ
+ * and log at once; a client written for that gets only status now. A server without QUIET ignores the packet. */
+#define TGIQ_QUIET_IQ  0x0001u
+#define TGIQ_QUIET_LOG 0x0002u
+#define TGIQ_QUIET_DEFAULT (TGIQ_QUIET_IQ | TGIQ_QUIET_LOG)
+#define TGIQ_CMD_QUIET 18
+typedef struct __attribute__((packed)) {
+    uint32_t flags;
+} tgiq_cmd_quiet_t;
 
 typedef struct __attribute__((packed)) {
     uint32_t id;

@@ -5,6 +5,18 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 
 ## [Unreleased]
 
+### IQ stream: collect all logs, quiet connections (Spacebug)
+
+- **Collect all logs**: the log pull takes a new flag, `TGIQ_PULL_ALL` (8): every flight session the goggles keep in
+  `/blackbox` (radio and flight-controller logs included), all crash and watchdog reports, the blackbox info and the SD
+  card's `OPENOFDM` log folder, never recordings (`.cells`, IQ, video). Can be several GB. Without the flag the pull is as
+  before (this session, `TGIQ_PULL_PREV` for the one before).
+- **Changed default: a connection to the IQ stream starts quiet.** It gets HELLO, SESSION, INFO, STAT and log pulls, but
+  no samples and no live log until it sends the new `TGIQ_CMD_QUIET` (18) with 0; QUIET with `TGIQ_QUIET_IQ` /
+  `TGIQ_QUIET_LOG` stops them again. A client that only pulls logs no longer moves 8 MB/s of samples. **Clients written for
+  the old behaviour (the phone app up to 1.4.0, scripts that only read) now see status only**: they need to send QUIET 0
+  after connecting. Older goggles builds ignore the packet, so a client that sends it works with both.
+
 ### Panel follows the camera (koorya)
 
 - **The panel's clock can follow the camera**: new setting *Panel follows the camera* (Advanced, off by default, Goggles 3).
