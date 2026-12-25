@@ -5,7 +5,7 @@
   "name": "OpenOFDM",
   "version": "0.2.3",
   "summary": "OpenOFDM 5.8 GHz digital FPV receiver using the goggles' own Sparrow2 radio.",
-  "description": "Receives 5.8 GHz OFDM digital FPV video on DJI Goggles 3 and N3 with the built-in Sparrow2 radio, no external module. Demodulates on the radio chip (DSP, recommended: lowest latency) or on the main processor (E3T, for 540p60). E3T demodulator by yi5 (0x796935), DSP engine by earlynerd, based on fpvDROID/kepyur's OFDM decoder and OpenDJI/tinkerglass's Sparrow2 receive hook. Alpha: Goggles 3 firmware 01.00.1600; Goggles N3 01.00.0900 (E3T, bench only).",
+  "description": "Receives 5.8 GHz OFDM with the built-in Sparrow2 on Goggles 3 (01.00.1600) and N3 (01.00.0900, extremely experimental). DSP by earlynerd, E3T by yi5 (0x796935), based on fpvDROID/kepyur and OpenDJI/tinkerglass.",
   "authors": [
     { "name": "fpvdangy", "github": "https://github.com/fpvdangy" },
     { "name": "yi5 (0x796935)", "github": "https://github.com/0x796935" },
@@ -24,7 +24,7 @@
     "restarts the goggles' radio in RAM with a receive-only hook or demodulator while OpenOFDM is active, and restores DJI's firmware on exit",
     "streams IQ samples or demodulated symbols over USB and decodes OFDM digital FPV video (720p60, 540p60, 540p90, 1080p30) with MSP DisplayPort OSD, using up to 4 antennas",
     "draws the video on the VIDEO0 plane and a reception HUD on core.display's overlay card",
-    "takes the joystick pushed right over its picture for a bar of picture settings",
+    "uses RIGHT for picture settings, and held for a display resync (off by default)",
     "hides stock link messages, keeps the goggles awake and caches background-clip polls while running",
     "records with the goggles' recorder, losslessly, or both, by the Record button, a radio switch (Betaflight AUX value in the OSD) or at the first picture",
     "moves the panel's pixel clock slightly (off by default) and puts it back",
@@ -63,7 +63,7 @@
       "default": "Simple",
       "options": ["Simple", "Advanced"],
       "live": true,
-      "help": "Simple: the main settings. Advanced: all of them. What do these do? explains them."
+      "help": "Simple: the main settings. Advanced: all of them."
     },
     "engine": {
       "type": "enum",
@@ -169,7 +169,7 @@
       "default": "Auto",
       "options": ["Auto", "720p60", "1080p30", "540p90"],
       "live": true,
-      "help": "Auto: the mode the VTX sends. A fixed mode counts until the VTX names another. 540p90: panel at 90 Hz, needs a 90 fps VTX and camera. N3: panel stays 60 Hz."
+      "help": "Auto follows the VTX. A fixed mode starts decoding sooner. Select 540p90 for 90 Hz on G3 with a compatible VTX and camera. N3 stays at 60 Hz."
     },
     "aspect": {
       "type": "enum",
@@ -177,7 +177,7 @@
       "default": "16:9 Fullscreen",
       "options": ["16:9 Fullscreen", "Native (1:1)", "Camera aspect ratio"],
       "live": true,
-      "help": "Fullscreen fills the panel. Native: 1:1, small in the middle, 1.5 to 3 ms later. Camera aspect ratio: 4:3 cameras and 540 modes at 4:3 with black bars."
+      "help": "Native centres the 1:1 image, adding 1.5 to 3 ms. Camera aspect ratio adds side bars for 4:3 cameras and 540 modes."
     },
     "look": {
       "type": "enum",
@@ -192,7 +192,7 @@
       "label": "Early display",
       "default": true,
       "live": true,
-      "help": "Shows each picture before its last rows are written: up to 10 ms less latency. Off if the bottom tears.",
+      "help": "Shows each picture before its last rows are written: up to 10 ms less. Off if the bottom tears.",
       "when": { "ui_mode": "Advanced" }
     },
     "match": {
@@ -200,7 +200,7 @@
       "label": "Panel at camera rate",
       "default": true,
       "live": true,
-      "help": "Panel at the camera's 60 Hz: about 6 ms less latency. Black for a moment when set, if it can only while DISARMED. 540p90: 100 Hz.",
+      "help": "Panel at the camera's 60 Hz: about 6 ms less latency. Black for a moment when set. 540p90: 100 Hz.",
       "when": { "ui_mode": "Advanced" }
     },
     "panel_follow": {
@@ -211,12 +211,28 @@
       "help": "Stops the latency creeping up (0.4 ms a minute). Not flown.",
       "when": { "ui_mode": "Advanced", "match": true }
     },
+    "manual_sync": {
+      "type": "bool",
+      "label": "Manual display resync",
+      "default": false,
+      "live": true,
+      "help": "On the ground: hold RIGHT 2 s, release. Goes black briefly.",
+      "when": { "ui_mode": "Advanced", "match": true }
+    },
+    "sync_offset": {
+      "type": "bool",
+      "label": "Show sync offset",
+      "default": false,
+      "live": true,
+      "help": "Display timing error in ms. Positive: late.",
+      "when": { "ui_mode": "Advanced", "match": true }
+    },
     "match_first": {
       "type": "bool",
       "label": "Set the panel first",
       "default": false,
       "live": true,
-      "help": "A recording waits for the panel to be set (6 s at most). Not flown.",
+      "help": "A recording waits for the panel (6 s at most). Not flown.",
       "when": { "ui_mode": "Advanced", "match": true }
     },
     "rec_all": {
@@ -224,7 +240,7 @@
       "label": "Record all 60 pictures",
       "default": false,
       "live": true,
-      "help": "With Panel at camera rate, recordings get all 60 pictures/s. Not tested on the goggles.",
+      "help": "With Panel at camera rate, recordings get all 60 pictures/s. Not tested.",
       "when": { "ui_mode": "Advanced", "match": true }
     },
     "rec_times": {
@@ -275,7 +291,7 @@
       "default": "Top",
       "options": ["Top", "Middle", "Bottom"],
       "live": true,
-      "help": "With Center, Bottom moves the strip to the bottom edge.",
+      "help": "With Center: the strip's edge.",
       "when": { "ui_mode": "Advanced", "hud_side": ["Center", "Right", "Left"] }
     },
     "hud_size": {

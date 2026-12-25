@@ -235,6 +235,16 @@ int main(void) {
             }
             CHECK(rebuilt == 1);
         }
+        for (q.side = G3H_SIDE_OFF; q.side <= G3H_SIDE_CENTER; q.side++)
+            for (q.vpos = 0; q.vpos < 3; q.vpos++) for (q.size = 0; q.size < 4; q.size++) {
+                q.cvbs_ok = 1;
+                g3h_update_cache(&cc, &q);
+                const hud_card_t offset = warn_card_draw_held(&cc, 0, "SYNC +10.3 MS", NULL, 0);
+                CHECK(offset.valid && offset.px != cc.main_px && offset.x >= 0 && offset.x + offset.w <= 1920);
+                CHECK(offset.y >= 0 && offset.y + offset.h <= 1080);
+                const hud_card_t both = warn_card_draw_held(&cc, WARN_BATTERY, "SYNC -0.4 MS", NULL, 0);
+                CHECK(both.valid && both.px != cc.main_px);
+            }
         /* a card without a frame: its own; one that fits into the frame now keeps it, a larger one does not */
         hud_card_t k = { .x = 100, .y = 100, .w = 50, .h = 20, .valid = 1 };
         int f[4];

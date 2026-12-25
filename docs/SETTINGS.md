@@ -44,6 +44,8 @@ setting that belongs to one engine only is shown with that engine. A hidden sett
 | **Early display** | On | Hands the picture over before its last rows are written | Flown |
 | **Panel at camera rate** | On | Runs the panel at 60 Hz in step with the camera instead of 100 Hz: about 6 ms less latency. The panel goes black for a moment when it changes | Flown |
 | **Panel follows the camera** | Off | With *Panel at camera rate*: the panel's clock follows the camera, so the latency does not creep up (0.4 ms a minute). Goggles 3 only | Bench, 55 minutes |
+| **Manual display resync** (Goggles 3) | Off | Enables a deliberate hold and release over live video to realign the display on the ground | Host tests only |
+| **Show sync offset** (Goggles 3) | Off | Shows the signed difference between the panel refresh and its target over live video | Host tests only |
 | **Set the panel first** | Off | With *Panel at camera rate*: lets a recording wait until the panel is set | Simulated |
 | **Record all 60 pictures** | Off | With *Panel at camera rate*: DJI's recording gets all 60 pictures a second instead of 30 | Not tried live |
 | **Recordings at true speed** | Off | Writes the true frame times into the finished file | Hardly |
@@ -51,6 +53,24 @@ setting that belongs to one engine only is shown with that engine. A hidden sett
 | **Warnings** | `Signal and battery` | WEAK SIGNAL, SIGNAL LOST on a picture that stands still, the goggles' battery; `Recording too`: also NO REC. `Off`: none, SIGNAL LOST neither | Not tried live |
 | **Open what the scan finds** | Off | Opens the channel when the scan finds a single transmitter | Not tried live |
 | **HUD position**, **HUD size** | Top, Medium | Where and how large the HUD is | Flown |
+
+## Display timing on Goggles 3
+
+Select **Advanced** and turn on **Early display** and **Panel at camera rate**. The next two controls work independently.
+The N3 has a fixed panel and ignores both settings.
+
+- **Show sync offset** (`sync_offset`) displays the same offset as `slack` in the receiver log. For example,
+  `SYNC +10.3 MS` means the panel starts scanning 10.3 ms later than the target. Negative means early.
+  This measures display alignment only. `SYNC --` means there is no reliable offset yet. For a 90 fps camera
+  select **Video mode → 540p90** to request 90 Hz. With the default Auto setting the panel stays at 100 Hz for this mode.
+- **Manual display resync** (`manual_sync`) enables a shortcut. **Use it only on the ground. The display briefly goes black.**
+  Close the menu, hold RIGHT on the live picture until `RELEASE RIGHT TO RESYNC` appears, then release.
+  A tap still opens Picture. Each hold requests one adjustment. Changing the setting or starting a channel cannot trigger it.
+  The viewer blocks a manual adjustment when it detects arming or DJI recording, or while it is learning the camera timing.
+  A bench camera without a DISARMED message can use the shortcut. Automatic synchronisation keeps its existing checks.
+
+With **Panel follows the camera** on, the clock works a small offset off by itself, so a manual resync is seldom needed then. The
+three together have only been tried on a computer.
 
 ## Picture look
 

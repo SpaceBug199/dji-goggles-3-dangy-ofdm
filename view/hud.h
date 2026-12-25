@@ -29,6 +29,7 @@ typedef struct {
     int evm_db_x10;         /* OFDM EVM * 10 (e.g. -230 for -23.0 dB) */
     char channel[8];        /* e.g. "R1" */
     char mode_tag[8];       /* "720P", "540P", "1080", or "OFDM" */
+    char sync[24];          /* optional signed display offset */
     int batt_pct;           /* 0..100 or -1 */
     int batt_charging;      /* 0 or 1 */
     int armed, rec_switch;  /* warn_in_t (hud_warn.h) */

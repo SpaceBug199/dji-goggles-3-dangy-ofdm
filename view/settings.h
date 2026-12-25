@@ -35,6 +35,8 @@ typedef struct {
     look_set_t look_set; /* its values */
     int early;      /* 1 = pictures go to the display while their last rows are still being written */
     int match;      /* 1 = the panel refreshes at the camera's rate (genlock.h) */
+    int manual_sync; /* hold RIGHT to request a single panel adjustment */
+    int sync_offset; /* signed panel timing error over the live picture */
     int direct;     /* 1 = rows are written into the picture that is on the panel */
     int lost;       /* 1 = SIGNAL LOST on the last picture after 0.3 s, and only a whole picture ends it */
     int hold;       /* "On signal loss" (hold.h): seconds the last picture stays before the status page; 0 at once, -1 always */

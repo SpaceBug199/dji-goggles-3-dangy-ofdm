@@ -293,7 +293,10 @@ static inline hud_card_t warn_card_draw_held(const g3h_cache_t *c, unsigned warn
     const int x0 = strip && c->main_x < x ? c->main_x : x, x1 = strip && c->main_x + c->main_w > x + pw ? c->main_x + c->main_w : x + pw;
     const int y0 = strip && c->main_y < y ? c->main_y : y, y1 = strip && c->main_y + c->main_h > y + ph ? c->main_y + c->main_h : y + ph;
     const int W = x1 - x0, H = y1 - y0;
-    if (W > WARN_CARD_W || H > WARN_CARD_H) return warn_card_draw_held(c, 0, NULL, NULL, -1);
+    if (W > WARN_CARD_W || H > WARN_CARD_H) {
+        if (*toast && warn) return warn_card_draw_held(c, warn, NULL, rec, held_s);
+        return warn_card_draw_held(c, 0, NULL, NULL, -1);
+    }
     memset(px, 0, (size_t)W * (size_t)H * 4u);
     for (int r = 0; strip && r < c->main_h; r++)
         memcpy(px + (size_t)(c->main_y - y0 + r) * (size_t)W + (c->main_x - x0), c->main_px + (size_t)r * (size_t)c->main_w, (size_t)c->main_w * 4u);
