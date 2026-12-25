@@ -5,6 +5,8 @@
 [![Discord](https://img.shields.io/badge/Discord-join%20us-5865F2?logo=discord&logoColor=white)](https://discord.gg/6zQ3ApQqKN)
 ![Status](https://img.shields.io/badge/status-experimental-orange)
 
+**[▶ Watch the demo on Reddit](https://www.reddit.com/r/fpv/comments/1yqj844/dji_g3_hdzero_mod_v022_11ms_latency_in_the/)** (v0.2.2)
+
 OpenOFDM is a mod for [tinkerglass](https://github.com/tinkerglass-org/tinkerglass), a free mod platform for DJI goggles that you install from your browser.
 
 > [!CAUTION]
