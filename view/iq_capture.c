@@ -9,6 +9,7 @@
 #include "iq_capture.h"
 
 #include <arpa/inet.h>
+#include <ifaddrs.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
@@ -419,6 +420,60 @@ static int open_tcp_listener(int port) {
     return fd;
 }
 
+static volatile uint64_t g_picture_us;           /* when the view last showed a picture (0: never) */
+void iq_capture_picture(void) { __atomic_store_n(&g_picture_us, now_us(), __ATOMIC_RELAXED); }
+static int picture_live(void) {
+    const uint64_t t = __atomic_load_n(&g_picture_us, __ATOMIC_RELAXED);
+    return t && now_us() - t < 2000000u;
+}
+
+/* Announce: the discovery answer, unasked, to the Wi-Fi neighbours, the subnet's .1 and its broadcast (iq_capture.h) */
+static void announce_to(int fd, uint32_t ip_be, const char *msg, int len) {
+    struct sockaddr_in to;
+    memset(&to, 0, sizeof to);
+    to.sin_family = AF_INET;
+    to.sin_port = htons(TGIQ_DISC_PORT);
+    to.sin_addr.s_addr = ip_be;
+    (void)sendto(fd, msg, (size_t)len, MSG_DONTWAIT, (struct sockaddr *)&to, sizeof to);
+}
+static void announce(iq_cap_ctx_t *ctx) {
+    static uint64_t last;
+    const uint64_t t = now_us();
+    if (!g_iq_net || ctx->ls_udp < 0 || t - last < 2000000u) return;
+    last = t;
+    struct ifaddrs *ifs = NULL;
+    if (getifaddrs(&ifs) != 0) return;
+    pthread_mutex_lock(&ctx->mu);
+    const int freq = ctx->cur_freq_mhz, mode = ctx->cur_mode_id, port = ctx->tcp_port;
+    pthread_mutex_unlock(&ctx->mu);
+    for (struct ifaddrs *i = ifs; i; i = i->ifa_next) {
+        if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET || !i->ifa_netmask || strncmp(i->ifa_name, "wlan", 4)) continue;
+        const uint32_t ip = ((struct sockaddr_in *)i->ifa_addr)->sin_addr.s_addr;
+        const uint32_t mask = ((struct sockaddr_in *)i->ifa_netmask)->sin_addr.s_addr;
+        char ips[INET_ADDRSTRLEN], msg[128];
+        inet_ntop(AF_INET, &ip, ips, sizeof ips);
+        const int len = snprintf(msg, sizeof msg, "TGIQ! %s %d %s %d %d\n", ips, port, ofdm_ch_label(freq), freq, mode);
+        if (len <= 0) continue;
+        const uint32_t net = ip & mask, dot1 = net | htonl(1u), bcast = net | ~mask;
+        if (dot1 != ip) announce_to(ctx->ls_udp, dot1, msg, len);
+        announce_to(ctx->ls_udp, bcast, msg, len);
+        FILE *arp = fopen("/proc/net/arp", "r");   /* "IP HWtype Flags HWaddress Mask Device": complete entries on this interface */
+        if (arp) {
+            char line[256], a[64], hw[32], fl[16], mac[32], mk[16], dev[32];
+            if (fgets(line, sizeof line, arp)) {
+                while (fgets(line, sizeof line, arp)) {
+                    if (sscanf(line, "%63s %31s %15s %31s %15s %31s", a, hw, fl, mac, mk, dev) != 6) continue;
+                    struct in_addr n;
+                    if (strcmp(dev, i->ifa_name) || strtoul(fl, NULL, 16) == 0 || inet_pton(AF_INET, a, &n) != 1) continue;
+                    if (n.s_addr != dot1 && n.s_addr != ip && (n.s_addr & mask) == net) announce_to(ctx->ls_udp, n.s_addr, msg, len);
+                }
+            }
+            fclose(arp);
+        }
+    }
+    freeifaddrs(ifs);
+}
+
 static int open_udp_discovery(int port) {
     if (!g_iq_net) return -1;                   /* nothing to be found on the network */
     int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
@@ -710,6 +765,7 @@ static void accept_new_clients(iq_cap_ctx_t *ctx) {
     const int has_client = (ctx->client_kind != IQ_CLIENT_NONE);
     pthread_mutex_unlock(&ctx->mu);
     if (has_client) return;
+    announce(ctx);
 
     /* 1. Check Tinkerglass USB-C Link Stream (`run/open_ofdm/stream.sock`) */
     if (ctx->ls_stream >= 0) {
@@ -978,7 +1034,17 @@ static void *iq_writer_thread(void *arg) {
         }
 
         /* log pull: one file packet per round, between IQ frames */
-        if (want_pull) {
+        if (want_pull && picture_live()) {
+            /* never compete with flying: refused while pictures come (PULL_DONE, flag TGIQ_PULL_F_REFUSED_LIVE, 0 files) */
+            if (ctx->pull) { iq_pull_free(ctx->pull); ctx->pull = NULL; }
+            const tgiq_pull_done_t rd = { 0, 0, 0 };
+            fprintf(stderr, "open_ofdm_iq: log pull refused: a live picture is on the screen\n");
+            if (send_pkt(wfd, is_sock, TGIQ_PKT_PULL_DONE, TGIQ_PULL_F_REFUSED_LIVE, &rd, sizeof rd, ctx->stop_flag) < 0) {
+                iq_drop_client(ctx, "write failed (log pull)");
+                rxlen = 0;
+                continue;
+            }
+        } else if (want_pull) {
             if (ctx->pull) iq_pull_free(ctx->pull); /* a new request restarts */
             ctx->pull = iq_pull_begin(want_pull & 0xffffu);
         }

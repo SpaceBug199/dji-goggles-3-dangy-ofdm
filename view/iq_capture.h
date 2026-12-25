@@ -95,6 +95,14 @@ typedef struct __attribute__((packed)) {
     uint32_t errors;
     uint64_t bytes;
 } tgiq_pull_done_t;
+/* tgiq_pkt_hdr_t.flags of PULL_DONE: the pull was refused (files 0) because the goggles showed a live picture in the last
+ * 2 s; a log pull never competes with flying. Older servers never set it. */
+#define TGIQ_PULL_F_REFUSED_LIVE 0x0001u
+
+/* Announce (iq_net=1, Wi-Fi only, while no client is connected): every 2 s the server sends its discovery answer
+ * "TGIQ! <ip> <port> <ch> <freq> <mode>\n" unasked, from UDP TGIQ_DISC_PORT to TGIQ_DISC_PORT of the Wi-Fi neighbours it
+ * knows (its ARP table: on a phone's hotspot, the phone), the subnet's .1 and the subnet broadcast. A client listens on
+ * UDP TGIQ_DISC_PORT; it need not search. */
 
 /* tgiq_pkt_hdr_t.flags of HELLO / INFO */
 #define TGIQ_INFO_F_VIDEO 0x0001u /* video mode: the stream is what the video receiver decodes; TUNE, GAIN and
@@ -172,6 +180,8 @@ _Static_assert(sizeof(tgiq_session_t) == 32u, "tgiq_session_t must be 32 bytes")
 
 /* 1: also over the network (dev.conf iq_net=1), without a password; 0, the default: USB-C link and this device only */
 void iq_capture_net(int on);
+/* The view calls this for every picture it shows: log pulls wait while pictures come (TGIQ_PULL_F_REFUSED_LIVE) */
+void iq_capture_picture(void);
 
 /* view.c: Analog wants the radio: the program ends; and the way out, which leaves the radio to Analog then */
 void viewer_analog_round(void);

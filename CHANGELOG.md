@@ -7,6 +7,13 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 
 ### IQ stream: collect all logs, quiet connections (Spacebug)
 
+- **No log pulls while flying**: a log pull is refused while the goggles show a live picture (one in the last 2 s); the
+  answer is PULL_DONE with 0 files and header flag `TGIQ_PULL_F_REFUSED_LIVE` (1). A pull never competes with the video
+  for the disk and the Wi-Fi radio. Pull with the drone off or outside the video view.
+- **Wi-Fi announce** (`iq_net=1`): while no client is connected, the goggles send their discovery answer
+  (`TGIQ! <ip> <port> <ch> <freq> <mode>`) unasked every 2 s to UDP 47821 of their Wi-Fi neighbours (ARP table), the
+  subnet's .1 and its broadcast. On a phone's hotspot the phone hears where the goggles are without searching; no
+  address scan, no mDNS.
 - **Collect all logs**: the log pull takes a new flag, `TGIQ_PULL_ALL` (8): every flight session the goggles keep in
   `/blackbox` (radio and flight-controller logs included), all crash and watchdog reports, the blackbox info and the SD
   card's `OPENOFDM` log folder, never recordings (`.cells`, IQ, video). Can be several GB. Without the flag the pull is as

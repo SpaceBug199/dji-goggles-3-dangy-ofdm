@@ -1148,7 +1148,7 @@ static void finish_picture_rows(live_ctx_t *ctx, screen_buf_t *b, const ofdm_mod
     pthread_mutex_lock(&ctx->screen_mu);
     if (rows_ready > 0) screen_push_rows(b, rows_ready);
     else screen_push(b);
-    __atomic_fetch_add(&ctx->shown_frames, 1u, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&ctx->shown_frames, 1u, __ATOMIC_RELAXED); iq_capture_picture();
     __atomic_store_n(&ctx->last_frame_us, now_us(), __ATOMIC_RELEASE);
     __atomic_store_n(&g_pic_on_panel, 1, __ATOMIC_RELAXED);
     pthread_mutex_unlock(&ctx->screen_mu);
@@ -1707,7 +1707,7 @@ static void *pic_worker_fn(void *arg) {
                 screen_beam(&bm);
                 early.sync = beam_next(&bm, now_us());
             } else if (early.direct) {
-                __atomic_fetch_add(&w->lctx->shown_frames, 1u, __ATOMIC_RELAXED);
+                __atomic_fetch_add(&w->lctx->shown_frames, 1u, __ATOMIC_RELAXED); iq_capture_picture();
                 __atomic_store_n(&w->lctx->last_frame_us, now_us(), __ATOMIC_RELEASE);
                 __atomic_store_n(&g_pic_on_panel, 1, __ATOMIC_RELAXED);
             }
@@ -1988,7 +1988,7 @@ static void on_live_frame(void *vctx, const uint8_t *cells, size_t n_cells, cons
             }
             const uint64_t t = now_us();
             const uint32_t tail = t > t_end ? (uint32_t)(t - t_end) : 0u;
-            __atomic_fetch_add(&w->lctx->shown_frames, 1u, __ATOMIC_RELAXED);
+            __atomic_fetch_add(&w->lctx->shown_frames, 1u, __ATOMIC_RELAXED); iq_capture_picture();
             __atomic_store_n(&w->lctx->last_frame_us, t, __ATOMIC_RELEASE);
             __atomic_store_n(&g_pic_on_panel, 1, __ATOMIC_RELAXED);
             __atomic_store_n(&w->lctx->pic_us, t, __ATOMIC_RELEASE);
