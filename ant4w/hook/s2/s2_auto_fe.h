@@ -1265,12 +1265,27 @@ static inline uint64_t s2_cp_eff_en(uint64_t tot_en, uint64_t tone_en)
     return (eff > floor_en) ? eff : floor_en;
 }
 
+/* Samples written between two readings of (clock, write index). The index alone loses whole turns of the ring (2.43 ms);
+ * a turn is 62 symbols and 64 samples, so a lost one would put the symbols' start 64 samples off. */
+static uint32_t s2_ring_moved(uint32_t t0, uint32_t wr0, uint32_t t1, uint32_t wr1, uint32_t ring_mask, uint32_t fs_hz)
+{
+    const uint32_t d   = (wr1 - wr0) & ring_mask;
+    const uint32_t est = ((t1 - t0) / 416u) * (fs_hz / 100000u) / 10u;
+    return (est > d) ? d + ((est - d + (ring_mask >> 1)) & ~ring_mask) : d;
+}
+
 __attribute__((noinline))
 static int s2_auto_cp_acquire(struct s2_auto_fe *fe, uint32_t ring_base,
                               uint32_t ring_mask, uint32_t base_samp,
                               uint32_t *rd_samp, uint32_t wr_samp)
 {
     enum { COARSE_N = 132u, COARSE_CP = 4u, FINE_OFFS = 9u, FINE_TAPS = 24u };
+    /* Where the ring's writing was when the search began, as samples after base_samp */
+    uint32_t wr_t0 = wr_samp;
+    const uint32_t t0 = cm7_cycles();
+    (void)s2_rxdfe_read_wr_samp(ring_base, (ring_mask + 1u) << 3, ring_mask, (int)fe->fmt_4x16p, &wr_t0);
+    const uint32_t ahead0 = (wr_t0 - base_samp) & ring_mask;
+    uint32_t moved = 0u;        /* whole symbols that base_samp was moved on by, in samples */
     uint32_t avail_samps = (wr_samp - base_samp) & ring_mask;
     uint32_t n_acq_syms  = 4u;
     if (avail_samps < (ring_mask >> 1)) {
@@ -1361,6 +1376,16 @@ static int s2_auto_cp_acquire(struct s2_auto_fe *fe, uint32_t ring_base,
         fine_re1[i] = 0; fine_im1[i] = 0; fine_en1[i] = 0;
     }
     const uint32_t half_syms = n_acq_syms >> 1;
+    if (fe->fmt_4x16p) {
+        /* Four rings take the coarse scan over 1 ms, and 1.7 ms after the start the ring is written over from base_samp on:
+         * the fine scan takes the newest symbols instead, whole symbols later */
+        uint32_t wr_now = wr_t0;
+        (void)s2_rxdfe_read_wr_samp(ring_base, (ring_mask + 1u) << 3, ring_mask, 1, &wr_now);
+        const uint32_t ahead = ahead0 + s2_ring_moved(t0, wr_t0, cm7_cycles(), wr_now, ring_mask, fe->fs_hz);
+        const uint32_t need  = (n_acq_syms + 2u) * S2_OFDM_TSYM;
+        if (ahead > need + S2_OFDM_TSYM) moved = ((ahead - need) / S2_OFDM_TSYM) * S2_OFDM_TSYM;
+        base_samp = (base_samp + moved) & ring_mask;
+    }
     const int32_t coarse_off = (int32_t)(coarse_best_c << 3);
     for (uint32_t sym = 0u; sym < n_acq_syms; sym++) {
         uint32_t sbase = base_samp + sym * S2_OFDM_TSYM;
@@ -1468,7 +1493,11 @@ static int s2_auto_cp_acquire(struct s2_auto_fe *fe, uint32_t ring_base,
         (void)s2_rxdfe_read_wr_samp(ring_base, (ring_mask + 1u) << 3, ring_mask,
                                     (int)fe->fmt_4x16p, &wr_samp);
         uint32_t lag = (wr_samp - locked) & ring_mask;
-        if (lag > 4u * S2_OFDM_TSYM && lag < (ring_mask + 1u) - 2048u) {
+        const uint32_t ahead = ahead0 + s2_ring_moved(t0, wr_t0, cm7_cycles(), wr_samp, ring_mask, fe->fs_hz);
+        const uint32_t past  = moved + best_off;
+        const int turned = (ahead > past + ring_mask);
+        if (turned) lag = ahead - past;         /* with the turns of the ring that the index does not show */
+        if (turned || (lag > 4u * S2_OFDM_TSYM && lag < (ring_mask + 1u) - 2048u)) {
             uint32_t skip_syms = (lag - 2u * S2_OFDM_TSYM) / S2_OFDM_TSYM;
             locked = (locked + skip_syms * S2_OFDM_TSYM) & ring_mask;
         }

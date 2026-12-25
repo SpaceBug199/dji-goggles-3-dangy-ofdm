@@ -23,7 +23,11 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
   antennas, and bypasses an antenna's external amplifier on a strong signal. `DSP (recommended)` stays the default and is
   unchanged: the new engine has its own firmware ([`ant4w/`](ant4w/README.md)).
 - As first merged it took 1168 us for a chunk that lasts 1252 us, and lost chunks. The samples are now copied while the DSP
-  works on the symbol before: 948 us on a Goggles 3, no losses. Measured without a transmitter so far; not flown.
+  works on the symbol before: 948 us on a Goggles 3, no losses.
+- **Fixed: the 16-bit engine locked beside the symbols** (EVM about -7 dB, broken picture). The search for the symbols' start
+  reads four rings and took 1.83 ms (0.84 ms with 8 bits); after 1.7 ms the ring has gone round once, which was not counted,
+  and the start came out 64 samples off. Turns are now counted by the clock, and the fine search takes the newest symbols.
+  On the bench with a 720p60 transmitter: -22 to -23 dB, nothing lost. Not flown.
 
 ### Menu and recordings
 
