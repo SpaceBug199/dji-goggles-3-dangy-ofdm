@@ -40,6 +40,7 @@ typedef struct {
     int manual_sync; /* hold RIGHT to request a single panel adjustment */
     int sync_offset; /* signed panel timing error over the live picture */
     int direct;     /* 1 = front-buffer beam racing directly into active VIDEO0 buffer (Ultra-Race default 1) */
+    int race;       /* 0 off, 1 "DSP race", 2 "DSP ultra" (the engine menu; G3, test): radio chunks of 32, 8 or 4 symbols */
     int pll_lock;   /* 1 = closed-loop media0_pll fractional pixel-clock tracking (Ultra-Race default 1, dev.conf pll_lock=0); owns the clock over panel_follow */
     int pll_ahead;  /* dev.conf pll_ahead=us: genlock margin with the PLL (default 250) */
     int pll_pct;    /* dev.conf pll_pct=50..99: percentile of what pictures need, with the PLL (default 90) */

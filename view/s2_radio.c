@@ -462,6 +462,8 @@ static int g_s2_ucal;
 void s2_radio_set_upstream_cal(int on) { g_s2_ucal = on ? 1 : 0; }
 static int g_s2_bits16;
 void s2_radio_set_bits16(int on) { g_s2_bits16 = on ? 1 : 0; }
+static int g_s2_chunk_mode;                     /* 0: 32-symbol chunks, 1: 8 (race), 2: 4 (race ultra) */
+void s2_radio_set_chunk(int mode) { g_s2_chunk_mode = mode < 0 ? 0 : mode > 2 ? 2 : mode; }
 
 static int env_off(const char *name) {
     const char *v = getenv(name);
@@ -982,8 +984,8 @@ int s2_radio_start(int two_ant, int auto_fe) {
                                           : (2u | S2_DEMOD_TRACK_RECOVER));
     const int dc_hole = abs(radio_s2_lo_khz()) < 250 ? 1 : 0;   /* the receiver's DC still in the hole */
     const int do_hold = (g_s2_opts.gain_hold_db != S2_GAIN_HOLD_OFF) ? 1 : 0;
-    const int fast_chunk  = !env_off("OFDM_NO_FAST_CHUNK");
-    const int ultra_chunk = fast_chunk && !env_off("OFDM_NO_ULTRA_CHUNK");
+    const int fast_chunk  = g_s2_chunk_mode >= 1 && !env_off("OFDM_NO_FAST_CHUNK");
+    const int ultra_chunk = fast_chunk && g_s2_chunk_mode >= 2 && !env_off("OFDM_NO_ULTRA_CHUNK");
     uint32_t a0 = ant_mask
                 | S2_FFT_FLAG_SHL3
                 | (auto_fe ? S2_FFT_FLAG_AUTO_FE : 0u)

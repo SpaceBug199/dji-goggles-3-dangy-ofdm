@@ -78,6 +78,8 @@ int s2_radio_start(int two_ant, int auto_fe);
 
 /* 1: the images are those of fw/ant4w/, which say in the start's answer whether the samples come as 16 bits (for the log). */
 void s2_radio_set_bits16(int on);
+/* 0: 32-symbol radio chunks (as released), 1: 8 (DSP race), 2: 4 (DSP ultra). Images without them answer 32 */
+void s2_radio_set_chunk(int mode);
 
 /* Non-blocking mid-stream gain latch (when auto_fe == 0 or manual override). */
 int s2_radio_gain(int gain_db, int two_ant);

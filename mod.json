@@ -3,7 +3,7 @@
   "sdk": "^1.5.0",
   "id": "open_ofdm",
   "name": "OpenOFDM",
-  "version": "0.2.4-race-ultra",
+  "version": "0.2.3",
   "summary": "OpenOFDM 5.8 GHz digital FPV receiver using the goggles' own Sparrow2 radio.",
   "description": "Receives 5.8 GHz OFDM with the built-in Sparrow2 on Goggles 3 (01.00.1600) and N3 (01.00.0900, extremely experimental). DSP by earlynerd, E3T by yi5 (0x796935), based on fpvDROID/kepyur and OpenDJI/tinkerglass.",
   "authors": [
@@ -70,9 +70,9 @@
       "type": "enum",
       "label": "Engine",
       "default": "DSP (recommended)",
-      "options": ["DSP (recommended)", "DSP 16-bit (test)", "E3T"],
+      "options": ["DSP (recommended)", "DSP 16-bit (test)", "DSP race", "DSP ultra", "E3T"],
       "live": true,
-      "help": "DSP: lowest latency. 16-bit: finer samples, G3 only. E3T: 10 ms more, needed for 540p60. Next channel open."
+      "help": "DSP: low latency. 16-bit: finer samples. Race/ultra: lower, test. G3 only. E3T: 10 ms more, for 540p60. Next channel open."
     },
     "rx": {
       "type": "enum",
@@ -168,7 +168,7 @@
       "type": "enum",
       "label": "Video mode",
       "default": "Auto",
-      "options": ["Auto", "720p60", "1080p30", "540p90", "540p90 crop", "540p60"],
+      "options": ["Auto", "720p60", "1080p30", "540p90"],
       "live": true,
       "help": "Auto follows the VTX. A fixed mode starts sooner. 540p90: 90 Hz on G3, 60 on N3."
     },

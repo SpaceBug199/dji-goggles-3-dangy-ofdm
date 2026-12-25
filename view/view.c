@@ -5574,6 +5574,8 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "open_ofdm (s2): 16-bit samples of all 4 antennas (ant4w/, test)\n");
             }
             s2_radio_set_bits16(wide);
+            s2_radio_set_chunk(wide || TG_PANEL_FIXED ? 0 : set.race);
+            if (set.race && !wide) fprintf(stderr, "open_ofdm (s2): race mode: %s (%d-symbol chunks)\n", set.race == 2 ? "ultra" : "race", set.race == 2 ? 4 : 8);
             if (fol && ofdm_dsp4_doubts(&set)) fprintf(stderr, "open_ofdm (s2): with the slicer's doubts (%s)\n", files.rpc);
             files.ants = 4;
             s2_radio_set_upstream_cal(1);   /* earlynerd RF frontend: dual-port live RC cal + factory Band 4 trims + analog DCOC */
