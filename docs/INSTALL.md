@@ -16,7 +16,7 @@ This page is for the **Goggles 3**. For the **Goggles N3** (firmware `01.00.0900
 | A Chromium browser | Chrome, Edge, Brave or Opera on a computer (WebUSB). iPhone and iPad cannot connect |
 | Windows only | The goggles' *BULK Interface (Interface 4)* needs the WinUSB driver once, with [Zadig](https://zadig.akeo.ie) (Options → List All Devices) |
 
-There are two ways. **A** needs only Node.js. **B** builds everything from the sources.
+The catalog is the easiest. **A** needs only Node.js, **B** builds everything from the sources, **C** is for the version in development.
 
 ## Easiest: the tinkerglass mod catalog (dev.tinkerglass.org)
 
@@ -98,11 +98,29 @@ Or install the zip from step 2 and name every mod you want, OpenOFDM included:
 
 **Update:** `git -C mods/open_ofdm pull`, then steps 2 to 4 again.
 
+## C. Try the `dev` branch
+
+The next version before its release, for testers. It needs the tools of **B** and a newer tinkerglass:
+
+```sh
+git clone https://github.com/tinkerglass-org/tinkerglass
+git clone --branch dev https://github.com/fpvdangy/dji-goggles-3-dangy-ofdm
+cd tinkerglass
+git checkout 52e7838
+pnpm install
+./tg dev pack --dir=../dji-goggles-3-dangy-ofdm
+```
+
+This writes `out/tinkerglass-mod.zip` for the Goggles 3 and `out/tinkerglass-mod-zv300.zip` for the N3. Install the zip
+with the web app at <https://dev.tinkerglass.org/app/>, with **Developer mode** on.
+
 ## Use
 
 1. On the goggles open **Apps → OpenOFDM**.
 2. Pick your channel or press **Scan Now**. **UP / DOWN** changes the channel.
 3. **BACK** leaves the mod and brings the DJI radio back.
+
+**Picture**, **OSD** and **Recordings** (v0.2.4) are in the channel list, below the bands. How to record and get an MP4: [README](../README.md#record-watch-get-an-mp4).
 
 Settings: **More → tinkerglass → Mods → OpenOFDM**. What each one does: [SETTINGS.md](SETTINGS.md).
 
@@ -113,8 +131,8 @@ Settings: **More → tinkerglass → Mods → OpenOFDM**. What each one does: [S
 | No connection | Another cable or port (many cables only charge). Close the Betaflight app, DJI Assistant and other tabs of the tinkerglass app: one program at a time can hold the USB port. CLI: `./tg adb`, then `./tg doctor`. Windows: the Zadig step above |
 | OpenOFDM is not in the list | Way A: turn on **Developer mode**. Way B: build with `--experimental`, and check that `mods/open_ofdm/mod.json` exists (not `mods/open_ofdm/<another folder>/mod.json`) |
 | `firmware … is not supported` | The goggles are not on `01.00.1600`. Do not go on |
-| Black picture, no picture | Set **RF Band** to **Wide** for 720p60. Set **Reception engine** to `E3T` (the default), then press **BACK** and open the channel again. Channels L1 to L3 are too low for the goggles' radio. Check the VTX channel and power |
-| Picture breaks up | Expected at distance, see the README. Try *Receiver* `v4` with `E3T` |
+| Black picture, no picture | Set **RF Band** to **Wide** for 720p60. Set **Engine** to `DSP (recommended)` (the default; `E3T` for 540p60), then press **BACK** and open the channel again. Channels L1 to L3 are too low for the goggles' radio. Check the VTX channel and power |
+| Picture breaks up | Expected at distance. Check that **Engine** is `DSP (recommended)`, and the antennas and power of the VTX |
 | Goggles stuck in the mod | **BACK**. If nothing reacts: restart the goggles (a try in memory is gone then) |
 
 **Logs.** On the goggles: **Home → OpenOFDM log**. On the computer:

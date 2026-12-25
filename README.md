@@ -12,17 +12,25 @@
 > [!CAUTION]
 > **Experimental. Do not rely on it for flying.** The picture can break up, freeze or disappear at any time. No warranty.
 
-## What's new in v0.2.3
+## What's new in v0.2.4
 
-- **+15 dB reception on the Goggles 3** (earlynerd): the receive amplifiers are really on now. Flown side by side with an HDZero Goggle 2: at 200 mW about as good as the previous version at 1 W.
-- **Goggles N3 support** (extremely experimental), by DoTheDIY.
-- **540p90**: 90 Hz panel and 90 fps recording, new **Video mode** setting.
-- **On signal loss** the last picture stays instead of jumping to the search page.
-- **Cleaner picture**: the diagonal stripes of broken blocks are hidden; new *Hide (cells)* option.
-- **DJI's camera view** (double tap) works while OpenOFDM runs, and the top bar no longer blinks.
-- **Picture** setting in the Simple menu (j4sper).
+*In testing on the `dev` branch, not released yet: the catalog still has v0.2.3. [Try it now](docs/INSTALL.md#c-try-the-dev-branch).*
 
-All changes: [CHANGELOG.md](CHANGELOG.md#v023--earlynerds-lna-fix-goggles-n3-extremely-experimental)
+| | |
+|---|---|
+| <img src="docs/media/readme/channels.png" alt="The new channel list"> | <img src="docs/media/readme/recordings.jpg" alt="The Recordings page with small pictures of every recording"> |
+| **New menu.** One look for all pages. Picture, OSD and Recordings are in the channel list. | **Recordings.** Watch your flights in the goggles, export them as MP4, delete them. No computer needed. |
+| <img src="docs/media/readme/picture.png" alt="The Picture page with sliders and a sample"> | <img src="docs/media/readme/osd.png" alt="The OSD page with a sample"> |
+| **Picture.** Natural, Vivid, Night, Sun or your own colours. While watching: push the joystick right. | **OSD.** Size, position, brightness, fonts from the SD card, and hide what you do not need. |
+
+- **Analog and OpenOFDM** hand the radio to each other: pick a channel in the other one, no restart (j4sper).
+- **Native (1:1) picture** keeps the low latency path: about 1.5 ms later than fullscreen, before about 15 ms.
+- **Panel follows the camera** (koorya, Advanced, off by default): the latency no longer creeps up during a long flight.
+- **DSP 16-bit (test)** engine (earlynerd): finer samples from all 4 antennas.
+- **Goggles N3** (DoTheDIY): finds a weak signal again after a loss, shows a damaged picture instead of a frozen one, calmer colours.
+- **For testers:** IQ recorder, IQ stream (Spacebug), sync offset and manual resync (j4sper).
+
+The menus as on a Goggles 3; the flights in the pictures are drawn samples. New in v0.2.3 were +15 dB reception on the Goggles 3, the Goggles N3, 540p90 and the last picture staying on signal loss. All changes: [CHANGELOG.md](CHANGELOG.md)
 
 ## Supported goggles
 
@@ -51,8 +59,8 @@ Read tinkerglass' [safety notes](https://github.com/tinkerglass-org/tinkerglass/
 
 1. Open <https://dev.tinkerglass.org/app/> and connect the goggles by USB. Install tinkerglass (or update to the version it offers).
 2. **More → Developer mode** on, then tick **Show and install untrusted mods** (only for this page visit).
-3. **Mods**: find **OpenOFDM** (from fpvdangy), pick the newest version (**v0.2.3**) and install. **Try** keeps it until the next restart.
-4. On the goggles: **Apps → OpenOFDM**, pick your channel or press **Scan Now**. **BACK** leaves the mod and brings the DJI radio back.
+3. **Mods**: find **OpenOFDM** (from fpvdangy), pick the newest version and install. **Try** keeps it until the next restart.
+4. On the goggles: **Apps → OpenOFDM**, pick your channel or press **Scan** (v0.2.3: *Scan Now*). **BACK** leaves the mod and brings the DJI radio back.
 
 dev.tinkerglass.org is tinkerglass' development build; *untrusted* means not reviewed by tinkerglass yet.
 
@@ -62,7 +70,9 @@ Step by step: [docs/INSTALL.md](docs/INSTALL.md)
 
 ## Settings
 
-<img src="docs/media/readme/settings-simple.png" alt="The Simple settings page on the goggles" width="420">
+<img src="docs/media/readme/settings-simple.png" alt="The Simple settings on the goggles" width="420">
+
+On the goggles: **More → tinkerglass → Mods → OpenOFDM**. **What do these do?** on that page explains them.
 
 | Setting | Options | Start with |
 |---|---|---|
@@ -72,43 +82,56 @@ Step by step: [docs/INSTALL.md](docs/INSTALL.md)
 | **Start recording** | Switch or button / Automatic | Switch or button |
 | **Resume last channel** | On / Off | On |
 | **OSD** | On / Off | On |
-| **HUD** | Position of the reception strip, or Off | Your choice |
+| **HUD** | Position of the reception strip, or Off | Center |
+| **On signal loss** | How long the last picture stays | Last picture 8 s |
+| **Video mode** | Auto / 720p60 / 1080p30 / 540p90 | Auto |
 | **Picture** | 16:9 Fullscreen / Native (1:1) / Camera aspect ratio | 16:9 Fullscreen |
+| **Picture look** | Natural / Vivid / Night / Sun / Custom | Natural |
 
 - **DSP** decodes on the radio chip with all 4 antennas: lowest latency, cleanest picture in flight tests.
 - **E3T** decodes on the goggles' processor: about 10 ms more latency, needed for 540p60 / narrow band.
 
-Advanced settings: [docs/SETTINGS.md](docs/SETTINGS.md)
+All settings: [docs/SETTINGS.md](docs/SETTINGS.md)
 
-## Your recordings as videos
+## Record, watch, get an MP4
 
-**Lossless 60 fps** is the default: the goggles write every received picture to the SD card (folder `OpenOFDM`, about 620 MB a minute, use a fast card). On the Goggles 3, **Apps → OpenOFDM → Recordings** plays these `.cells` files and exports them as MP4. On a computer, one command turns them into normal MP4 videos on your computer, at the camera's rate (60 fps; 90 fps for 540p90, about 550 MB a minute), with the OSD in it:
+**Record.** Press the Record button while you watch a channel (OK on the N3), or use [a switch on your radio](docs/SETTINGS.md#record-with-a-switch-on-your-radio). **Lossless 60 fps**, the default, saves every received picture to the SD card: folder `OpenOFDM`, files `OFDM_0001.cells`, about 620 MB a minute. Use a fast card.
 
-1. Put the goggles' SD card into your computer.
-2. Get this repository (`git clone` or **Code → Download ZIP**) and install [ffmpeg](https://ffmpeg.org/download.html) (macOS: `brew install ffmpeg`, Linux: `sudo apt install ffmpeg build-essential`).
-3. In the repository's folder run:
+**On the goggles (Goggles 3, new in v0.2.4).** No computer, no tools:
+
+1. Unplug the USB cable. While it is in, the computer has the SD card.
+2. **Apps → OpenOFDM → Recordings**. **OK** plays the marked recording: pause, 5 seconds back or on, frame by frame, 1/4 to 4 times the speed.
+3. Press **right**, choose **Export MP4**, and keep the goggles on. A 70-second flight took a bit over 2 minutes.
+4. The video is on the card beside the recording: `OpenOFDM/OFDM_0001.mp4`, 60 fps, about 125 MB a minute, with your OSD as set on the OSD page. The recording stays until you delete it.
+
+| Watch | Export MP4 |
+|---|---|
+| <img src="docs/media/readme/player.jpg" alt="A recording playing in the goggles"> | <img src="docs/media/readme/export.jpg" alt="An export at 58 percent"> |
+
+**On a computer (v0.2.3, Goggles N3, or many files at once).** Put the card into the computer, get this repository and [ffmpeg](https://ffmpeg.org/download.html), then:
 
 ```bash
 python3 tools/cells2video.py
 ```
 
-It finds the card by itself, builds its converter the first time (needs a C compiler: macOS `xcode-select --install`), and writes `OpenOFDM-videos/OFDM_0001.mp4` and so on. The card is only read. Options: `-o FOLDER`, `--small` for sharing, `--no-osd`, `--raw` (broken blocks as received, for comparing reception), `--list`. Windows: run it in WSL (Ubuntu), the card is `/mnt/d` or similar.
+It finds the card and writes `OpenOFDM-videos/OFDM_0001.mp4` and so on; the card is only read. It needs a C compiler (macOS: `xcode-select --install`; Linux: `build-essential`; Windows: run it in WSL). Options such as `--small`, `--no-osd` and `--look vivid`: [tools/README.md](tools/README.md#cells2videopy-lossless-recordings-to-mp4-the-easy-way).
 
-*Both* (DJI's own recorder and lossless at the same time) is still there, but DJI's recording often breaks up then; use it only if you need the DJI file. More: [tools/README.md](tools/README.md#cells2videopy-lossless-recordings-to-mp4-the-easy-way).
+**DJI 30 fps** makes a normal video at once, in 30 fps. **Both** records the two together, but DJI's file often breaks up then.
 
 ## Goggles N3
 
 > [!WARNING]
-> **Extremely experimental.** Test flights have been done, but the picture glitches at times, and the v0.2.3 build itself
-> has not run on an N3 yet. It can freeze, show no picture or need a reboot. For testers who send logs: do not rely on it.
+> **Extremely experimental.** It flies in tests, but the picture glitches at times
+> and range is shorter than on the Goggles 3. It can freeze, show no picture or need a reboot. For testers who send logs: do not rely on it.
 
-Each release has an N3 zip for testers (`tinkerglass-mod-zv300.zip`); it installs only on an N3. What works, what does not, how it differs from the Goggles 3 and how to build it: [docs/N3.md](docs/N3.md) and [docs/BUILD-N3.md](docs/BUILD-N3.md).
+Each release has an N3 zip for testers (`tinkerglass-mod-zv300.zip`); it installs only on an N3. The Recordings page is not on the N3 yet: use `cells2video.py`. What works, what does not, how it differs from the Goggles 3 and how to build it: [docs/N3.md](docs/N3.md) and [docs/BUILD-N3.md](docs/BUILD-N3.md).
 
 ## Results
 
 Goggles 3 (for the N3 see [docs/N3.md](docs/N3.md)):
 
 - **Latency:** about 3 ms behind the HDZero Goggle 2 on the same flashes (own bench +2.6 ms with lossy DVR, Spacebug's LED bench +2.6 ms).
+- **Drift:** without *Panel follows the camera* the latency grows by about 0.4 ms a minute; with it, none in 30 minutes ([koorya's bench](https://lab.kdf.kz/tinkerglass/open_ofdm/0.2.4-panel-follow/)).
 - **In flight (R5, DSP):** 88 % of 2-second windows with a clean picture.
 - Small tests on few goggles: take them as a rough guide.
 
@@ -122,7 +145,7 @@ Read [AGENTS.md](AGENTS.md) first.
 
 - [Integrating into tinkerglass](docs/TINKERGLASS.md)
 - [Technical notes](docs/TECHNICAL.md): how reception works, logs, command line
-- [Tools](tools/README.md): lossless recordings to video, repair recordings, measure latency
+- [Tools](tools/README.md): recordings to video on a computer, repair recordings, measure latency
 - **Help:** ask on [Discord](https://discord.gg/6zQ3ApQqKN) with your goggles firmware, VTX, camera, video mode, channel and the log (**Home → OpenOFDM log**; look through it before you post it).
 
 ## Credits
