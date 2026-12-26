@@ -118,6 +118,13 @@ int main(void) {
     CHECK(s.race == 2 && s.direct && !s.pll_lock && !s.inline_row);    /* dev.conf turns one off */
     CHECK(with("engine=DSP ultra\nvideo_mode=540p90\n").panel_90 && !both("engine=DSP race\nvideo_mode=540p90\n", "panel_90=0\n").panel_90);
     CHECK(dev("engine=DSP race\n").race == 1 && dev("engine=DSP race\n").engine == DSP4);
+    /* Logs in race modes: off by default, so race and ultra keep no logs; the menu or dev.conf race_log=1 turns them on */
+    s = with("");                                       CHECK(!s.race_log && !ofdm_race_quiet(&s));
+    s = with("engine=DSP race\n");                      CHECK(ofdm_race_quiet(&s));
+    s = with("engine=DSP ultra\n");                     CHECK(ofdm_race_quiet(&s));
+    s = with("engine=DSP ultra\nrace_log=1\n");          CHECK(s.race_log && !ofdm_race_quiet(&s));
+    s = both("engine=DSP race\n", "race_log=1\n");      CHECK(!ofdm_race_quiet(&s));
+    s = with("engine=DSP (recommended)\nrace_log=0\n");  CHECK(!ofdm_race_quiet(&s));
     /* the panel's clock follows the camera (menu): off by default, the menu's alone */
     CHECK(!with("").panel_follow && with("panel_follow=1\n").panel_follow && !with("panel_follow=0\n").panel_follow);
     CHECK(!both("panel_follow=0\n", "panel_follow=1\n").panel_follow && both("panel_follow=1\n", "panel_follow=0\n").panel_follow);   /* the menu's alone */

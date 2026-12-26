@@ -109,6 +109,7 @@
 
 static volatile int g_stop = 0;
 static volatile int g_to_analog = 0;                     /* Analog wants the radio (analog_round): it is left to it, not put back to stock */
+static int g_quiet = 0;     /* DSP race/ultra without "Logs in race modes" (ofdm_race_quiet): the logs below are off */
 static int g_iq_live = 0, g_iq_port = TGIQ_DEFAULT_PORT;   /* video + IQ (settings iq_live, iq_port) */
 static volatile int g_ch_delta = 0;
 static int g_iq_mode;                                    /* --iq: the IQ recorder's page (iq_rec_live), whatever engine is set */
@@ -3036,12 +3037,15 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
     }
     /* The IQ stream server runs in every view, for log pulls, Record Logs and status; the raw frames go to a client
      * only with iq_live (video + IQ). */
-    iq_log_tee_start();
-    if (iq_tap_start(freq_mhz, gain_db, g_iq_port, &g_stop) == 0)
-        fprintf(stderr, g_iq_live ? "open_ofdm: video + IQ on: the decoded raw IQ also goes to a connected phone or PC\n"
-                                  : "open_ofdm: IQ stream server on for logs and status (no samples: iq_live off)\n");
-    log_rec_boot();
-    sd_log_tee();
+    if (g_quiet) fprintf(stderr, "open_ofdm: race: logs off (Logs in race modes): no stats lines, IQ stream server, SD log copy or log_rec\n");
+    else {
+        iq_log_tee_start();
+        if (iq_tap_start(freq_mhz, gain_db, g_iq_port, &g_stop) == 0)
+            fprintf(stderr, g_iq_live ? "open_ofdm: video + IQ on: the decoded raw IQ also goes to a connected phone or PC\n"
+                                      : "open_ofdm: IQ stream server on for logs and status (no samples: iq_live off)\n");
+        log_rec_boot();
+        sd_log_tee();
+    }
     ofdm_log_session(stderr, time(NULL));
     test_read();
     {
@@ -3120,7 +3124,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
     keys_start();
     cam_start();
     later_start();
-    if (test_txt_on_card()) cpu_account_start();
+    if (!g_quiet && test_txt_on_card()) cpu_account_start();
     first_in_line(7);
     draw_status_screen(&lctx, "Starting", HUD_WHITE, "Starting the radio...", NULL);
     if (!lctx.screen_ok) {
@@ -4244,7 +4248,7 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
                      * one is short of time when the queue fills (feq) */
                     static uint64_t p_tr, p_rot, p_eq, p_wait, p_fit, p_t;
                     const double dt = p_t ? (double)(now - p_t) * 1e-2 : 0.0;      /* us to percent */
-                    if (dt > 0.0 && st.track_us >= p_tr && st.rot_us >= p_rot && st.eq_us >= p_eq && st.wait_us >= p_wait && st.fit_us >= p_fit)
+                    if (!g_quiet && dt > 0.0 && st.track_us >= p_tr && st.rot_us >= p_rot && st.eq_us >= p_eq && st.wait_us >= p_wait && st.fit_us >= p_fit)
                         fprintf(stderr, "open_ofdm: decoder load: track=%.0f%% rot=%.0f%% eq=%.0f%% (fit %.0f%%) track waits=%.0f%%\n",
                                 (double)(st.track_us - p_tr) / dt, (double)(st.rot_us - p_rot) / dt,
                                 (double)(st.eq_us - p_eq) / dt, (double)(st.fit_us - p_fit) / dt, (double)(st.wait_us - p_wait) / dt);
@@ -4355,7 +4359,8 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
                              (double)loop_gap * 1e-3, (double)osdlog_us * 1e-3);
                     loop_gap = osdlog_us = 0;
                 }
-                if (g_later.running) later_to(LATER_LOG, "", logline, 0);
+                if (g_quiet) { }                     /* race without its logs: worked out (the counters above), not written */
+                else if (g_later.running) later_to(LATER_LOG, "", logline, 0);
                 else fputs(logline, stderr);
                 if (st.locked) {
                     char val[64];
@@ -4519,11 +4524,14 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
         if (freopen(logp, "a", stderr)) setvbuf(stderr, NULL, _IOLBF, 0);
     }
     /* the IQ stream server without samples (the DSP engines have no raw IQ): log pulls, Record Logs, status */
-    iq_log_tee_start();
-    if (iq_tap_start(freq_mhz, gain_db, g_iq_port, &g_stop) == 0)
-        fprintf(stderr, "open_ofdm: IQ stream server on for logs and status (DSP: no samples)\n");
-    log_rec_boot();
-    sd_log_tee();
+    if (g_quiet) fprintf(stderr, "open_ofdm: race: logs off (Logs in race modes): no stats lines, IQ stream server, SD log copy or log_rec\n");
+    else {
+        iq_log_tee_start();
+        if (iq_tap_start(freq_mhz, gain_db, g_iq_port, &g_stop) == 0)
+            fprintf(stderr, "open_ofdm: IQ stream server on for logs and status (DSP: no samples)\n");
+        log_rec_boot();
+        sd_log_tee();
+    }
     ofdm_log_session(stderr, time(NULL));
 
     char lockp[256], cells_wish[256];
@@ -4557,7 +4565,7 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
     keys_start();
     cam_start();
     later_start();
-    if (test_txt_on_card()) cpu_account_start();     /* the "cpu" lines, as with E3T */
+    if (!g_quiet && test_txt_on_card()) cpu_account_start();     /* the "cpu" lines, as with E3T */
     first_in_line(6);
     draw_status_screen(&lctx, "Starting", HUD_WHITE, "Starting the radio...", NULL);
     if (!lctx.screen_ok) {
@@ -4989,7 +4997,8 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
                     log_drop = st.dropped;
                     flow.got = flow.lost = flow.skips = flow.resets = 0;
                     if (remove(SHOT_DIR "shot.req") == 0) __atomic_store_n(&g_shot, 1, __ATOMIC_RELAXED);
-                    if (g_later.running) later_to(LATER_LOG, "", logline, 0);
+                    if (g_quiet) { }                 /* race without its logs, as in run_live */
+                    else if (g_later.running) later_to(LATER_LOG, "", logline, 0);
                     else fputs(logline, stderr);
                     if (rl_line(&rl, logline, sizeof logline)) rl_say(&rl, logline);
                     if (st.locked) {
@@ -5538,7 +5547,8 @@ int main(int argc, char **argv) {
     ofdm_settings_read(TG_PATH_CONFIG "/" OFDM_SETTINGS_FILE, &set);
     iq_capture_net(set.iq_net);
     if (iq_capture) return run_iq_capture(freq_mhz, band_sel, gain_db, hook_path, &set, &g_stop);
-    g_iq_live = set.iq_live && !g_iq_mode && !set.iq_rec;      /* the recorder needs the time for its card */
+    g_quiet = ofdm_race_quiet(&set) && !g_iq_mode && !iq_capture;
+    g_iq_live = set.iq_live && !g_iq_mode && !set.iq_rec && !g_quiet;      /* the recorder needs the time for its card */
     g_iq_port = set.iq_port;
 #if TG_TUNE_LAYOUT == 2
     const int s2_key = n3_s2_test_keys();

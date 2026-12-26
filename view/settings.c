@@ -146,6 +146,7 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     s->iq_fast_gain = 1;
     s->iq_port = 47820;
     s->iq_live = 0;
+    s->race_log = 0;
     s->iq_net = 0;
     s->testmode = 0;
     s->iq_rec = 0;
@@ -213,6 +214,7 @@ void ofdm_settings_read(const char *path, ofdm_settings_t *s) {
     PICK("iq_format", iq_format, IQ_FORMAT);
     FLAG("iq_fast_gain", iq_fast_gain);
     FLAG("iq_live", iq_live);
+    FLAG("race_log", race_log);
     FLAG("iq_net", iq_net);
     if (get(&c, "iq_port", v, sizeof v)) {
         const int p = atoi(v);
@@ -317,4 +319,8 @@ int ofdm_dsp4_images(const ofdm_settings_t *s, const char **ap, const char **cp)
         : k_ap[4 * steady | (s->follow_fix ? 2 : 0) | (s->rx_log ? 1 : 0)];
     *cp = steady == 2 ? "cp_ofdm4s8.bin" : steady ? "cp_ofdm4s2.bin" : s->follow_fast ? "cp_ofdm4g2.bin" : "cp_ofdm4f2.bin";
     return 1;
+}
+
+int ofdm_race_quiet(const ofdm_settings_t *s) {
+    return s->race && !s->race_log;
 }
