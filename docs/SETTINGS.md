@@ -52,7 +52,7 @@ setting that belongs to one engine only is shown with that engine. A hidden sett
 | **OSD characters** | Letters only | Adds Betaflight's symbols, uses its whole font, or a [font from the SD card](#osd-fonts) with your flight controller's own symbols | Not tried live |
 | **Warnings** | `Signal and battery` | WEAK SIGNAL, SIGNAL LOST on a picture that stands still, the goggles' battery; `Recording too`: also NO REC. `Off`: none, SIGNAL LOST neither | Not tried live |
 | **IQ** | | Opens *IQ recorder* (Goggles 3) and *IQ stream*: raw samples, no picture ([TESTING.md](TESTING.md#iq-recorder)). Only on Advanced | Not tried live |
-| **Logs in race modes** (Goggles 3) | Off | Only `DSP race` and `DSP ultra`. Off: these engines keep no logs, so nothing but the picture takes the goggles' time: no 2-second stats lines in `open_ofdm.log`, no IQ stream server (so no Record Logs, log pulls or IQ stream from the tester app while watching), no copy of the log to the SD card, no `log_rec` or `cpu` lines, and no rows in the health log `health.csv`. Start-up lines, warnings and errors are still written. On: the logs of the other engines. Also `race_log=1` in `dev.conf`. Used the next time a channel is opened | Not tried live |
+| **Logs in race modes** (Goggles 3) | Off | Only `DSP race` and `DSP ultra`. Off: these engines keep no logs, so nothing but the picture takes the goggles' time: no 2-second stats lines in `open_ofdm.log`, no IQ stream server (so no Record Logs, log pulls or IQ stream from the tester app while watching), no copy of the log to the SD card, no `log_rec` or `cpu` lines, and no rows in the health log `health.csv`. Start-up lines, warnings and errors are still written. On: the logs of the other engines. Also `race_log=1` in `dev.conf`. Used the next time a channel is opened. Also on the Tester Logs page | Tested on the goggles |
 | **Open what the scan finds** | Off | Opens the channel when the scan finds a single transmitter | Not tried live |
 | **HUD position**, **HUD size** | Top, Medium | Where and how large the HUD is | Flown |
 
@@ -169,6 +169,20 @@ it within about a second:
 
 What is hidden is missing in the goggles and in what they record from the screen (DJI's recorder). Lossless recordings
 (`.cells`) keep the OSD as it was received, and the record switch works as before.
+
+## Tester Logs
+
+The switches openOFDM testers need, on one page: in the channel list's side menu (**Tester Logs**, above Recordings) and on the mod's settings page (**Tester Logs**, opens the page alone). OK turns the row in focus on or off; BACK closes. Most rows are keys of `data/open_ofdm/dev.conf` (the rest of the file is kept); two are the mod's settings and show on the settings page too.
+
+| Row | Default | Where it is kept | What it does | From when |
+|---|---|---|---|---|
+| **Record Logs** | Off | `dev.conf` `log_rec` | At every start of a channel, the goggles' whole live log to the SD card (`OpenOFDM/logs`), or `data/open_ofdm/logs` without a card | Next channel |
+| **Radio detail in the log** | Off | `dev.conf` `rx_log` | The radio chip's gain, levels and weights in the log (loads the radio firmware with the extra log) | Next channel |
+| **Logs in race modes** | Off | setting `race_log` | See Advanced above | Next channel |
+| **Goggles health log** | On | `dev.conf` `health_log` | A row of battery, temperatures, fan, CPU and memory in `health.csv` every 30 s | Within 30 s |
+| **IQ server on Wi-Fi** | Off | `dev.conf` `iq_net` | The IQ stream server (logs, status, log pulls) also on Wi-Fi, not only on USB and adb | Next channel |
+| **Stream IQ while watching** | Off | setting `iq_live` | Raw samples with the picture to a phone or PC. It watches with the E3T engine, whatever the Engine setting says, so it adds latency | Next channel |
+| **Phone over USB-C** | Off | `dev.conf` `usb_aoa` | The tester app on a USB-C to USB-C cable: the goggles take the phone from DJI's own link (`usb_aoa`) and pass the IQ stream to the app. Off: within 2 s the phone is DJI's again (DJI Fly over the cable), with no need to plug it again | At once |
 
 ## Development: dev.conf
 

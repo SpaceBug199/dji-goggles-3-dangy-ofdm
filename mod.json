@@ -35,7 +35,7 @@
   "build": {
     "preload": { "src": ["src/entry.c", "src/clip_poll.c", "src/stock_ui.c", "src/aircraft.c", "src/record.c", "src/rec_times.c", "src/movtime.c", "src/see_through.c"] },
     "bins": {
-      "channels": { "src": ["src/channels.c", "src/picture.c", "src/osd_page.c"], "libs": ["m"], "use": ["ui"] },
+      "channels": { "src": ["src/channels.c", "src/picture.c", "src/osd_page.c", "src/tester_page.c"], "libs": ["m"], "use": ["ui"] },
       "explain": { "src": ["src/explain.c"], "use": ["ui"] },
       "recordings": { "src": ["src/recordings.c"], "use": ["ui"] },
       "open_ofdm_view": { "src": ["view/*.c"], "libs": ["dl", "m"], "cflags": ["-O3", "-ffast-math", "-mcpu=cortex-a55+fp16+dotprod"] }
@@ -275,14 +275,13 @@
       "label": "IQ",
       "default": false,
       "live": true,
-      "help": "Opens IQ recorder and IQ stream: raw samples to the SD card or over USB-C, no picture.",
+      "help": "Raw samples to the SD card or over USB-C, no picture.",
       "when": { "ui_mode": "Advanced" }
     },
     "iq_live": {
       "type": "bool",
       "label": "Stream IQ while watching",
       "default": false,
-      "live": false,
       "help": "Samples and logs over USB-C to a phone or PC. Uses E3T.",
       "when": { "ui_mode": "Advanced" }
     },
@@ -350,6 +349,14 @@
       "run": "explain",
       "kind": "app",
       "priority": 213
+    },
+    {
+      "label": "Tester Logs",
+      "subtitle": "For openOFDM testers",
+      "run": "channels",
+      "args": ["--tester-page"],
+      "kind": "app",
+      "priority": 214
     }
   ],
   "home": {

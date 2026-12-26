@@ -33,6 +33,7 @@
 #include "../view/scan_pick.h"
 #include "testplan.h"
 #include "../view/dev_conf.h"
+#include "tester_page.h"
 #include "../view/camera_view.h"
 
 #define NUM_CH OFDM_NUM_CH
@@ -65,6 +66,7 @@ static const side_t SIDE[] = {
     { "Lowband",  2, NULL },
     { "Picture",  0, picture_page },
     { "OSD",      0, osd_page },
+    { "Tester Logs", 0, tester_page },
     { "Recordings", 0, recordings_open },       /* the last one: on the N3 only with convert= in dev.conf (docs/CONVERT.md) */
 };
 #define NSIDE ((int)(sizeof SIDE / sizeof SIDE[0]))
@@ -716,6 +718,15 @@ int main(int argc, char **argv) {
         int r = 1;
         for (int i = 0; i < 10 && (r = picture_bar(&env)) != 0; i++) usleep(200 * 1000);
         return r;
+    }
+    if (argc > 1 && !strcmp(argv[1], "--tester-page")) {     /* "Tester Logs" on the mod's settings page: the page alone */
+        tg_ui *ui = CH_POPUP ? tg_ui_open_popup("open_ofdm_tester") : tg_ui_open("open_ofdm_tester");
+        if (!ui) return 1;
+        tg_ui_key_sounds(ui);
+        const page_env_t alone = { .data_dir = env.data_dir, .alone = 1 };
+        tester_page(ui, &alone);
+        kit_close(ui);
+        return 0;
     }
     const int iq_menu = argc > 1 && !strcmp(argv[1], "--iq-menu");      /* "IQ" on the mod's settings page (entry.c) */
     if (iq_menu) {

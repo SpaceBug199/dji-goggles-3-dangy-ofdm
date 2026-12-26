@@ -6,12 +6,13 @@
  * strings set by DJI's dji_sys: "DJI glass", www.dji.com) switches it into Android Open Accessory mode for DJI Fly; the
  * phone then never sees the Tinkerglass link. With dev.conf usb_aoa=1 this thread takes that accessory instead:
  *   1. it waits for a USB device 18d1:2d00/2d01 (a phone in accessory mode),
- *   2. unbinds usb_aoa from its interface 0 (DJI Fly over USB stops until the cable is plugged again) and claims the
- *      interface through usbfs,
+ *   2. unbinds usb_aoa from its interface 0 (DJI's own link over the cable stops) and claims the interface through usbfs,
  *   3. waits for the app's hello "TGAOA1\n" (the app sends it once it has opened the accessory), then
  *   4. relays both ways between the accessory's bulk endpoints and the IQ server on 127.0.0.1:47820 (it runs while a
  *      channel is open), until either side goes.
- * Off by default: DJI Fly over a USB cable keeps working unless usb_aoa=1.
+ * Off by default: DJI Fly over a USB cable keeps working unless usb_aoa=1. Switched off (Tester Logs > Phone over USB-C,
+ * or usb_aoa=0) while it holds a phone, it lets the interface go and binds DJI's usb_aoa to it again within a second or
+ * two: the cable is DJI's once more, with no need to plug it again.
  */
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
@@ -106,6 +107,20 @@ static void aoa_unbind(const char *dev) {
     close(fd);
 }
 
+/* Interface 0 back to DJI's usb_aoa, after this thread had it */
+static void aoa_rebind(const char *dev) {
+    char link[256], intf[64];
+    snprintf(link, sizeof link, AOA_SYS "/%s:1.0/driver", dev);
+    if (access(link, F_OK) == 0) return;                  /* someone has it already */
+    const int n = snprintf(intf, sizeof intf, "%s:1.0", dev);
+    const int fd = open("/sys/bus/usb/drivers/usb_aoa/bind", O_WRONLY | O_CLOEXEC);
+    const int ok = fd >= 0 && write(fd, intf, (size_t)n) == n;
+    const int e = errno;
+    if (fd >= 0) close(fd);
+    if (ok) TG_LOG(aoa_h, TG_INFO, "usb aoa: off: %s is DJI's usb_aoa's again (the cable works as without the bridge)", intf);
+    else TG_LOG(aoa_h, TG_WARN, "usb aoa: off, but %s could not be given back to DJI's usb_aoa (%s): plug the cable again", intf, strerror(e));
+}
+
 /* The device's usbfs node, interface 0 claimed, its bulk IN and OUT endpoints; the fd, or -1 */
 static int aoa_open(const char *dev, unsigned char *ep_in, unsigned char *ep_out) {
     char p[256], b[16], dn[16];
@@ -173,13 +188,13 @@ static void *aoa_down(void *arg) {
     return NULL;
 }
 
-/* One accessory, until it goes: wait for the hello, relay, again for a new hello */
-static void aoa_serve(int usb, unsigned char ep_in, unsigned char ep_out) {
+/* One accessory, until it goes (0) or the switch is turned off (1): wait for the hello, relay, again for a new hello */
+static int aoa_serve(int usb, unsigned char ep_in, unsigned char ep_out) {
     static unsigned char buf[AOA_CHUNK];
     for (;;) {
         int n = aoa_bulk(usb, ep_in, buf, sizeof buf, 1000);
-        if (n < 0 && errno == ETIMEDOUT) continue;
-        if (n < 0) return;                                /* the phone went */
+        if (n < 0 && errno == ETIMEDOUT) { if (!aoa_enabled()) return 1; continue; }
+        if (n < 0) return 0;                              /* the phone went */
         if (n < (int)strlen(AOA_HELLO) || memcmp(buf, AOA_HELLO, strlen(AOA_HELLO))) continue;
         int tcp = aoa_tcp();
         if (tcp < 0) {
@@ -192,10 +207,10 @@ static void aoa_serve(int usb, unsigned char ep_in, unsigned char ep_out) {
         if (pthread_create(&th, NULL, aoa_down, &p)) { close(tcp); continue; }
         int rest = n - (int)strlen(AOA_HELLO);
         if (rest > 0 && write(tcp, buf + strlen(AOA_HELLO), (size_t)rest) != rest) p.stop = 1;
-        int gone = 0;
+        int gone = 0, off = 0;
         while (!p.stop) {                                 /* phone -> goggles */
             n = aoa_bulk(usb, ep_in, buf, sizeof buf, 1000);
-            if (n < 0 && errno == ETIMEDOUT) continue;
+            if (n < 0 && errno == ETIMEDOUT) { if ((off = !aoa_enabled())) break; continue; }
             if (n < 0) { gone = 1; break; }
             if (n >= (int)strlen(AOA_HELLO) && !memcmp(buf, AOA_HELLO, strlen(AOA_HELLO))) break;   /* the app again */
             if (write(tcp, buf, (size_t)n) != n) break;
@@ -205,24 +220,33 @@ static void aoa_serve(int usb, unsigned char ep_in, unsigned char ep_out) {
         pthread_join(th, NULL);
         close(tcp);
         TG_LOG(aoa_h, TG_INFO, "usb aoa: the app disconnected");
-        if (gone) return;
+        if (gone) return 0;
+        if (off) return 1;
     }
 }
 
 static void *aoa_thread(void *arg) {
     (void)arg;
-    char dev[64];
+    char dev[64], taken[64] = "";                         /* taken: the phone whose interface this thread took from usb_aoa */
     for (;;) {
         sleep(1);
-        if (aoa_find(dev, sizeof dev) || !aoa_enabled()) continue;
+        if (aoa_find(dev, sizeof dev)) { taken[0] = 0; continue; }      /* no phone (any more): its next plug is DJI's */
+        if (!aoa_enabled()) {                             /* switched off: the cable is DJI's again */
+            if (taken[0] && !strcmp(taken, dev)) aoa_rebind(dev);
+            taken[0] = 0;
+            continue;
+        }
         aoa_unbind(dev);
+        snprintf(taken, sizeof taken, "%s", dev);
         unsigned char in, out;
         int usb = aoa_open(dev, &in, &out);
         if (usb < 0) { sleep(4); continue; }
         TG_LOG(aoa_h, TG_INFO, "usb aoa: phone %s in accessory mode, endpoints in %02x out %02x; waiting for the app", dev, in, out);
-        aoa_serve(usb, in, out);
+        const int off = aoa_serve(usb, in, out);
+        unsigned int zero = 0;
+        ioctl(usb, USBDEVFS_RELEASEINTERFACE, &zero);
         close(usb);
-        TG_LOG(aoa_h, TG_INFO, "usb aoa: phone %s gone", dev);
+        if (!off) TG_LOG(aoa_h, TG_INFO, "usb aoa: phone %s gone", dev);
     }
     return NULL;
 }

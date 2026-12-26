@@ -47,23 +47,32 @@
 static char bat_csv[220], bat_old[224], bat_lock[220], bat_dev[220];
 static const tg_host *bat_h;
 
-/* DSP race or ultra without "Logs in race modes" (view/settings.c ofdm_race_quiet): no rows, as no other log */
+/* A key=1 / key=0 line of dev.conf text: 1, 0, or dflt when it is not there */
+static int bat_dev_flag(const char *dev, const char *key, int dflt) {
+    const size_t kl = strlen(key);
+    for (const char *k = dev; (k = strstr(k, key)); k += kl)
+        if ((k == dev || k[-1] == '\n') && k[kl] == '=') return k[kl + 1] == '1';
+    return dflt;
+}
+
+/* 0: rows go on. 1: DSP race or ultra without "Logs in race modes" (view/settings.c ofdm_race_quiet), as no other log.
+ * 2: Tester Logs > Goggles health log is off (dev.conf health_log=0) */
 static int bat_quiet(void) {
     char engine[32] = "", on[8] = "";
     if (!bat_h) return 0;
-    bat_h->cfg_get(NULL, "engine", engine, sizeof engine);
-    bat_h->cfg_get(NULL, "race_log", on, sizeof on);
-    if (strcmp(engine, "DSP race") && strcmp(engine, "DSP ultra")) return 0;
-    if (on[0] == '1' || !strcmp(on, "true")) return 0;
-    char dev[1024] = "";                              /* dev.conf race_log=1, as the view reads it */
+    char dev[1024] = "";                              /* read whole: bat_read_small stops at the first line */
     const int fd = open(bat_dev, O_RDONLY | O_CLOEXEC);
     if (fd >= 0) {
         const ssize_t r = read(fd, dev, sizeof dev - 1);
         dev[r > 0 ? r : 0] = 0;
         close(fd);
     }
-    const char *k = strstr(dev, "race_log=");
-    return !(k && (k == dev || k[-1] == '\n') && k[9] == '1');
+    if (!bat_dev_flag(dev, "health_log", 1)) return 2;
+    bat_h->cfg_get(NULL, "engine", engine, sizeof engine);
+    bat_h->cfg_get(NULL, "race_log", on, sizeof on);
+    if (strcmp(engine, "DSP race") && strcmp(engine, "DSP ultra")) return 0;
+    if (on[0] == '1' || !strcmp(on, "true")) return 0;
+    return !bat_dev_flag(dev, "race_log", 0);         /* dev.conf race_log=1, as the view reads it */
 }
 
 static void bat_read_small(const char *path, char *out, size_t n) {
@@ -244,7 +253,7 @@ static void *bat_thread(void *arg) {
     for (;;) {
         sleep(BAT_PERIOD_S);
         const int q = bat_quiet();
-        if (q != quiet && bat_h) TG_LOG(bat_h, TG_INFO, "health log: %s", q ? "off (race engine, Logs in race modes off)" : "on");
+        if (q != quiet && bat_h) TG_LOG(bat_h, TG_INFO, "health log: %s", q == 2 ? "off (Tester Logs: Goggles health log)" : q ? "off (race engine, Logs in race modes off)" : "on");
         quiet = q;
         if (!quiet) bat_row("tick");
     }

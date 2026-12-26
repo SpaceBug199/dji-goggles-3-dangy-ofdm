@@ -83,7 +83,17 @@ int main(void) {
     f = fopen(bat_dev, "w");
     fputs("xrace_log=1\nrace_log=0\n", f);
     fclose(f);
-    assert(bat_quiet());
+    assert(bat_quiet() == 1);
+    /* Tester Logs > Goggles health log off: no rows on any engine; on (or not in dev.conf): as before */
+    t_engine = "DSP (recommended)";
+    f = fopen(bat_dev, "w");
+    fputs("usb_aoa=1\nhealth_log=0\n", f);
+    fclose(f);
+    assert(bat_quiet() == 2);
+    f = fopen(bat_dev, "w");
+    fputs("xhealth_log=0\nhealth_log=1\n", f);
+    fclose(f);
+    assert(!bat_quiet());
     unlink(bat_dev);
     puts("batlog_test: ok");
     return 0;
