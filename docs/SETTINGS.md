@@ -51,7 +51,7 @@ setting that belongs to one engine only is shown with that engine. A hidden sett
 | **Recordings at true speed** | Off | Writes the true frame times into the finished file | Hardly |
 | **OSD characters** | Letters only | Adds Betaflight's symbols, uses its whole font, or a [font from the SD card](#osd-fonts) with your flight controller's own symbols | Not tried live |
 | **Warnings** | `Signal and battery` | WEAK SIGNAL, SIGNAL LOST on a picture that stands still, the goggles' battery; `Recording too`: also NO REC. `Off`: none, SIGNAL LOST neither | Not tried live |
-| **Open channels as** | Picture | `IQ recorder` (Goggles 3) or `IQ stream`: raw samples, no picture ([TESTING.md](TESTING.md#iq-recorder)). Only on Advanced; on Simple it is always the picture | Not tried live |
+| **IQ** | | Opens *IQ recorder* (Goggles 3) and *IQ stream*: raw samples, no picture ([TESTING.md](TESTING.md#iq-recorder)). Only on Advanced | Not tried live |
 | **Open what the scan finds** | Off | Opens the channel when the scan finds a single transmitter | Not tried live |
 | **HUD position**, **HUD size** | Top, Medium | Where and how large the HUD is | Flown |
 
@@ -197,7 +197,7 @@ everything is as released. A key in `dev.conf` also wins over the same key of th
 | `hide`, `conceal` | `0`, `1` (`conceal` also `2`) | Glitch cleanup's two halves, over the menu's choice |
 | `lost` | `0`, `1` | SIGNAL LOST apart from Warnings |
 | `rec_switch` | `1`, `0` | `0`: the OSD's `&0`..`&9` start nothing and are drawn |
-| `iq_rec` | `0`, `1` | `1`: opening a channel opens the IQ recorder and records at once, as `engine=IQ recorder`; the setting *Open channels as* needs neither ([TESTING.md](TESTING.md#iq-recorder)). Goggles 3 only |
+| `iq_rec` | `0`, `1` | `1`: opening a channel opens the IQ recorder and records at once, as `engine=IQ recorder`; the page *IQ* in the settings needs neither ([TESTING.md](TESTING.md#iq-recorder)). Goggles 3 only |
 | `iq_ant` | `0`..`3`, default the strongest at the start | IQ recorder: the radio ring's antenna that is recorded |
 | `iq_gain` | dB `-40`..`40`, default `auto` | IQ recorder: a fixed receive gain; `auto` is E3T's AGC, every change in the sidecar `.json` with its sample |
 | `iq_bits` | `8` (default), `6` | IQ recorder: `8` is 30.72 MS/s, 61.4 MB/s; `6` sends 6+6 bits at 27 MS/s (40.5 MB/s, resampled on the radio's second core, untested) for a card that cannot keep up |
@@ -243,7 +243,7 @@ The goggles keep a mod.json of at most 12 KiB as compact JSON (`limits.mod_manif
 - **Recordings at true speed** (`rec_times`): Once a recording is over, its file gets frame times that add up to the time it really took: DJI's own make it play too slow. Only the times are written, never the pictures. Off by default: it changes the finished file on the SD card and has hardly been tested.
 - **OSD characters** (`osd_font`): With symbols adds Betaflight's own signs to the large letters: battery, link quality, arrows, horizon, cross hairs, units. Betaflight font has its smaller letters as well. Letters only leaves the signs out. Font from SD card takes letters and symbols from a file, see [OSD fonts](#osd-fonts). INAV's and ArduPilot's symbols have other numbers than Betaflight's: with the built-in font only their letters are drawn, never a wrong symbol.
 - **Warnings** (`warnings`): Signal and battery: WEAK SIGNAL when more than about a tenth of the picture is wrong (on the N3 with the DSP engine only if the best antenna's signal is also less than 8 dB above the noise), SIGNAL LOST on the last picture when nothing new came for 0.3 seconds (afterwards the first picture is shown only once it is whole), and the goggles' battery at 15 %. Recording too: also NO REC when the radio's record switch is on, or the quad is armed, and nothing is recorded, and when the SD card is missing or nearly full. Armed is known only if the OSD has Betaflight's element Disarmed. Off: none of them. Signal lost warning (lost) is part of this now.
-- **Open channels as** (`iq_open`): Picture, IQ recorder (samples to the SD card, Goggles 3) or IQ stream (samples over USB-C). It counts for the channel list, not for the channel that is resumed.
+- **IQ** (`iq_menu`): Not a value to keep: the row opens the page with IQ recorder and IQ stream and is off again.
 - **Open what the scan finds** (`scan_open`): When Scan Now finds a single transmitter, its channel opens after 3 seconds. With a second one about as strong on another channel, the strongest is marked and you choose.
 - **HUD position** (`hud_vpos`): Top, Middle or Bottom when on the Left or Right side; with Center, Bottom moves the strip to the bottom edge.
 - **HUD size** (`hud_size`): The reception HUD's size.

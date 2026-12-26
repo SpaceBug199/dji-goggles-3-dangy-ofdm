@@ -56,11 +56,11 @@ For range and receiver work without flying these goggles: they lie beside you an
 goggles (HDZero with its DVR). Goggles 3 only.
 
 1. Unplug USB: while a computer has the SD card, the goggles cannot write to it.
-2. Settings → Advanced, **Open channels as: IQ recorder**. Then open OpenOFDM, pick the channel, OK. The page says `READY`: antenna, gain, level, room on the card.
+2. Settings on Advanced, **IQ → IQ recorder**, pick the channel, OK. The page says `READY`: antenna, gain, level, room on the card.
    There is no picture, and the channel you last watched stays the one that is resumed.
 3. **OK or Record** starts, the same again stops and saves; repeat as often as you like. While it records the page shows
    the time, size, MB/s and lost samples.
-4. **BACK** saves and leaves. Set *Open channels as* back to *Picture* to watch again (on *Simple* it always is).
+4. **BACK** saves and leaves.
 
 `engine=IQ recorder` or `iq_rec=1` in `dev.conf` opens the same page from the normal channel list and records at once.
 
@@ -90,7 +90,7 @@ goggles (HDZero with its DVR). Goggles 3 only.
 Raw samples, telemetry and logs live to a phone or a computer (TGIQ protocol, [`view/iq_capture.h`](../view/iq_capture.h)),
 with an app that speaks it. The client can also fetch the log files of the power-on session.
 
-- Settings → Advanced, **Open channels as: IQ stream**, then pick the channel in OpenOFDM: no picture; the app can change channel, gain and format.
+- Settings on Advanced, **IQ → IQ stream**, pick the channel: no picture; the app can change channel, gain and format.
 - **Stream IQ while watching** (settings, Advanced, off by default): the picture stays, the engine is E3T, the app cannot retune.
 - It goes over USB-C. For Wi-Fi set `iq_net=1` in `dev.conf`, only in a network you trust: there is no password.
 - The logs can hold more than radio data (the goggles' system log, device details): look at them before you pass them on.

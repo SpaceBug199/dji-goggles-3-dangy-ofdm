@@ -7,7 +7,6 @@
 #include "tg_open_ofdm_contract.h"
 #include "../view/settings.h"
 #include "../view/rec_mode.h"
-#include "../view/dev_conf.h"
 #include "../view/iq_rec.h"
 static int fails;
 /* The weights without dev.conf: Faster; on the Goggles N3 (-DTG_TUNE_LAYOUT=2 in the generated header) Steadier (short) */
@@ -42,12 +41,6 @@ static ofdm_settings_t dev(const char *text) { return both("", text); }
 int main(void) {
     enum { E3T = OFDM_ENGINE_E3T, DSP = OFDM_ENGINE_DSP, DSP4 = OFDM_ENGINE_DSP4, DSP4U = OFDM_ENGINE_DSP4U };
     ofdm_settings_t s;
-    /* "Open channels as": only on Advanced */
-    CHECK(ofdm_iq_open("") == 0 && ofdm_iq_open("iq_open=IQ recorder\n") == 0);
-    CHECK(ofdm_iq_open("ui_mode=Simple\niq_open=IQ recorder\n") == 0 && ofdm_iq_open("ui_mode=Advanced\n") == 0);
-    CHECK(ofdm_iq_open("ui_mode=Advanced\niq_open=Picture\n") == 0);
-    CHECK(ofdm_iq_open("ui_mode=Advanced\r\niq_open=IQ recorder\r\n") == 1);
-    CHECK(ofdm_iq_open("iq_open=IQ stream\nui_mode=Advanced\n") == 2);
     ofdm_settings_dev_path = NULL;
     ofdm_settings_read("there/is/no/such.conf", &s);
     /* the release's defaults, as mod.json has them */

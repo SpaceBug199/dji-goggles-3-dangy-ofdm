@@ -90,6 +90,14 @@ static int launch_list(void)
     return tg_request_put(g_launch, "open_ofdm", line, sizeof line - 1, path, sizeof path);
 }
 
+/* "IQ" on the mod's settings page: its page with the recorder and the stream */
+int ofdm_open_iq(void)
+{
+    char path[TG_REQUEST_PATH];
+    static const char line[] = "open_ofdm --iq-menu\n";
+    return tg_request_put(g_launch, "open_ofdm", line, sizeof line - 1, path, sizeof path);
+}
+
 int ofdm_open_last(void)
 {
     char path[TG_REQUEST_PATH];

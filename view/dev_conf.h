@@ -58,15 +58,6 @@ static inline int ofdm_conf_value(const char *text, const char *key, char *out, 
     return 0;
 }
 
-/* The setting "Open channels as" (iq_open): 0 the picture, 1 the IQ recorder, 2 the IQ stream. Only while the settings are
- * on Advanced, where its row is: back on Simple a channel opens as a picture again, whatever was left there */
-static inline int ofdm_iq_open(const char *cfg) {
-    char v[32];
-    if (!ofdm_conf_value(cfg, "ui_mode", v, sizeof v) || strcmp(v, "Advanced")) return 0;
-    if (!ofdm_conf_value(cfg, "iq_open", v, sizeof v)) return 0;
-    return !strcmp(v, "IQ recorder") ? 1 : !strcmp(v, "IQ stream") ? 2 : 0;
-}
-
 /* text with key=val set (replaced, or added at the end) into out; 0, or -1 when it does not fit */
 static inline int ofdm_conf_set(const char *text, const char *key, const char *val, char *out, size_t n) {
     const size_t kl = strlen(key);

@@ -213,7 +213,9 @@ int tg_mod_init(const tg_host *h) {
 __attribute__((visibility("default")))
 void tg_mod_changed(int what) {
     if (!g_host || !(what & TG_CHANGED_CONFIG)) return;
-    char band[32] = "", engine[32] = "", rx[16] = "";
+    char band[32] = "", engine[32] = "", rx[16] = "", iq[8] = "";
+    g_host->cfg_get(NULL, "iq_menu", iq, sizeof iq);
+    if (iq[0] == '1' && ofdm_open_iq() < 0) TG_LOG(g_host, TG_WARN, "the IQ page cannot be opened");
     g_host->cfg_get(NULL, "band", band, sizeof band);
     g_host->cfg_get(NULL, "engine", engine, sizeof engine);
     g_host->cfg_get(NULL, "rx", rx, sizeof rx);

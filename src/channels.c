@@ -647,6 +647,64 @@ static int tp_step(const char *data_dir, const char *run_dir, int restart) {
     return 1;
 }
 
+/* ---- "IQ" on the mod's settings page: a switch there, since only a setting can be on Advanced alone; it opens this page ---- */
+static void iq_row_off(void) {
+    const char *k[] = { "iq_menu" }, *v[] = { "0" };
+    char bad[TGC_CFG_KEY] = "";
+    if (tgc_cfg_set(tp_mod(), 1, k, v, NULL, bad, sizeof bad) < 0) tgc_log('W', "open_ofdm_channels", "the row IQ stays on: %s", strerror(errno));
+}
+
+/* The console has the buttons until it closes. It ends at SIGTERM as at a long BACK (its changes are stored). The one that
+ * holds the popup's lock is asked, and only if it is the console */
+static void console_close(void) {
+    char p[TGC_PATH_MAX], line[256];
+    tgc_join(p, sizeof p, TG_PATH_RUN, TG_FILE_POPUP_LOCK);
+    const int fd = open(p, O_RDONLY | O_CLOEXEC);
+    struct stat st;
+    if (fd < 0) return;
+    if (fstat(fd, &st) == 0 && flock(fd, LOCK_SH | LOCK_NB) != 0) {
+        FILE *f = fopen("/proc/locks", "r");
+        while (f && fgets(line, sizeof line, f)) {
+            int pid = 0;
+            unsigned long long ino = 0;
+            char cp[48], cmd[300] = "";
+            if (sscanf(line, "%*d: FLOCK %*s %*s %d %*x:%*x:%llu", &pid, &ino) != 2 || ino != (unsigned long long)st.st_ino || pid <= 1) continue;
+            snprintf(cp, sizeof cp, "/proc/%d/cmdline", pid);
+            const char *end = tgc_read(cp, cmd, sizeof cmd) > 0 ? strrchr(cmd, '/') : NULL;
+            if (!strcmp(end ? end + 1 : cmd, "settings")) kill((pid_t)pid, SIGTERM);
+        }
+        if (f) fclose(f);
+        for (int i = 0; i < 30 && flock(fd, LOCK_SH | LOCK_NB) != 0; i++) usleep(100 * 1000);
+    }
+    close(fd);
+}
+
+/* 1: the recorder, 2: the stream, 0: closed. The N3 has no recorder */
+static int iq_page(tg_ui *ui) {
+    static const struct { const char *name, *text; int is; } R[] = {
+        { "IQ recorder", "Raw radio samples to the SD card, no picture", 1 },
+        { "IQ stream", "Raw radio samples and logs over USB-C, no picture", 2 },
+    };
+    const int first = TG_CAPS_WIDE ? 0 : 1, n = 2, h = CH_POPUP ? 110 : 150, pad = CH_POPUP ? 18 : 28;
+    for (int sel = first;;) {
+        kit_page(ui, "IQ", "");
+        for (int i = first; i < n; i++) {
+            const int y = K_TOP + (i - first) * (h + 16), on = i == sel, half = tg_ui_line_height(ui, TG_FONT_STRONG);
+            kit_row(ui, K_X, y, K_W, h, on, K_PANEL);
+            kit_text(ui, TG_FONT_STRONG, K_X + pad, y + h / 2 - half - 2, K_W - 2 * pad - 40, R[i].name, K_TEXT);
+            kit_text(ui, TG_FONT_BODY, K_X + pad, y + h / 2 + 4, K_W - 2 * pad - 40, R[i].text, on ? K_TEXT : K_MUTED);
+            kit_tri(ui, K_X + K_W - 34, y + h / 2, 11, KIT_RIGHT, on ? K_ACCENT : K_OFF);
+        }
+        kit_keys(ui, "OK|Open|BACK|Close");
+        tg_ui_present(ui);
+        const int k = tg_ui_key(ui, 500);
+        if (k == TG_UI_UP && sel > first) sel--;
+        else if (k == TG_UI_DOWN && sel < n - 1) sel++;
+        else if (k == TG_UI_OK || k == TG_UI_RIGHT) return R[sel].is;
+        else if (k == TG_UI_BACK || k == TG_UI_EXIT) return 0;
+    }
+}
+
 int main(int argc, char **argv) {
     const char *data_dir = getenv("TG_DATA_DIR");
     /* "Picture and colours" on the mod's settings page: over a running picture the bar, else the page without the list */
@@ -659,16 +717,11 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 10 && (r = picture_bar(&env)) != 0; i++) usleep(200 * 1000);
         return r;
     }
-    if (argc < 2) {                             /* the list itself; the last channel and the tests are always a picture */
-        const char *cfg_p = getenv("TG_CONFIG_FILE");
-        char cfg[4096];
-        const int iq = cfg_p && tgc_read(cfg_p, cfg, sizeof cfg) >= 0 ? ofdm_iq_open(cfg) : 0;
-        g_iq = iq != 0;                         /* OK opens the recorder's page, no picture */
-        g_iq_net = iq == 2;                     /* OK sends the samples to a phone or computer */
-        if (iq == 1 && !TG_CAPS_WIDE) {
-            tell_user("The IQ recorder needs the Goggles 3", "These goggles cannot record the radio's samples yet: channels open as a picture.");
-            g_iq = 0;
-        }
+    const int iq_menu = argc > 1 && !strcmp(argv[1], "--iq-menu");      /* "IQ" on the mod's settings page (entry.c) */
+    if (iq_menu) {
+        g_iq = 1;
+        iq_row_off();
+        console_close();
     }
     int straight = argc > 1 && !strcmp(argv[1], "--last");     /* the last channel, without the list */
     const int next_test = argc > 1 && !strcmp(argv[1], "--next-test"), restart_tests = argc > 1 && !strcmp(argv[1], "--restart-tests");
@@ -730,6 +783,11 @@ int main(int argc, char **argv) {
     if (launch < 0) {
         if (!ui) return 1;
         tg_ui_key_sounds(ui);
+    }
+    if (iq_menu) {
+        const int r = iq_page(ui);
+        if (!r) { kit_close(ui); return 0; }
+        g_iq_net = r == 2;                      /* OK on a channel sends the samples to a phone or computer, else opens the recorder's page */
     }
     if (picture_only) {
         const int r = picture_page(ui, &env);

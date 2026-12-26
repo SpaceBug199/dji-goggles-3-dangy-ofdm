@@ -7,8 +7,7 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 
 ### IQ only on Advanced
 
-- **IQ recorder and IQ stream are no longer rows of the menu.** They are the new setting *Open channels as* (Advanced,
-  default *Picture*). On Simple a channel always opens as a picture.
+- **IQ recorder and IQ stream are under one row, *IQ*, in the settings on Advanced.** On Simple they are not shown.
 
 ### Panel follows the camera (koorya)
 
