@@ -52,6 +52,7 @@ setting that belongs to one engine only is shown with that engine. A hidden sett
 | **OSD characters** | Letters only | Adds Betaflight's symbols, uses its whole font, or a [font from the SD card](#osd-fonts) with your flight controller's own symbols | Not tried live |
 | **Warnings** | `Signal and battery` | WEAK SIGNAL, SIGNAL LOST on a picture that stands still, the goggles' battery; `Recording too`: also NO REC. `Off`: none, SIGNAL LOST neither | Not tried live |
 | **IQ** | | Opens *IQ recorder* (Goggles 3) and *IQ stream*: raw samples, no picture ([TESTING.md](TESTING.md#iq-recorder)). Only on Advanced | Not tried live |
+| **Logs in race modes** (Goggles 3) | Off | Only `DSP race` and `DSP ultra`. Off: these engines keep no logs, so nothing but the picture takes the goggles' time: no 2-second stats lines in `open_ofdm.log`, no IQ stream server (so no Record Logs, log pulls or IQ stream from the tester app while watching), no copy of the log to the SD card, no `log_rec` or `cpu` lines, and no rows in the health log `health.csv`. Start-up lines, warnings and errors are still written. On: the logs of the other engines. Also `race_log=1` in `dev.conf`. Used the next time a channel is opened | Not tried live |
 | **Open what the scan finds** | Off | Opens the channel when the scan finds a single transmitter | Not tried live |
 | **HUD position**, **HUD size** | Top, Medium | Where and how large the HUD is | Flown |
 

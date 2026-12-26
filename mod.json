@@ -64,7 +64,7 @@
       "default": "Simple",
       "options": ["Simple", "Advanced"],
       "live": true,
-      "help": "Simple: the main settings. Advanced: all of them."
+      "help": "Simple: the main settings. Advanced: all."
     },
     "engine": {
       "type": "enum",
@@ -72,7 +72,7 @@
       "default": "DSP (recommended)",
       "options": ["DSP (recommended)", "DSP 16-bit (test)", "DSP race", "DSP ultra", "E3T"],
       "live": true,
-      "help": "DSP: low latency. 16-bit: finer samples. Race/ultra: lower, test. G3 only. E3T: 10 ms more, for 540p60. Next channel open."
+      "help": "DSP: low latency. 16-bit: finer samples. Race/ultra: lower, G3 test. E3T: +10 ms, 540p60. Next channel open."
     },
     "rx": {
       "type": "enum",
@@ -80,7 +80,7 @@
       "default": "Flown",
       "options": ["Flown", "v3", "v4"],
       "live": true,
-      "help": "Flown: most flights. v3: new gain control (not flown). v4: holds lock in fades. Retunes.",
+      "help": "Flown: most flights. v3: new gain control, not flown. v4: holds lock in fades. Retunes.",
       "when": { "ui_mode": "Advanced", "engine": "E3T" }
     },
     "dc_frame": {
@@ -88,7 +88,7 @@
       "label": "DC per radio frame",
       "default": true,
       "live": true,
-      "help": "v3/v4: removes the DC offset every radio frame, for weak signals. Retunes.",
+      "help": "v3/v4: DC offset removed each radio frame, for weak signals. Retunes.",
       "when": { "ui_mode": "Advanced", "engine": "E3T", "rx": ["v3", "v4"] }
     },
     "diversity": {
@@ -106,7 +106,7 @@
       "default": "Hide",
       "options": ["Show", "Soften", "Hide", "Hide rows", "Hide (cells)"],
       "live": true,
-      "help": "Soften: bad blocks soft. Hide: from the last pictures; Hide rows: whole rows too. Hide (cells): test. E3T: Hide softens.",
+      "help": "Soften: bad blocks soft. Hide: from last pictures; Hide rows: whole rows. Hide (cells): test. E3T: softens.",
       "when": { "ui_mode": "Advanced" }
     },
     "recording": {
@@ -115,7 +115,7 @@
       "default": "Lossless (60 fps)",
       "options": ["Off", "DJI (30 fps)", "Lossless (60 fps)", "Both"],
       "live": true,
-      "help": "What Record and the radio switch start. Lossless: every picture, 620 MB/min, folder OpenOFDM."
+      "help": "What Record and the radio switch start. Lossless: every picture, 620 MB/min, in OpenOFDM."
     },
     "rec_start": {
       "type": "enum",
@@ -123,14 +123,14 @@
       "default": "Switch or button",
       "options": ["Switch or button", "Automatic"],
       "live": true,
-      "help": "Switch: &0..&9 in the OSD (Betaflight AUX value). Automatic: once by itself at the first picture."
+      "help": "Switch: &0..&9 in the OSD (Betaflight AUX). Automatic: once, at the first picture."
     },
     "at_start": {
       "type": "bool",
       "label": "Resume last channel",
       "default": true,
       "live": true,
-      "help": "Opens the last channel after power-on. Not while Analog has the radio."
+      "help": "Opens the last channel at power-on, unless Analog has the radio."
     },
     "osd": {
       "type": "bool",
@@ -153,7 +153,7 @@
       "default": "Last picture 8 s",
       "options": ["Search page at once", "Last picture 5 s", "Last picture 8 s", "Last picture 15 s", "Last picture 30 s", "Last picture always"],
       "live": true,
-      "help": "Keeps the last picture with SIGNAL LOST while it searches; then the search page."
+      "help": "Keeps the last picture with SIGNAL LOST while searching, then the search page."
     },
     "band": {
       "type": "enum",
@@ -170,7 +170,7 @@
       "default": "Auto",
       "options": ["Auto", "720p60", "1080p30", "540p90"],
       "live": true,
-      "help": "Auto follows the VTX. A fixed mode starts sooner. 540p90: 90 Hz on G3, 60 on N3."
+      "help": "Auto follows the VTX. Fixed starts sooner. 540p90: 90 Hz on G3, 60 on N3."
     },
     "aspect": {
       "type": "enum",
@@ -178,7 +178,7 @@
       "default": "16:9 Fullscreen",
       "options": ["16:9 Fullscreen", "Native (1:1)", "Camera aspect ratio"],
       "live": true,
-      "help": "Native centres the 1:1 image, adding 1.5 to 3 ms. Camera aspect ratio adds side bars for 4:3 cameras and 540 modes."
+      "help": "Native: 1:1 image centred, 1.5-3 ms more. Camera aspect ratio: side bars for 4:3 and 540 modes."
     },
     "look": {
       "type": "enum",
@@ -186,14 +186,14 @@
       "default": "Natural",
       "options": ["Natural", "Vivid", "Night", "Sun", "Custom"],
       "live": true,
-      "help": "Custom is set in Channels > Picture, or over the picture: joystick right."
+      "help": "Custom: set in Channels > Picture, or over the picture: joystick right."
     },
     "early": {
       "type": "bool",
       "label": "Early display",
       "default": true,
       "live": true,
-      "help": "Shows each picture before its last rows are written: up to 10 ms less. Off if the bottom tears.",
+      "help": "Each picture before its last rows are written: up to 10 ms less. Off if the bottom tears.",
       "when": { "ui_mode": "Advanced" }
     },
     "match": {
@@ -201,7 +201,7 @@
       "label": "Panel at camera rate",
       "default": true,
       "live": true,
-      "help": "Panel at the camera's 60 Hz: about 6 ms less latency. Black for a moment when set.",
+      "help": "Panel at the camera's 60 Hz: about 6 ms less. Black for a moment when set.",
       "when": { "ui_mode": "Advanced" }
     },
     "panel_follow": {
@@ -209,7 +209,7 @@
       "label": "Panel follows the camera",
       "default": false,
       "live": true,
-      "help": "Stops the latency creeping up (0.4 ms a minute). Not flown.",
+      "help": "Stops latency creeping up (0.4 ms a minute). Not flown.",
       "when": { "ui_mode": "Advanced", "match": true }
     },
     "manual_sync": {
@@ -217,7 +217,7 @@
       "label": "Manual display resync",
       "default": false,
       "live": true,
-      "help": "On the ground: hold RIGHT 2 s, release. Goes black briefly.",
+      "help": "On the ground: hold RIGHT 2 s, release. Black briefly.",
       "when": { "ui_mode": "Advanced", "match": true }
     },
     "sync_offset": {
@@ -233,7 +233,7 @@
       "label": "Set the panel first",
       "default": false,
       "live": true,
-      "help": "A recording waits for the panel (6 s at most). Not flown.",
+      "help": "Recordings wait for the panel (6 s at most). Not flown.",
       "when": { "ui_mode": "Advanced", "match": true }
     },
     "rec_all": {
@@ -241,7 +241,7 @@
       "label": "Record all 60 pictures",
       "default": false,
       "live": true,
-      "help": "With Panel at camera rate, recordings get all 60 pictures/s. Not tested.",
+      "help": "With Panel at camera rate: all 60 pictures/s recorded. Not tested.",
       "when": { "ui_mode": "Advanced", "match": true }
     },
     "rec_times": {
@@ -249,7 +249,7 @@
       "label": "Recordings at true speed",
       "default": false,
       "live": true,
-      "help": "Rewrites finished files' frame times so they play at true speed. Hardly tested.",
+      "help": "Rewrites finished files' frame times for true-speed play. Hardly tested.",
       "when": { "ui_mode": "Advanced" }
     },
     "osd_font": {
@@ -267,7 +267,7 @@
       "default": "Signal and battery",
       "options": ["Off", "Signal and battery", "Recording too"],
       "live": true,
-      "help": "WEAK SIGNAL, SIGNAL LOST, goggles battery; Recording too: NO REC, SD card missing or full.",
+      "help": "WEAK SIGNAL, SIGNAL LOST, goggles battery; Recording too: NO REC, SD card missing/full.",
       "when": { "ui_mode": "Advanced" }
     },
     "iq_menu": {
@@ -286,12 +286,19 @@
       "help": "Samples and logs over USB-C to a phone or PC. Uses E3T.",
       "when": { "ui_mode": "Advanced" }
     },
+    "race_log": {
+      "type": "bool",
+      "label": "Logs in race modes",
+      "default": false,
+      "help": "Off: race/ultra log nothing.",
+      "when": { "ui_mode": "Advanced" }
+    },
     "scan_open": {
       "type": "bool",
       "label": "Open what the scan finds",
       "default": false,
       "live": true,
-      "help": "Opens the channel when Scan Now finds a single transmitter.",
+      "help": "Opens the channel when Scan Now finds one transmitter.",
       "when": { "ui_mode": "Advanced" }
     },
     "hud_vpos": {

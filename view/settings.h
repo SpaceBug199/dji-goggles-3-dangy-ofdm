@@ -87,6 +87,7 @@ typedef struct {
     int iq_fast_gain; /* 1 = hardware fast AGC enabled in IQ Capture mode */
     int iq_port;    /* TCP port for IQ Capture phone streaming (default 47820) */
     int iq_net;     /* dev.conf iq_net=1: the stream also over the network, without a password (default 0) */
+    int race_log;   /* 1 = "Logs in race modes": DSP race/ultra keep the logs of the other engines; 0 (default) they are off, ofdm_race_quiet */
     int iq_live;    /* 1 = while watching, stream the same raw IQ to a phone or PC (video + IQ; needs the E3T engine) */
     int testmode;   /* dev.conf testmode=1: "What do these do?" also offers Next test and Restart tests */
     int iq_rec;     /* 1 = the IQ recorder (iq_rec.h) instead of a picture: Engine "IQ recorder", or dev.conf iq_rec=1 */
@@ -116,6 +117,8 @@ int ofdm_dsp4_images(const ofdm_settings_t *s, const char **ap, const char **cp)
 /* 1: the images of fw/ant4w/ instead (16-bit samples of all 4 antennas). They exist for the menu's settings only: weights that
  * follow, faster; with others from dev.conf (steadier, corrected, extra log) it is 0 and the engine is the usual one. */
 int ofdm_dsp4_bits16(const ofdm_settings_t *s);
+/* DSP race or ultra without "Logs in race modes": no stats lines, IQ stream server, SD log copy, log_rec or cpu lines */
+int ofdm_race_quiet(const ofdm_settings_t *s);
 /* 1: ofdm_dsp4_images gives the images with the slicer's doubts, which want dsp_rpc4d.bin */
 int ofdm_dsp4_doubts(const ofdm_settings_t *s);
 

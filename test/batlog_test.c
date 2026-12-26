@@ -5,6 +5,14 @@
 #include "../src/batlog.c"
 #include <assert.h>
 
+/* the menu's engine and Logs in race modes, for bat_quiet */
+static const char *t_engine = "", *t_race_log = "";
+static int t_cfg(const char *mod, const char *key, char *out, int n) {
+    (void)mod;
+    snprintf(out, (size_t)n, "%s", !strcmp(key, "engine") ? t_engine : !strcmp(key, "race_log") ? t_race_log : "");
+    return (int)strlen(out);
+}
+
 int main(void) {
     FILE *f = fopen(BAT_LOG_SRC, "w");
     assert(f);
@@ -56,6 +64,27 @@ int main(void) {
     fclose(f);
     unlink(bat_csv);
     unlink(BAT_LOG_SRC);
+    /* race and ultra keep no health log unless Logs in race modes (menu) or race_log=1 (dev.conf) */
+    static tg_host th;
+    th.cfg_get = t_cfg;
+    bat_h = &th;
+    snprintf(bat_dev, sizeof bat_dev, "/tmp/batlog_test.dev");
+    unlink(bat_dev);
+    t_engine = "DSP (recommended)"; assert(!bat_quiet());
+    t_engine = "DSP race";          assert(bat_quiet());
+    t_engine = "DSP ultra";         assert(bat_quiet());
+    t_race_log = "1";               assert(!bat_quiet());
+    t_race_log = "0";               assert(bat_quiet());
+    f = fopen(bat_dev, "w");
+    assert(f);
+    fputs("lo_offset=0\nrace_log=1\n", f);
+    fclose(f);
+    assert(!bat_quiet());
+    f = fopen(bat_dev, "w");
+    fputs("xrace_log=1\nrace_log=0\n", f);
+    fclose(f);
+    assert(bat_quiet());
+    unlink(bat_dev);
     puts("batlog_test: ok");
     return 0;
 }

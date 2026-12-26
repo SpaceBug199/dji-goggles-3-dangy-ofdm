@@ -44,7 +44,27 @@
 #define BAT_LOG_SRC TG_PATH_BLACKBOX_LOG          /* the host test points it at a file of its own */
 #endif
 
-static char bat_csv[220], bat_old[224], bat_lock[220];
+static char bat_csv[220], bat_old[224], bat_lock[220], bat_dev[220];
+static const tg_host *bat_h;
+
+/* DSP race or ultra without "Logs in race modes" (view/settings.c ofdm_race_quiet): no rows, as no other log */
+static int bat_quiet(void) {
+    char engine[32] = "", on[8] = "";
+    if (!bat_h) return 0;
+    bat_h->cfg_get(NULL, "engine", engine, sizeof engine);
+    bat_h->cfg_get(NULL, "race_log", on, sizeof on);
+    if (strcmp(engine, "DSP race") && strcmp(engine, "DSP ultra")) return 0;
+    if (on[0] == '1' || !strcmp(on, "true")) return 0;
+    char dev[1024] = "";                              /* dev.conf race_log=1, as the view reads it */
+    const int fd = open(bat_dev, O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        const ssize_t r = read(fd, dev, sizeof dev - 1);
+        dev[r > 0 ? r : 0] = 0;
+        close(fd);
+    }
+    const char *k = strstr(dev, "race_log=");
+    return !(k && (k == dev || k[-1] == '\n') && k[9] == '1');
+}
 
 static void bat_read_small(const char *path, char *out, size_t n) {
     out[0] = 0;
@@ -219,16 +239,22 @@ static void *bat_thread(void *arg) {
     (void)arg;
     bat_cpu();                                  /* the first CPU sample: the first row has a real figure */
     sleep(2);
-    bat_row("start");
+    int quiet = bat_quiet();
+    if (!quiet) bat_row("start");
     for (;;) {
         sleep(BAT_PERIOD_S);
-        bat_row("tick");
+        const int q = bat_quiet();
+        if (q != quiet && bat_h) TG_LOG(bat_h, TG_INFO, "health log: %s", q ? "off (race engine, Logs in race modes off)" : "on");
+        quiet = q;
+        if (!quiet) bat_row("tick");
     }
     return NULL;
 }
 
 void ofdm_batlog_start(const tg_host *h, const char *data_dir, const char *run_dir) {
     if (!data_dir || !data_dir[0]) return;
+    bat_h = h;
+    snprintf(bat_dev, sizeof bat_dev, "%s/dev.conf", data_dir);
     snprintf(bat_csv, sizeof bat_csv, "%s/" OFDM_BATLOG_FILE, data_dir);
     snprintf(bat_old, sizeof bat_old, "%s.1", bat_csv);
     snprintf(bat_lock, sizeof bat_lock, "%s/view.lock", run_dir ? run_dir : "");
