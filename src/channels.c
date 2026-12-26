@@ -720,7 +720,14 @@ int main(int argc, char **argv) {
         return r;
     }
     if (argc > 1 && !strcmp(argv[1], "--tester-page")) {     /* "Tester Logs" on the mod's settings page: the page alone */
-        tg_ui *ui = CH_POPUP ? tg_ui_open_popup("open_ofdm_tester") : tg_ui_open("open_ofdm_tester");
+        /* Over a running picture a screen of its own would lie under the video plane, never seen: a popup of core.display
+         * over all of it then, as the Picture bar. The settings console that started this may still hold the popup: tried
+         * again for a while, then a screen of its own */
+        tg_ui *ui = NULL;
+        if (CH_POPUP) ui = tg_ui_open_popup("open_ofdm_tester");
+        else if (viewer_runs())
+            for (int i = 0; i < 15 && !(ui = tg_ui_open_popup_at("open_ofdm_tester", 0, 0, TG_UI_W, TG_UI_H)); i++) usleep(200 * 1000);
+        if (!ui) ui = tg_ui_open("open_ofdm_tester");
         if (!ui) return 1;
         tg_ui_key_sounds(ui);
         const page_env_t alone = { .data_dir = env.data_dir, .alone = 1 };
