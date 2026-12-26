@@ -659,12 +659,16 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 10 && (r = picture_bar(&env)) != 0; i++) usleep(200 * 1000);
         return r;
     }
-    g_iq = argc > 1 && !strcmp(argv[1], "--iq");               /* the list of the IQ recorder: OK opens its page, no picture */
-    g_iq_net = argc > 1 && !strcmp(argv[1], "--iq-capture");   /* the IQ stream's: OK sends the samples to a phone or computer */
-    if (g_iq_net) g_iq = 1;
-    if (g_iq && !g_iq_net && !TG_CAPS_WIDE) {
-        tell_user("The IQ recorder needs the Goggles 3", "These goggles cannot record the radio's samples yet.");
-        return 0;
+    if (argc < 2) {                             /* the list itself; the last channel and the tests are always a picture */
+        const char *cfg_p = getenv("TG_CONFIG_FILE");
+        char cfg[4096];
+        const int iq = cfg_p && tgc_read(cfg_p, cfg, sizeof cfg) >= 0 ? ofdm_iq_open(cfg) : 0;
+        g_iq = iq != 0;                         /* OK opens the recorder's page, no picture */
+        g_iq_net = iq == 2;                     /* OK sends the samples to a phone or computer */
+        if (iq == 1 && !TG_CAPS_WIDE) {
+            tell_user("The IQ recorder needs the Goggles 3", "These goggles cannot record the radio's samples yet: channels open as a picture.");
+            g_iq = 0;
+        }
     }
     int straight = argc > 1 && !strcmp(argv[1], "--last");     /* the last channel, without the list */
     const int next_test = argc > 1 && !strcmp(argv[1], "--next-test"), restart_tests = argc > 1 && !strcmp(argv[1], "--restart-tests");

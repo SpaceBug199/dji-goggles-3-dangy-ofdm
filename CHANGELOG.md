@@ -5,6 +5,11 @@ Versions marked `-experimental` are test builds: fly them only where losing the 
 
 ## [Unreleased]
 
+### IQ only on Advanced
+
+- **IQ recorder and IQ stream are no longer rows of the menu.** They are the new setting *Open channels as* (Advanced,
+  default *Picture*). On Simple a channel always opens as a picture.
+
 ### Panel follows the camera (koorya)
 
 - **The panel's clock can follow the camera**: new setting *Panel follows the camera* (Advanced, off by default, Goggles 3).

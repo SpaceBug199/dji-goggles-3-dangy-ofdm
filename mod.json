@@ -270,6 +270,15 @@
       "help": "WEAK SIGNAL, SIGNAL LOST, goggles battery; Recording too: NO REC, SD card missing or full.",
       "when": { "ui_mode": "Advanced" }
     },
+    "iq_open": {
+      "type": "enum",
+      "label": "Open channels as",
+      "default": "Picture",
+      "options": ["Picture", "IQ recorder", "IQ stream"],
+      "live": false,
+      "help": "IQ: raw samples, no picture. Recorder: to the SD card (Goggles 3). Stream: over USB-C.",
+      "when": { "ui_mode": "Advanced" }
+    },
     "iq_live": {
       "type": "bool",
       "label": "Stream IQ while watching",
@@ -335,22 +344,6 @@
       "run": "explain",
       "kind": "app",
       "priority": 213
-    },
-    {
-      "label": "IQ recorder",
-      "subtitle": "Advanced: raw radio samples to the SD card, no picture",
-      "run": "channels",
-      "args": ["--iq"],
-      "kind": "app",
-      "priority": 214
-    },
-    {
-      "label": "IQ stream",
-      "subtitle": "Advanced: raw radio samples and logs over USB-C",
-      "run": "channels",
-      "args": ["--iq-capture"],
-      "kind": "app",
-      "priority": 215
     }
   ],
   "home": {
