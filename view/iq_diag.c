@@ -552,7 +552,7 @@ int iq_pull_next(iq_pull_t *p, void *buf, uint32_t cap, uint32_t *len) {
         }
         pull_item_t *it = &p->items[p->cur];
         if (p->state == 0) {
-            tgiq_file_begin_t b = { .id = (uint32_t)p->cur };
+            tgiq_file_begin_t b = { .id = (uint32_t)p->cur, .reserved = (uint32_t)p->n }; /* files in the pull, for the app's progress bar */
             p->status = 0;
             p->file_bytes = 0;
             if (it->cmd) {

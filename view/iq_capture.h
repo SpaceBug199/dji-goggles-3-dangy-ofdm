@@ -94,7 +94,7 @@ typedef struct __attribute__((packed)) {
 
 typedef struct __attribute__((packed)) {
     uint32_t id;
-    uint32_t reserved;
+    uint32_t reserved; /* files in the whole pull, for a progress bar (0 = unknown, older builds) */
     uint64_t size; /* bytes on disk when opened; generated files (logcat...) report 0 */
 } tgiq_file_begin_t;
 

@@ -25,6 +25,7 @@
 #include "record.h"
 #include "see_through.h"
 #include "batlog.h"
+#include "aoa_bridge.h"
 
 TG_MOD("open_ofdm");
 
@@ -206,6 +207,7 @@ int tg_mod_init(const tg_host *h) {
     if (h->path(TG_PATH_KIND_DATA, NULL, data, sizeof data) > 0) {
         snprintf(g_opened, sizeof g_opened, "%s/opened-at-boot", data);
         ofdm_batlog_start(h, data, run);
+        ofdm_aoa_start(h, data);
     }
     ofdm_clip_poll_start(h);
     ofdm_aircraft_start(h);
@@ -238,6 +240,7 @@ void tg_mod_changed(int what) {
     TG_LOG(g_host, TG_INFO, "config updated (engine %s, receiver %s, band=%s)", engine, rx, band);
 }
 
-/* The battery log (batlog.c) is built as part of this file, not listed in mod.json's build.preload.src: the
+/* The health log (batlog.c) and the USB-C accessory bridge (aoa_bridge.c) are built as part of this file, not listed in mod.json's build.preload.src: the
  * manifest is at the goggles' 12 KB limit (limits.mod_manifest_max, tools/test/test_manifest_size.py). */
 #include "batlog.c"
+#include "aoa_bridge.c"
