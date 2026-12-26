@@ -104,6 +104,7 @@
 #include "dsp_watch.h"
 #include "hold.h"
 #include "iq_capture.h"
+#include "log_rec.h"
 #include "../fw/hook/dsp_offload.h"
 
 static volatile int g_stop = 0;
@@ -782,7 +783,31 @@ static void look_set(const ofdm_settings_t *set) {
             v[LOOK_BRIGHTNESS], v[LOOK_CONTRAST], v[LOOK_SATURATION], v[LOOK_GAMMA], v[LOOK_WARMTH]);
 }
 
+/* The engine the view started with: it is set up once, at the start (radio chunks, PLL, firmware), so a change in the
+ * menu stops this view and leaves ENGINE_RESTART_FILE for the mod, which opens the channel again (entry.c engine_restart) */
+#define ENGINE_RESTART_FILE "engine-restart"
+static struct { int read, engine, race, bits16; } g_engine_was;
+
+static void engine_note(const ofdm_settings_t *set) {
+    g_engine_was.engine = set->engine; g_engine_was.race = set->race; g_engine_was.bits16 = set->bits16;
+    g_engine_was.read = 1;
+}
+
+static const char *run_path(char *out, size_t n, const char *name);
+
+static void engine_check(const ofdm_settings_t *set) {
+    if (!g_engine_was.read || !set->read || g_stop) return;
+    if (set->engine == g_engine_was.engine && set->race == g_engine_was.race && set->bits16 == g_engine_was.bits16) return;
+    char path[300];
+    const int fd = open(run_path(path, sizeof path, ENGINE_RESTART_FILE), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd >= 0) close(fd);
+    fprintf(stderr, "open_ofdm: the engine changed (engine %d race %d 16-bit %d, was %d %d %d): stopping, %s\n", set->engine, set->race,
+            set->bits16, g_engine_was.engine, g_engine_was.race, g_engine_was.bits16, fd >= 0 ? "the mod opens the channel again" : "cannot leave the mark");
+    g_stop = 1;
+}
+
 static void on_hud_settings(const ofdm_settings_t *set) {
+    engine_check(set);
     look_set(set);
     __atomic_store_n(&g_show_osd, set->osd, __ATOMIC_RELAXED);
     osd_skin_chars(set->osd_font);
@@ -1148,7 +1173,7 @@ static void finish_picture_rows(live_ctx_t *ctx, screen_buf_t *b, const ofdm_mod
     pthread_mutex_lock(&ctx->screen_mu);
     if (rows_ready > 0) screen_push_rows(b, rows_ready);
     else screen_push(b);
-    __atomic_fetch_add(&ctx->shown_frames, 1u, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&ctx->shown_frames, 1u, __ATOMIC_RELAXED); iq_capture_picture();
     __atomic_store_n(&ctx->last_frame_us, now_us(), __ATOMIC_RELEASE);
     __atomic_store_n(&g_pic_on_panel, 1, __ATOMIC_RELAXED);
     pthread_mutex_unlock(&ctx->screen_mu);
@@ -1707,7 +1732,7 @@ static void *pic_worker_fn(void *arg) {
                 screen_beam(&bm);
                 early.sync = beam_next(&bm, now_us());
             } else if (early.direct) {
-                __atomic_fetch_add(&w->lctx->shown_frames, 1u, __ATOMIC_RELAXED);
+                __atomic_fetch_add(&w->lctx->shown_frames, 1u, __ATOMIC_RELAXED); iq_capture_picture();
                 __atomic_store_n(&w->lctx->last_frame_us, now_us(), __ATOMIC_RELEASE);
                 __atomic_store_n(&g_pic_on_panel, 1, __ATOMIC_RELAXED);
             }
@@ -1988,7 +2013,7 @@ static void on_live_frame(void *vctx, const uint8_t *cells, size_t n_cells, cons
             }
             const uint64_t t = now_us();
             const uint32_t tail = t > t_end ? (uint32_t)(t - t_end) : 0u;
-            __atomic_fetch_add(&w->lctx->shown_frames, 1u, __ATOMIC_RELAXED);
+            __atomic_fetch_add(&w->lctx->shown_frames, 1u, __ATOMIC_RELAXED); iq_capture_picture();
             __atomic_store_n(&w->lctx->last_frame_us, t, __ATOMIC_RELEASE);
             __atomic_store_n(&g_pic_on_panel, 1, __ATOMIC_RELAXED);
             __atomic_store_n(&w->lctx->pic_us, t, __ATOMIC_RELEASE);
@@ -3033,11 +3058,13 @@ static int run_live(int freq_mhz, int band_sel, int rf_bw, int use_nco, int gain
         snprintf(logp, sizeof logp, "%s/%s", run_dir, TG_OPEN_OFDM_LOG_FILE);
         if (freopen(logp, "a", stderr)) setvbuf(stderr, NULL, _IOLBF, 0);
     }
-    if (g_iq_live) {           /* video + IQ: the log and the raw frames to a client, from here on */
-        iq_log_tee_start();
-        if (iq_tap_start(freq_mhz, gain_db, g_iq_port, &g_stop) == 0)
-            fprintf(stderr, "open_ofdm: video + IQ on: the decoded raw IQ also goes to a connected phone or PC\n");
-    }
+    /* The IQ stream server runs in every view, for log pulls, Record Logs and status; the raw frames go to a client
+     * only with iq_live (video + IQ). */
+    iq_log_tee_start();
+    if (iq_tap_start(freq_mhz, gain_db, g_iq_port, &g_stop) == 0)
+        fprintf(stderr, g_iq_live ? "open_ofdm: video + IQ on: the decoded raw IQ also goes to a connected phone or PC\n"
+                                  : "open_ofdm: IQ stream server on for logs and status (no samples: iq_live off)\n");
+    log_rec_boot();
     sd_log_tee();
     ofdm_log_session(stderr, time(NULL));
     test_read();
@@ -4515,6 +4542,11 @@ static int run_live_dsp(int freq_mhz, int band_sel, int use_nco, int gain_db, in
         snprintf(logp, sizeof logp, "%s/%s", run_dir, TG_OPEN_OFDM_LOG_FILE);
         if (freopen(logp, "a", stderr)) setvbuf(stderr, NULL, _IOLBF, 0);
     }
+    /* the IQ stream server without samples (the DSP engines have no raw IQ): log pulls, Record Logs, status */
+    iq_log_tee_start();
+    if (iq_tap_start(freq_mhz, gain_db, g_iq_port, &g_stop) == 0)
+        fprintf(stderr, "open_ofdm: IQ stream server on for logs and status (DSP: no samples)\n");
+    log_rec_boot();
     sd_log_tee();
     ofdm_log_session(stderr, time(NULL));
 
@@ -5528,6 +5560,7 @@ int main(int argc, char **argv) {
     }
     ofdm_settings_t set;
     ofdm_settings_read(TG_PATH_CONFIG "/" OFDM_SETTINGS_FILE, &set);
+    if (set.read) engine_note(&set);
     iq_capture_net(set.iq_net);
     if (iq_capture) return run_iq_capture(freq_mhz, band_sel, gain_db, hook_path, &set, &g_stop);
     g_iq_live = set.iq_live && !g_iq_mode && !set.iq_rec;      /* the recorder needs the time for its card */
