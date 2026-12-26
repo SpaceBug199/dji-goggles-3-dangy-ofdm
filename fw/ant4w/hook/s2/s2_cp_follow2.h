@@ -76,6 +76,7 @@ struct s2_cp_follow2 {
     float    step, sc, g_cur;            /* of the weights that wait to be written */
 #endif
     struct s2_cp_follow t;               /* tables, and the workspace of the start */
+    struct s2_cp_irc irc;
 };
 
 static inline void s2_cp_follow2_reset(struct s2_cp_follow2 *t)
@@ -85,6 +86,7 @@ static inline void s2_cp_follow2_reset(struct s2_cp_follow2 *t)
     t->known_mode = 0u;
     t->known_hits = 0u;
     t->known_bad = 0u;
+    s2_cp_irc_reset(&t->irc);
 }
 
 static inline void s2_cp_follow2_shift(struct s2_cp_follow2 *t, int32_t delta)
@@ -100,6 +102,7 @@ static inline float fo_f64(int64_t v)
 /* Mean of the continual pilots over the symbols with a lock; returns how many those are */
 static S2_DEMOD_NOINLINE uint32_t s2_cp_follow2_pilots(const uint8_t *gpre, uint32_t n_syms, const uint8_t good[4],
                                                        const float c[4], const float g[4], float turn, uint32_t q[24][4],
+                                                       struct s2_cp_irc *irc,
                                                        s2_cp_mrc_poll_fn poll_cb, void *poll_ctx)
 {
     /* steps between the pilots in fours of carriers, as far as they are: 16 24 28 32 40 48 52 64 112 */
@@ -110,6 +113,7 @@ static S2_DEMOD_NOINLINE uint32_t s2_cp_follow2_pilots(const uint8_t *gpre, uint
     for (uint32_t f = 0u; f < n_syms; f++) cnt += good[f] ? 1u : 0u;
     if (cnt == 0u) return 0u;
     const float amp = (cnt == 4u) ? 8190.0f : 32760.0f / (float)cnt;
+    const float inv_sc = 1.0f / (amp * 32768.0f);
     for (uint32_t f = 0u; f < 4u; f++) {
         if (f >= n_syms || !good[f]) {
             for (int i = 0; i < 24; i++) ph[i][f] = 0u;
@@ -135,7 +139,8 @@ static S2_DEMOD_NOINLINE uint32_t s2_cp_follow2_pilots(const uint8_t *gpre, uint
         cs *= amp;
         sn *= amp;
         for (int i = 0; i < 24; i++) {
-            const uint32_t p = ((uint32_t)(int32_t)cs & 0xffffu) | ((uint32_t)(int32_t)sn << 16);
+            const uint32_t p = ((uint32_t)(uint16_t)s2_clamp_i16((int32_t)cs))
+                             | ((uint32_t)(uint16_t)s2_clamp_i16((int32_t)sn) << 16);
             ph[i][f] = (k_s2_ofdm_pilot_signs[i] > 0) ? p : fo_sub(0u, p);
             if (i < 23) {
                 const int m = k_step[i];
@@ -145,17 +150,31 @@ static S2_DEMOD_NOINLINE uint32_t s2_cp_follow2_pilots(const uint8_t *gpre, uint
             }
         }
     }
+    float zr[4][24][4], zi[4][24][4];
     const uint32_t *s = (const uint32_t *)(const void *)gpre;
     for (uint32_t a = 0u; a < 4u; a++, s += S2_DEM_GPRE_ANT_OFF / 4u) {
         if (poll_cb) poll_cb(poll_ctx);
         for (int i = 0; i < 24; i++) {
             const uint32_t y0 = s[i], y1 = s[words + (uint32_t)i], y2 = s[2u * words + (uint32_t)i], y3 = s[3u * words + (uint32_t)i];
             const uint32_t *p = ph[i];
-            const int32_t r = fo_smlsd(y3, p[3], fo_smlsd(y2, p[2], fo_smlsd(y1, p[1], fo_smusd(y0, p[0]))));
-            const int32_t j = fo_smladx(y3, p[3], fo_smladx(y2, p[2], fo_smladx(y1, p[1], fo_smuadx(y0, p[0]))));
-            q[i][a] = fo_lo16(r, 15) | fo_hi16(j, 15);
+            if (irc) {
+                const int32_t r0 = fo_smusd(y0, p[0]), j0 = fo_smuadx(y0, p[0]);
+                const int32_t r1 = fo_smusd(y1, p[1]), j1 = fo_smuadx(y1, p[1]);
+                const int32_t r2 = fo_smusd(y2, p[2]), j2 = fo_smuadx(y2, p[2]);
+                const int32_t r3 = fo_smusd(y3, p[3]), j3 = fo_smuadx(y3, p[3]);
+                zr[0][i][a] = (float)r0 * inv_sc; zi[0][i][a] = (float)j0 * inv_sc;
+                zr[1][i][a] = (float)r1 * inv_sc; zi[1][i][a] = (float)j1 * inv_sc;
+                zr[2][i][a] = (float)r2 * inv_sc; zi[2][i][a] = (float)j2 * inv_sc;
+                zr[3][i][a] = (float)r3 * inv_sc; zi[3][i][a] = (float)j3 * inv_sc;
+                q[i][a] = fo_lo16(r0 + r1 + r2 + r3, 15) | fo_hi16(j0 + j1 + j2 + j3, 15);
+            } else {
+                const int32_t r = fo_smlsd(y3, p[3], fo_smlsd(y2, p[2], fo_smlsd(y1, p[1], fo_smusd(y0, p[0]))));
+                const int32_t j = fo_smladx(y3, p[3], fo_smladx(y2, p[2], fo_smladx(y1, p[1], fo_smuadx(y0, p[0]))));
+                q[i][a] = fo_lo16(r, 15) | fo_hi16(j, 15);
+            }
         }
     }
+    if (irc) s2_cp_irc_ingest_pilots(irc, n_syms, good, zr, zi);
     return cnt;
 }
 
@@ -235,7 +254,7 @@ static S2_DEMOD_NOINLINE void s2_cp_follow2_bank(struct s2_cp_follow2 *t, uint32
 
     if (!t->t.tbl) s2_cp_follow_tables(&t->t);
     if (!t->on) t->turn = 0.0f;
-    if (s2_cp_follow2_pilots(gpre, n_syms, good, c, g, t->turn, q, poll_cb, poll_ctx) == 0u) return;
+    if (s2_cp_follow2_pilots(gpre, n_syms, good, c, g, t->turn, q, &t->irc, poll_cb, poll_ctx) == 0u) return;
     if (poll_cb) poll_cb(poll_ctx);
 
     /* 1. Does the kept channel still fit the continual pilots, and is the delay still right? (as s2_cp_follow_bank) */
@@ -262,14 +281,34 @@ static S2_DEMOD_NOINLINE void s2_cp_follow2_bank(struct s2_cp_follow2 *t, uint32
         t->off_i += 0.1f * (j - t->off_i);
         const float lim = 1.2601582f * t->off_r;                       /* tan(S2_FOLLOW_TURN_MAX) */
         if (t->coh < S2_FOLLOW_COH_MIN || t->off_r <= 0.0f || t->off_i > lim || t->off_i < -lim) {
-            if (t->known_mode && ++t->known_bad >= 3u) {
-                t->known_mode = 0u;
-                t->known_hits = 0u;
-                t->known_bad = 0u;
+            int keep = 0;
+            if (t->irc.ready) {
+                uint32_t m_pil[24][4];
+                for (int i = 0; i < 24; i++) {
+                    const uint32_t *u = t->b[t->t.near[i][0]][0], *v = t->b[t->t.near[i][1]][0];
+                    for (int a = 0; a < 4; a++) m_pil[i][a] = fo_half(u[a], v[a]);
+                }
+                float wcoh = 0.0f, wr = 0.0f, wj = 0.0f;
+                if (s2_cp_irc_pilot_coh(&t->irc, m_pil, q, &wcoh, &wr, &wj)) {
+                    const float wlim = 1.2601582f * wr;
+                    if (wcoh >= S2_FOLLOW_COH_MIN && wr > 0.0f && wj <= wlim && wj >= -wlim) {
+                        t->coh = wcoh;
+                        t->off_r = 1.0f;
+                        t->off_i = 0.0f;
+                        keep = 1;
+                    }
+                }
             }
-            t->on = 0u;
-            t->turn = 0.0f;
-            (void)s2_cp_follow2_pilots(gpre, n_syms, good, c, g, 0.0f, q, poll_cb, poll_ctx);
+            if (!keep) {
+                if (t->known_mode && ++t->known_bad >= 3u) {
+                    t->known_mode = 0u;
+                    t->known_hits = 0u;
+                    t->known_bad = 0u;
+                }
+                t->on = 0u;
+                t->turn = 0.0f;
+                (void)s2_cp_follow2_pilots(gpre, n_syms, good, c, g, 0.0f, q, (struct s2_cp_irc *)0, poll_cb, poll_ctx);
+            }
         }
     }
     if (!t->on) {
@@ -330,7 +369,8 @@ static S2_DEMOD_NOINLINE void s2_cp_follow2_bank(struct s2_cp_follow2 *t, uint32
         const uint32_t *y = (const uint32_t *)(const void *)(gpre + f * stride) + 35u + (use_full[f] ? first : 0u);
         uint32_t (*e)[4] = t->e;
         for (uint32_t k = 0u; k < 28u; k++, y += step) {
-            const uint32_t p = ((uint32_t)(int32_t)cs & 0xffffu) | ((uint32_t)(int32_t)sn << 16);
+            const uint32_t p = ((uint32_t)(uint16_t)s2_clamp_i16((int32_t)cs))
+                             | ((uint32_t)(uint16_t)s2_clamp_i16((int32_t)sn) << 16);
             const float nc = cs * dc - sn * ds;
             sn = cs * ds + sn * dc;
             cs = nc;
@@ -347,10 +387,20 @@ static S2_DEMOD_NOINLINE void s2_cp_follow2_bank(struct s2_cp_follow2 *t, uint32
                 uint32_t *b = t->b[n][0];
                 if ((k & 1u) == 0u) {
                     const uint32_t *u = q[t->t.seg[n]];
-                    int32_t v = 0;
-                    for (uint32_t a = 0u; a < 4u; a++) v += fo_smuad(fo_sub(x[a] ^ neg, neg), fo_half(u[a], u[4u + a])) >> 2;
-                    k_total++;
-                    if (v >= 0) k_match++;
+                    if (t->irc.active_irc) {
+                        uint32_t xs[4], rf[4];
+                        for (uint32_t a = 0u; a < 4u; a++) {
+                            xs[a] = fo_sub(x[a] ^ neg, neg);
+                            rf[a] = fo_half(u[a], u[4u + a]);
+                        }
+                        k_total++;
+                        if (s2_cp_irc_dot_q15(&t->irc.p[s2_irc_comb_band((int)n)], xs, rf) >= 0.0f) k_match++;
+                    } else {
+                        int32_t v = 0;
+                        for (uint32_t a = 0u; a < 4u; a++) v += fo_smuad(fo_sub(x[a] ^ neg, neg), fo_half(u[a], u[4u + a])) >> 2;
+                        k_total++;
+                        if (v >= 0) k_match++;
+                    }
                 }
                 for (uint32_t a = 0u; a < 4u; a++) {
                     const uint32_t b0 = fo_half(b[a], fo_sub(x[a] ^ neg, neg));
@@ -437,15 +487,10 @@ static S2_DEMOD_NOINLINE void s2_cp_follow2_weights(struct s2_cp_follow2 *t, str
     if (active == 0u) active = 0xfu;
     e->used_mask = active;
 
-    float nmax = 1e-12f, top = 0.0f, wn[4];
-    for (int a = 0; a < 4; a++) if ((active & (1u << a)) && noise_in[a] > nmax) nmax = noise_in[a];
+    s2_cp_irc_prepare(&t->irc, active, noise_in);
     for (int a = 0; a < 4; a++) {
-        wn[a] = (active & (1u << a)) ? s2_fminf(nmax / s2_fmaxf(noise_in[a], 1e-12f), 1e4f) : 0.0f;
-        e->wn[a] = wn[a];
-        if (wn[a] > top) top = wn[a];
+        e->wn[a] = 0.25f * (t->irc.p[0].d[a] + t->irc.p[1].d[a] + t->irc.p[2].d[a] + t->irc.p[3].d[a]);
     }
-    uint32_t wq[4];
-    for (int a = 0; a < 4; a++) wq[a] = (uint32_t)(wn[a] / top * 32767.0f);
 
     /* 1. The forecast */
     s2_cp_follow2_solve(t);
@@ -469,70 +514,135 @@ static S2_DEMOD_NOINLINE void s2_cp_follow2_weights(struct s2_cp_follow2 *t, str
     }
     if (poll_cb) poll_cb(poll_ctx);
 
-    /* 2. Half of each place and a quarter of each neighbour against noise; times the antenna's weight; power */
-    for (int n = 0; n < S2_FOLLOW_N; n++) t->den[n] = 1u;
-    for (int a = 0; a < 4; a++) {
-        const uint32_t *h = t->h[a] + 1;
-        uint32_t *u = t->q15[a], h0 = h[-1], h1 = h[0];
-        const int32_t k = (int32_t)wq[a];
-        if (poll_cb) poll_cb(poll_ctx);
+    float sc;
+    if (t->irc.active_irc) {
+        /* 2..4 (IRC active): full 4x4 sub-band MMSE-IRC synthesis across all 112 comb bins into t->q15 */
+        float cs, sn, dc, ds, mx = 1e-30f, sum = 0.0f;
+        float pw[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+        s2_sincosf_fast(-444.0f * step - wph, &sn, &cs);
+        s2_sincosf_fast(8.0f * step, &ds, &dc);
         for (int n = 0; n < S2_FOLLOW_N; n++) {
-            const uint32_t h2 = h[n + 1], m = fo_half(h1, fo_half(h0, h2));
-            const uint32_t x = fo_top((int32_t)((uint32_t)((int32_t)(int16_t)m * k) << 1),
-                                      (int32_t)((uint32_t)(((int32_t)m >> 16) * k) << 1));
-            u[n] = x;
-            t->den[n] += (uint32_t)fo_smuad(x, m) >> 2;
-            h0 = h1;
-            h1 = h2;
+            const uint32_t b = s2_irc_comb_band(n);
+            float hr[4], hi[4], ur[4], ui[4], l1 = 0.0f;
+            if (poll_cb && (n & 15) == 15) poll_cb(poll_ctx);
+            for (int a = 0; a < 4; a++) {
+                const uint32_t *ha = t->h[a] + 1;
+                const uint32_t m = fo_half(ha[n], fo_half(ha[n - 1], ha[n + 1]));
+                hr[a] = (float)(int16_t)m;
+                hi[a] = (float)((int32_t)m >> 16);
+            }
+            const float den = s2_fmaxf(s2_cp_irc_apply(&t->irc.p[b], hr, hi, ur, ui), 0.0f) + 1e-9f;
+            const float inv = 1.0f / den;
+            const float ic = inv * cs, is = inv * sn;
+            for (int a = 0; a < 4; a++) {
+                const float x = ur[a] * ic - ui[a] * is, y = ur[a] * is + ui[a] * ic;
+                const float ax = s2_fabsf(x), ay = s2_fabsf(y), l = ax + ay;
+                t->t.w[n][2 * a] = x;
+                t->t.w[n][2 * a + 1] = y;
+                pw[a] += s2_fmaxf(hr[a] * ur[a] + hi[a] * ui[a], 0.0f) * inv;
+                if (ax > mx) mx = ax;
+                if (ay > mx) mx = ay;
+                if (l > l1) l1 = l;
+            }
+            sum += l1;
+            const float nc = cs * dc - sn * ds;
+            sn = cs * ds + sn * dc;
+            cs = nc;
         }
-    }
-    if (poll_cb) poll_cb(poll_ctx);
-
-    /* 3. Size of the weights, and every antenna's share, from every 8th place */
-    float pw[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, mx = 1e-30f, sum = 0.0f, amp = 0.0f;
-    for (int n = 3; n < S2_FOLLOW_N; n += 8) {
-        const float inv = 0.25f / (float)t->den[n];
-        int32_t l1 = 0;
+        {
+            float psum = pw[0] + pw[1] + pw[2] + pw[3];
+            if (psum > 1e-30f) {
+                for (int a = 0; a < 4; a++) e->share[a] = pw[a] / psum;
+            } else {
+                for (int a = 0; a < 4; a++) e->share[a] = 0.0f;
+            }
+        }
+        const float mean = sum * (1.0f / (float)S2_FOLLOW_N);
+        sc = 28672.0f / s2_fmaxf(s2_fminf(mx, 3.0f * mean), 1e-30f);
+        const float lim2 = 32000.0f * 32000.0f;
+        for (int n = 0; n < S2_FOLLOW_N; n++) {
+            if (poll_cb && (n & 15) == 15) poll_cb(poll_ctx);
+            for (int a = 0; a < 4; a++) {
+                float x = t->t.w[n][2 * a] * sc, y = t->t.w[n][2 * a + 1] * sc;
+                const float m2 = x * x + y * y;
+                if (m2 > lim2) {
+                    const float k = 32000.0f / s2_sqrtf(m2);
+                    x *= k;
+                    y *= k;
+                }
+                t->q15[a][n] = ((uint32_t)(int32_t)x & 0xffffu) | ((uint32_t)(int32_t)y << 16);
+            }
+        }
+    } else {
+        /* 2..4 (Clean AWGN / MRC fast path): 16-bit integer SIMD with per-sub-band diagonal inverse-noise weights */
+        uint32_t wq[S2_IRC_BANDS][4];
+        for (uint32_t b = 0u; b < S2_IRC_BANDS; b++) {
+            for (int a = 0; a < 4; a++) wq[b][a] = (uint32_t)(t->irc.p[b].d[a] * 32767.0f);
+        }
+        for (int n = 0; n < S2_FOLLOW_N; n++) t->den[n] = 1u;
         for (int a = 0; a < 4; a++) {
-            const uint32_t x = t->q15[a][n], y = t->h[a][n + 1];
-            const int32_t r = (int16_t)x, i = (int32_t)x >> 16, l = (r < 0 ? -r : r) + (i < 0 ? -i : i);
-            pw[a] += (float)(fo_smuad(x, y) >> 2) * inv;
-            if (l > l1) l1 = l;
+            const uint32_t *h = t->h[a] + 1;
+            uint32_t *u = t->q15[a], h0 = h[-1], h1 = h[0];
+            if (poll_cb) poll_cb(poll_ctx);
+            for (int n = 0; n < S2_FOLLOW_N; n++) {
+                const int32_t k = (int32_t)wq[s2_irc_comb_band(n)][a];
+                const uint32_t h2 = h[n + 1], m = fo_half(h1, fo_half(h0, h2));
+                const uint32_t x = fo_top((int32_t)((uint32_t)((int32_t)(int16_t)m * k) << 1),
+                                          (int32_t)((uint32_t)(((int32_t)m >> 16) * k) << 1));
+                u[n] = x;
+                t->den[n] += (uint32_t)fo_smuad(x, m) >> 2;
+                h0 = h1;
+                h1 = h2;
+            }
         }
-        const float l = (float)l1 * inv;
-        sum += l;
-        amp += inv;
-        if (l > mx) mx = l;
-    }
-    for (int a = 0; a < 4; a++) e->share[a] = pw[a] * (4.0f / (float)S2_FOLLOW2_TRAIN);
-    const float sc = 28672.0f / s2_fmaxf(s2_fminf(mx, 3.0f / (float)S2_FOLLOW2_TRAIN * sum), 1e-30f);
-    /* The factor of a place is sc / power: 16 bits, with room for 8 times the mean */
-    const float mean = sc * amp * (8.0f / (float)S2_FOLLOW2_TRAIN);
-    int sh = 15;
-    float num = sc * (32768.0f * 0.25f);                           /* den comes in quarters */
-    for (float m = mean * 32768.0f; sh > 1 && m > 32000.0f; m *= 0.5f) {
-        sh--;
-        num *= 0.5f;
-    }
-
-    /* 4. Maximum ratio; delay and slope back in */
-    float cs, sn, dc, ds;
-    s2_sincosf_fast(-444.0f * step - wph, &sn, &cs);
-    s2_sincosf_fast(8.0f * step, &ds, &dc);
-    for (int n = 0; n < S2_FOLLOW_N; n++) {
-        if (poll_cb && (n & 63) == 63) poll_cb(poll_ctx);
-        const float k = s2_fminf(num / (float)t->den[n], 32000.0f);
-        t->p[n] = ((uint32_t)(int32_t)(cs * k) & 0xffffu) | ((uint32_t)(int32_t)(sn * k) << 16);
-        const float nc = cs * dc - sn * ds;
-        sn = cs * ds + sn * dc;
-        cs = nc;
-    }
-    for (int a = 0; a < 4; a++) {
-        uint32_t *u = t->q15[a];
         if (poll_cb) poll_cb(poll_ctx);
+
+        /* 3. Size of the weights, and every antenna's share, from every 8th place */
+        float pw[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, mx = 1e-30f, sum = 0.0f, amp = 0.0f;
+        for (int n = 3; n < S2_FOLLOW_N; n += 8) {
+            const float inv = 0.25f / (float)t->den[n];
+            int32_t l1 = 0;
+            for (int a = 0; a < 4; a++) {
+                const uint32_t x = t->q15[a][n], y = t->h[a][n + 1];
+                const int32_t r = (int16_t)x, i = (int32_t)x >> 16, l = (r < 0 ? -r : r) + (i < 0 ? -i : i);
+                pw[a] += (float)(fo_smuad(x, y) >> 2) * inv;
+                if (l > l1) l1 = l;
+            }
+            const float l = (float)l1 * inv;
+            sum += l;
+            amp += inv;
+            if (l > mx) mx = l;
+        }
+        for (int a = 0; a < 4; a++) e->share[a] = pw[a] * (4.0f / (float)S2_FOLLOW2_TRAIN);
+        sc = 28672.0f / s2_fmaxf(s2_fminf(mx, 3.0f / (float)S2_FOLLOW2_TRAIN * sum), 1e-30f);
+        /* The factor of a place is sc / power: 16 bits, with room for 8 times the mean */
+        const float mean = sc * amp * (8.0f / (float)S2_FOLLOW2_TRAIN);
+        int sh = 15;
+        float num = sc * (32768.0f * 0.25f);                           /* den comes in quarters */
+        for (float m = mean * 32768.0f; sh > 1 && m > 32000.0f; m *= 0.5f) {
+            sh--;
+            num *= 0.5f;
+        }
+
+        /* 4. Maximum ratio; delay and slope back in */
+        float cs, sn, dc, ds;
+        s2_sincosf_fast(-444.0f * step - wph, &sn, &cs);
+        s2_sincosf_fast(8.0f * step, &ds, &dc);
         for (int n = 0; n < S2_FOLLOW_N; n++) {
-            const uint32_t x = u[n], y = t->p[n];
-            u[n] = fo_lo16(fo_smusd(x, y) >> sh, 0) | fo_hi16(fo_smuadx(x, y) >> sh, 0);
+            if (poll_cb && (n & 63) == 63) poll_cb(poll_ctx);
+            const float k = s2_fminf(num / (float)t->den[n], 32000.0f);
+            t->p[n] = ((uint32_t)(int32_t)(cs * k) & 0xffffu) | ((uint32_t)(int32_t)(sn * k) << 16);
+            const float nc = cs * dc - sn * ds;
+            sn = cs * ds + sn * dc;
+            cs = nc;
+        }
+        for (int a = 0; a < 4; a++) {
+            uint32_t *u = t->q15[a];
+            if (poll_cb) poll_cb(poll_ctx);
+            for (int n = 0; n < S2_FOLLOW_N; n++) {
+                const uint32_t x = u[n], y = t->p[n];
+                u[n] = fo_lo16(fo_smusd(x, y) >> sh, 0) | fo_hi16(fo_smuadx(x, y) >> sh, 0);
+            }
         }
     }
 
