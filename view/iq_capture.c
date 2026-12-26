@@ -1068,11 +1068,12 @@ static void *iq_writer_thread(void *arg) {
         }
 
         /* log pull: one file packet per round, between IQ frames */
-        if (want_pull && picture_live()) {
-            /* never compete with flying: refused while pictures come (PULL_DONE, flag TGIQ_PULL_F_REFUSED_LIVE, 0 files) */
+        if ((want_pull || ctx->pull) && picture_live()) {
+            /* never compete with flying: refused while pictures come, and one that already runs is stopped (PULL_DONE, flag
+             * TGIQ_PULL_F_REFUSED_LIVE, 0 files) */
             if (ctx->pull) { iq_pull_free(ctx->pull); ctx->pull = NULL; }
             const tgiq_pull_done_t rd = { 0, 0, 0 };
-            fprintf(stderr, "open_ofdm_iq: log pull refused: a live picture is on the screen\n");
+            fprintf(stderr, "open_ofdm_iq: log pull refused or stopped: a live picture is on the screen\n");
             if (send_pkt(wfd, is_sock, TGIQ_PKT_PULL_DONE, TGIQ_PULL_F_REFUSED_LIVE, &rd, sizeof rd, ctx->stop_flag) < 0) {
                 iq_drop_client(ctx, "write failed (log pull)");
                 rxlen = 0;

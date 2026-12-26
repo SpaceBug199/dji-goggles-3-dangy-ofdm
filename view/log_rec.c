@@ -71,7 +71,8 @@ static int conf_put(const char *key, int value) {
             if (old) { n = fread(old, 1, (size_t)sz, f); old[n] = 0; }
         }
         fclose(f);
-    }
+        if (sz < 0 || (sz > 0 && n != (size_t)sz)) { free(old); return -1; }   /* not read whole: writing would lose the rest */
+    } else if (errno != ENOENT) return -1;
     char tmp[256];
     snprintf(tmp, sizeof tmp, "%s.tmp", OFDM_DEV_PATH);
     FILE *o = fopen(tmp, "w");
