@@ -172,7 +172,7 @@ What is hidden is missing in the goggles and in what they record from the screen
 
 ## Tester Logs
 
-The switches openOFDM testers need, on one page: in the channel list's side menu (**Tester Logs**, above Recordings) and on the mod's settings page (**Tester Logs**, opens the page alone). OK turns the row in focus on or off; BACK closes. Most rows are keys of `data/open_ofdm/dev.conf` (the rest of the file is kept); two are the mod's settings and show on the settings page too.
+The switches openOFDM testers need, on one page: in the channel list's side menu (**Tester Logs**, the last line) and on the mod's settings page (**Tester Logs**, opens the page alone). OK turns the row in focus on or off; BACK closes. Most rows are keys of `data/open_ofdm/dev.conf` (the rest of the file is kept); two are the mod's settings and show on the settings page too.
 
 | Row | Default | Where it is kept | What it does | From when |
 |---|---|---|---|---|

@@ -60,19 +60,25 @@ typedef struct {
     int     band;       /* the band page it shows in PAGE, 1 on; 0: none */
     page_fn open;       /* the page OK (or RIGHT) opens */
 } side_t;
-static const side_t SIDE[] = {
-    { "Scan",     0, NULL },
-    { "Raceband", 1, NULL },
-    { "Lowband",  2, NULL },
-    { "Picture",  0, picture_page },
-    { "OSD",      0, osd_page },
-    { "Tester Logs", 0, tester_page },
-    { "Recordings", 0, recordings_open },       /* the last one: on the N3 only with convert= in dev.conf (docs/CONVERT.md) */
+#define SIDE_TOP \
+    { "Scan",     0, NULL }, \
+    { "Raceband", 1, NULL }, \
+    { "Lowband",  2, NULL }, \
+    { "Picture",  0, picture_page }, \
+    { "OSD",      0, osd_page }
+static const side_t SIDE_ALL[] = {
+    SIDE_TOP,
+    { "Recordings", 0, recordings_open },       /* on the N3 only with convert= in dev.conf (docs/CONVERT.md) */
+    { "Tester Logs", 0, tester_page },          /* the last line, always */
 };
-#define NSIDE ((int)(sizeof SIDE / sizeof SIDE[0]))
-static int g_side = TG_CAPS_WIDE ? NSIDE : NSIDE - 1;      /* how many of them are shown */
+static const side_t SIDE_NO_REC[] = { SIDE_TOP, { "Tester Logs", 0, tester_page } };
+#define NSIDE_ALL ((int)(sizeof SIDE_ALL / sizeof SIDE_ALL[0]))
+#define NSIDE_NO_REC ((int)(sizeof SIDE_NO_REC / sizeof SIDE_NO_REC[0]))
+static const side_t *SIDE = TG_CAPS_WIDE ? SIDE_ALL : SIDE_NO_REC;     /* the lines shown */
+static int g_side = TG_CAPS_WIDE ? NSIDE_ALL : NSIDE_NO_REC;            /* how many of them */
+static void side_recordings(int on) { SIDE = on ? SIDE_ALL : SIDE_NO_REC; g_side = on ? NSIDE_ALL : NSIDE_NO_REC; }
 static int side_of_band(int page) {
-    for (int k = 0; k < NSIDE; k++) if (SIDE[k].band == page + 1) return k;
+    for (int k = 0; k < g_side; k++) if (SIDE[k].band == page + 1) return k;
     return 0;
 }
 
@@ -771,7 +777,7 @@ int main(int argc, char **argv) {
         char dev_p[300], dev_t[2048], g[16];
         snprintf(dev_p, sizeof dev_p, "%s/%s", data_dir && data_dir[0] ? data_dir : "/tmp", OFDM_DEV_FILE);
         if (tgc_read(dev_p, dev_t, sizeof dev_t) >= 0 && ofdm_conf_value(dev_t, "gain", g, sizeof g)) gain = atoi(g);
-        if (tgc_read(dev_p, dev_t, sizeof dev_t) >= 0 && ofdm_conf_value(dev_t, "convert", g, sizeof g) && g[0]) g_side = strcmp(g, "0") ? NSIDE : NSIDE - 1;
+        if (tgc_read(dev_p, dev_t, sizeof dev_t) >= 0 && ofdm_conf_value(dev_t, "convert", g, sizeof g) && g[0]) side_recordings(strcmp(g, "0") != 0);
     }
     view_t v = { .saved_freq = conf_path[0] ? read_saved_freq(conf_path) : TG_OPEN_OFDM_DEFAULT_FREQ,
                  .gain = gain, .band = band, .total = NUM_CH, .open_found = open_found };
