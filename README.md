@@ -14,7 +14,7 @@ OpenOFDM is a mod for [tinkerglass](https://github.com/tinkerglass-org/tinkergla
 
 ## Features
 
-- **Low latency:** about 3 to 5 ms behind an HDZero Goggle 2, [measured side by side](docs/RESULTS.md).
+- **Low latency:** just milliseconds behind an HDZero Goggle 2, [measured side by side](docs/RESULTS.md).
 - **All 4 antennas** of the Goggles 3 work together for a steadier picture.
 - **720p60 and 540p90**, 4:3 and 16:9 cameras. 540p60 and 1080p30 are there too, but hardly tested.
 - **Channel scan** over Raceband, E1, F1, F2, F4 and L4 to L8. Your last channel opens by itself.

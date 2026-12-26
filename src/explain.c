@@ -24,7 +24,7 @@
 typedef struct { const char *name, *tag, *text; } topic_t;
 
 static const topic_t TOPICS[] = {
-    { "DSP", "Recommended", "Decodes on the radio chip with all 4 antennas. Lowest latency (about 3 ms behind HDZero goggles) and the cleanest "
+    { "DSP", "Recommended", "Decodes on the radio chip with all 4 antennas. Lowest latency (just milliseconds behind HDZero goggles) and the cleanest "
       "picture in our flights." },
     { "E3T", NULL, "Decodes on the goggles' processor. About 10 ms more latency and more glitches. Needed for 540p60 "
       "(narrow band)." },
